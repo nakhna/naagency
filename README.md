@@ -1,0 +1,30 @@
+# N.A. Agency — Website
+
+Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voice assistant.
+4 bhasha: English (`/`), Hinglish (`/hinglish/`), हिंदी (`/hi/`), اردو (`/ur/`).
+
+## Folder
+- `src/index.html` — asli website (ek file). Badlaav yahin karein.
+- `build/` — `export.js` + `build.py`: `src` se chaaron bhasha ke page `docs/` me banate hain.
+  Saath me share tasveer (`og.jpg`), icon (`favicon.svg`, `apple-touch-icon.png`).
+- `docs/` — live website (GitHub Pages / Cloudflare Pages yahi folder dikhate hain).
+- `CHANGELOG.md` — har version me kya badla.
+
+## Dobara build karna
+```
+node build/export.js src/index.html build/data.json
+python3 build/build.py src/index.html build/data.json docs https://nakhna.github.io/naagency/
+```
+Aakhri hissa website ka pata (SITE) hai. Apna domain lene par yahi badal kar dobara build karein.
+
+## Live karna (ek baar)
+**Rasta 1 — GitHub Pages (free):** Repo → Settings → General → "Change visibility" → Public.
+Phir Settings → Pages → Source: "Deploy from a branch" → Branch `main`, folder `/docs` → Save.
+Website: https://nakhna.github.io/naagency/
+
+**Rasta 2 — Cloudflare Pages (free, repo private rehta hai):** Cloudflare → Workers & Pages → Create →
+Pages → Connect to Git → yeh repo → Build command khaali, Output directory `docs` → Deploy.
+Phir SITE ko `https://<naam>.pages.dev/` rakh kar dobara build karein.
+
+## Phone number
+`src/index.html` me `PHONE` aur `PHONE_SHOW` (script ke shuru me).
