@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. Agency Deoria | Website, App aur Jarvis AI Assistant banwaiye">
 <meta property="og:description" content="Deoria me website banwaiye, Android aur Windows app banwaiye, aur dukaan ke liye Hindi me bolne wala AI assistant Jarvis. Billing, stock, udhaar, GST bill, QR order aur Google profile — sab ek hi jagah. Free demo: +91 78601 99955.">
-<!-- N.A. Agency website · version 18 -->
+<!-- N.A. Agency website · version 19 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","url":"https://naagency.pages.dev/","image":"https://naagency.pages.dev/og.jpg","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -725,7 +725,8 @@ html.ur .rdfl,html.ur .rdtip{display:none}
 .jbs{position:absolute;left:0;top:0;z-index:25;opacity:0;pointer-events:none;transition:opacity .4s,left .5s cubic-bezier(.33,1,.68,1),top .5s cubic-bezier(.33,1,.68,1)}
 .jbs.on{opacity:1}
 .jbs .jbb{display:block;width:100%;padding:0;margin:0;border:0;background:none;cursor:pointer;border-radius:50%;pointer-events:auto;color:inherit}
-html.ur .jbs .jbb{cursor:default}
+html.ur .jbs .jbb,html.nospeech .jbs .jbb{cursor:default}
+html.nospeech .jbub small{display:none}
 .jbb:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
 .jbub{position:absolute;top:6%;width:max-content;max-width:min(250px,calc(100vw - 120px));padding:10px 13px;border-radius:14px;background:var(--ivory);color:var(--ink);font:400 14px/1.4 "Geist","Mukta",sans-serif;text-align:start;box-shadow:0 14px 34px -14px rgba(0,0,0,.55);opacity:0;transform:scale(.85);transition:opacity .3s,transform .4s cubic-bezier(.16,1,.3,1);pointer-events:none}
 .jbub p{margin:0}
@@ -825,6 +826,8 @@ const ON_SITE=!!SITE&&location.href.startsWith(SITE);
 const PAGE_LANG=document.documentElement.dataset.lang||'';
 let LANG='hg';
 if(PAGE_LANG)LANG=PAGE_LANG;else{try{const v=localStorage.getItem('na-lang');if(['hg','hi','en','ur'].includes(v))LANG=v}catch(e){}}
+/* Phone/browser me padh kar sunane wali awaaz hai ya nahi (kuchh app ke andar khulne wale browser me nahi hoti) */
+const CAN_SPEAK=!!(window.speechSynthesis&&typeof window.SpeechSynthesisUtterance==='function');
 /* Hinglish -> Hindi ki jodi (Suniye button Hinglish page par Hindi padhta hai) */
 const HG2HI=new Map();
 function nrmTxt(s){if(/[<&]/.test(s)){const t=document.createElement('template');t.innerHTML=s;s=t.content.textContent}return s.replace(/[·•]/g,', ').replace(/\s+/g,' ').trim()}
@@ -1907,15 +1910,17 @@ JB=(()=>{
     const el=document.createElement('div');el.className='jb jbs';
     el.innerHTML='<button class="jbb" type="button">'+svg()+'</button><div class="jbub"><p></p><small></small></div>';
     sp.sec.appendChild(el);sp.el=el;sp.btn=el.firstChild;sp.bub=el.lastChild;byEl.set(el,sp);
-    sp.btn.addEventListener('click',()=>{if(LANG==='ur')return;sp.el.classList.remove('say');RD.readFrom(sp.sec,sp.el)});
+    sp.btn.addEventListener('click',()=>{if(LANG==='ur'||!CAN_SPEAK)return;sp.el.classList.remove('say');RD.readFrom(sp.sec,sp.el)});
   });
   const live=SP.filter(sp=>sp.el);
+  if(!CAN_SPEAK)document.documentElement.classList.add('nospeech');
   function text(sp){
     sp.bub.firstChild.textContent=sp.t[LANG];
-    sp.bub.lastChild.textContent=L('Mujhe tap karein, main padh kar sunaunga','मुझे टैप करें, मैं पढ़कर सुनाऊँगा','Tap me and I’ll read it aloud','');
-    const ur=LANG==='ur';
-    sp.btn.setAttribute('aria-label',ur?sp.t[LANG]:L('Is hisse ko suniye','इस हिस्से को सुनिए','Listen to this section'));
-    sp.btn.tabIndex=ur?-1:0;
+    /* jahan awaaz nahi (Urdu page, ya awaaz ke bina wala browser) wahan tap ka sandesh aur tap dono nahi */
+    const quiet=LANG==='ur'||!CAN_SPEAK;
+    sp.bub.lastChild.textContent=quiet?'':L('Mujhe tap karein, main padh kar sunaunga','मुझे टैप करें, मैं पढ़कर सुनाऊँगा','Tap me and I’ll read it aloud','');
+    sp.btn.setAttribute('aria-label',quiet?sp.t[LANG]:L('Is hisse ko suniye','इस हिस्से को सुनिए','Listen to this section'));
+    sp.btn.tabIndex=quiet?-1:0;
   }
   function place(sp){
     const sec=sp.sec,W=phone()?50:84,H=W*1.2,sw=sec.clientWidth,rtl=LANG==='ur';
@@ -2115,8 +2120,8 @@ if(matchMedia('(pointer:fine) and (hover:hover)').matches&&!calm.matches&&!docum
    Urdu page par yeh button nahi hai. Neeche scroll karke rukne par jo naya dikhta hai, wo padha jaata hai. */
 RD=(()=>{
   const btn=document.getElementById('rdfl'),lab=btn.querySelector('b'),tip=document.getElementById('rdtip');
-  const dead={on:false,stop(){},lang(){}};
-  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){btn.hidden=true;return dead}
+  const dead={on:false,stop(){},readFrom(){},lang(){}};
+  if(!CAN_SPEAK){btn.hidden=true;return dead}
   const SEL='h1,h2,h3,p,li,summary,.kick,.big,.two>div,.trust span,.ct b,footer b';
   const NO='nav,.hmenu,.tpick,.btn,button,#trav,#slot,.scr,#cf,.dm,.tabs,#tick,#ob,.pnum,.pdots,#chips,.eg,.erow,.langb,.wafl,.rdfl,.rdtip,.sr,.filmlink,.jb,.jtrack,.fmark,.scn,[aria-hidden="true"]';
   let on=false,cur=null,queue=[],chunks=[],ci=0,tok=0,wd=0,st=0,tt=0,mapped=false,voices=[];

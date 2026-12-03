@@ -1,5 +1,11 @@
 # N.A. Agency Website — Changelog
 
+## Version 19 (2026-12-04) — Awaaz na hone par robot ki galti theek
+- Kuchh jagah phone ki padhne wali awaaz nahi hoti (misal: Claude app ke andar khula preview, Facebook/Instagram ke
+  andar khulne wala browser). Wahan Suniye button pehle ki tarah chhupa rehta hai.
+- Galti: aisi jagah robot par tap karne se script me error aata tha. Ab wahan robot sirf sandesh dikhata hai,
+  "Mujhe tap karein…" wali line nahi aati, aur tap par kuchh nahi hota.
+
 ## Version 18 (2026-12-04) — Jarvis robot aur Novu ki 6 cheezein
 **Jarvis robot (code se bana 2D character, sunehra gola, chehra, haath-pair):**
 - Har hisse ki khaali jagah par chal kar aata hai, us taraf ishara karta hai aur chhota sandesh dikhata hai
