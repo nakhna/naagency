@@ -1,5 +1,21 @@
 # N.A. Agency Website — Changelog
 
+## Version 16 (2026-12-03) — Salon (men's salon) bhi dukaan ke chunaav me
+- "Aapki dukaan kya hai?" me chautha button: Salon (kainchi ka nishaan), hero aur Pareshani hisse dono jagah.
+- Salon chunne par, baaki dukaanon ki tarah, chaaron bhasha me badalta hai:
+  1. Hero heading ("Aapka salon, ab aapki awaaz sunega") aur neeche ki line.
+  2. Pareshani ke 6 cards: itwaar ki bheed, booking karke na aana, dopahar ki khaali kursi,
+     kaarigar ka hisaab, purane grahak ka na lautna, wax/colour/blade khatam.
+  3. Dukaan Jarvis hissa: "aapka receptionist", 5 features (online appointment, WhatsApp yaad-dahani,
+     kaarigar ka hisaab, grahak wapas bulana, bolkar poochhiye) aur phone screen "Style Point Salon".
+  4. Calculator: salon ke shuruaati aankde (maal ₹500, udhaar ₹500, roz 4 grahak laute, bill ₹200, 1 ghanta)
+     aur misal ("Hair colour, wax, cream, shampoo…").
+  5. Demo: naya "Salon" tab, 12 sawaal-jawab (booking, agla grahak, khaali slot, kamai, kaarigar ka commission,
+     30 din se na aaye grahak, offer bhejna, stock, shaadi season, bikri badhana). Jarvis Hindi/English me bolta hai.
+- Enquiry form ke "Business ka type" me "Salon" jodaa.
+- Pareshani hisse ki upar wali line ab: "Dukaan, restaurant, kirana, medical store aur salon ke liye".
+- Suniye button salon ke text ko bhi Hinglish page par Hindi me padhta hai.
+
 ## Version 15 (2026-12-03) — "Suniye" button: website padhkar sunana
 - Naya tairta button "Suniye", WhatsApp button ke theek upar (phone par gol button, computer par naam ke saath).
   Dabane par screen par jo dikh raha hai, wo upar se neeche padhkar sunata hai. Phir neeche scroll karke rukne par
