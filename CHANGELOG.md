@@ -1,5 +1,18 @@
 # N.A. Agency Website — Changelog
 
+## Version 21 (2026-12-04) — Robot ka naya roop: robot chehra, insaani bhav
+- Sunehra gola sar wahi hai. Ab kaale visor (chehre ki kaali patti) me insaan jaisi aankhein hain (safed hissa,
+  putli aur chamak), bhauhen, gaalon par halki taambe jaisi laali aur muskaan.
+- Bolte waqt muskaan ki jagah khula munh hilta hai. Bolte waqt, sandesh dikhate waqt aur haath hilate waqt bhauhen thodi upar uthti hain.
+- Haath: kandhe aur kohni par gol jod, dastane jaise panje me teen ungliyan aur angootha. Pair: ghutne ka jod aur joote.
+- Sar ki chamak ab sar ke andar hi rehti hai (pehle uska ek tukda sar ke upar ke kinare se bahar dikhta tha).
+- Sharir ab chauda-gol ki jagah thoda lamba hai. Isliye chaudai kam ki, taaki robot utni hi khaali jagah me aaye:
+  computer par robot lagbhag 72px chauda, 116px lamba (pehle 84 x 101); phone par 40 x 65 (pehle 50 x 60).
+  Suniye wala robot computer par 58 x 94 (pehle 66 x 79), phone par 40 x 65 (pehle 46 x 55).
+- Phone par hisse ke upar ki khaali patti chhoti ho to robot us patti me pura aane jitna chhota ho jaata hai,
+  taaki pehle ki tarah likhai na dhake.
+- Baaki sab pehle jaisa: chal kar aana, ishara, sandesh, tap par padh kar sunana, Suniye me shabd ke saath chalna, aankh jhapakna.
+
 ## Version 20 (2026-12-04) — Suniye ke waqt robot shabd-shabd ke saath chalta hai
 - Jis shabd par awaaz chal rahi hai, us shabd ke peeche halki sunehri patti aati hai.
 - Robot chal kar us shabd ke paas jaata hai aur us par ishara karta hai. Shabd aage badhe, line badle ya

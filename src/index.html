@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. Agency Deoria — Website, App and Jarvis AI Voice Assistant">
 <meta property="og:description" content="Website, mobile app and a Hindi-speaking AI assistant for shops, restaurants, grocery and medical stores — everything in one place.">
-<!-- N.A. Agency website · version 20 -->
+<!-- N.A. Agency website · version 21 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -692,15 +692,18 @@ html.ur .rdfl,html.ur .rdtip{display:none}
 <style>
 /* ===== v18: Jarvis robot, film grain, poori screen menu, sarakti patti, footer ka bada naam, smooth scroll, video scene ===== */
 /* ---- Jarvis robot (code se bana, SVG) ---- */
-.jb{--jw:84px;width:var(--jw)}
+.jb{--jw:72px;width:var(--jw)}
 .jb svg{display:block;width:100%;height:auto;overflow:visible}
-.jb .ar,.jb .lg,.jb .ey,.jb .ew,.jb .mo,.jb .bd,.jb .ant{transform-box:view-box}
+.jb .ar,.jb .lg,.jb .ey,.jb .ew,.jb .mo,.jb .bd,.jb .ant,.jb .eb{transform-box:view-box}
 .jb .ar{--pa:0deg;transform:rotate(var(--pa));transition:transform .5s cubic-bezier(.33,1,.68,1)}
 .jb .ew{transition:transform .5s cubic-bezier(.33,1,.68,1)}
-.jb .ar.l{transform-origin:18px 58px}.jb .ar.r{transform-origin:82px 58px}
-.jb .lg.l{transform-origin:40.5px 78px}.jb .lg.r{transform-origin:59.5px 78px}
-.jb .ey{transform-origin:50px 49px;animation:jbBlink 4.6s infinite}
-.jb .mo{transform-origin:50px 57.8px}
+.jb .ar.l{transform-origin:33px 104px}.jb .ar.r{transform-origin:87px 104px}
+.jb .lg.l{transform-origin:52.5px 150px}.jb .lg.r{transform-origin:67.5px 150px}
+.jb .ey{transform-origin:60px 53.5px;animation:jbBlink 4.6s infinite}
+.jb .eb{transition:transform .35s}
+.jb.talk .eb,.jb.say .eb,.jb.wave .eb{transform:translateY(-1.3px)}
+.jb .mo{transform-origin:60px 64px;opacity:0}
+.jb .sm{transition:opacity .15s}
 .jb .bd{animation:jbFloat 2.8s ease-in-out infinite}
 .jb .ant{animation:jbAnt 2.2s ease-in-out infinite}
 @keyframes jbFloat{50%{transform:translateY(-2.5px)}}
@@ -714,14 +717,15 @@ html.ur .rdfl,html.ur .rdtip{display:none}
 .jb.walk .ar.l{animation:jbSwing .46s ease-in-out -.23s infinite}
 .jb.walk .ar.r{animation:jbSwing .46s ease-in-out infinite}
 @keyframes jbSwing{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(16deg)}}
-.jb.talk .mo{animation:jbTalk .3s ease-in-out infinite}
-@keyframes jbTalk{0%,100%{transform:scaleY(1)}35%{transform:scaleY(3.6)}65%{transform:scaleY(1.8)}}
+.jb.talk .mo{opacity:1;animation:jbTalk .3s ease-in-out infinite}
+.jb.talk .sm{opacity:0}
+@keyframes jbTalk{0%,100%{transform:scaleY(.45)}35%{transform:scaleY(1.5)}65%{transform:scaleY(.85)}}
 .jb.pl .ar.l{--pa:82deg}.jb.pr .ar.r{--pa:-82deg}.jb.pdl .ar.l{--pa:42deg}.jb.pdr .ar.r{--pa:-42deg}.jb.pul .ar.l{--pa:128deg}.jb.pur .ar.r{--pa:-128deg}
 .jb.pl .ar.l,.jb.pr .ar.r,.jb.pdl .ar.l,.jb.pdr .ar.r,.jb.pul .ar.l,.jb.pur .ar.r{animation:jbPoint 1.8s ease-in-out .5s infinite}
 @keyframes jbPoint{0%,100%{transform:rotate(var(--pa))}50%{transform:rotate(calc(var(--pa)*.88))}}
-.jb.pl .ew,.jb.pdl .ew,.jb.pul .ew{transform:translateX(-2.4px)}
-.jb.pr .ew,.jb.pdr .ew,.jb.pur .ew{transform:translateX(2.4px)}
-.jb.ml .ew{transform:translateX(-2.4px)}.jb.mr .ew{transform:translateX(2.4px)}
+.jb.pl .ew,.jb.pdl .ew,.jb.pul .ew{transform:translateX(-1.5px)}
+.jb.pr .ew,.jb.pdr .ew,.jb.pur .ew{transform:translateX(1.5px)}
+.jb.ml .ew{transform:translateX(-1.5px)}.jb.mr .ew{transform:translateX(1.5px)}
 .jb.wave .ar.r{animation:jbWave .5s ease-in-out 3}
 @keyframes jbWave{0%,100%{transform:rotate(-150deg)}50%{transform:rotate(-112deg)}}
 /* khaali jagah wala robot (har hisse me) */
@@ -753,7 +757,7 @@ html.ur .jbub{font-family:"Noto Nastaliq Urdu",serif;font-size:13px;line-height:
 /* Suniye ke saath chalne wala robot */
 .jbr{position:fixed;left:0;top:0;z-index:39;pointer-events:none;opacity:0;transition:opacity .35s}
 .jbr.on{opacity:1}
-@media(max-width:899px){.jb{--jw:50px}.jbub{top:-2px;font-size:12.5px;padding:7px 11px;max-width:min(250px,calc(100vw - 104px))}.jbub small{display:none}html.hi .jbub{font-size:13.5px}html.ur .jbub{font-size:12px;line-height:1.8}}
+@media(max-width:899px){.jb{--jw:40px}.jbub{top:-2px;font-size:12.5px;padding:7px 11px;max-width:min(250px,calc(100vw - 104px))}.jbub small{display:none}html.hi .jbub{font-size:13.5px}html.ur .jbub{font-size:12px;line-height:1.8}}
 @media(prefers-reduced-motion:reduce){.jb *{animation:none!important}}
 
 /* ---- Film grain (Novu se): bahut halke hilte daane ---- */
@@ -1881,16 +1885,25 @@ enq.addEventListener('submit',e=>{
    Suniye chalu ho to ek robot padhi ja rahi line ke paas chal kar jaata hai, ishara karta hai aur bolte waqt uska munh chalta hai. ==== */
 JB=(()=>{
   let uid=0;
-  const svg=()=>{const id='jbg'+(++uid);return '<svg viewBox="0 0 100 120" aria-hidden="true" focusable="false"><defs><radialGradient id="'+id+'" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#FFF6E0"/><stop offset=".35" stop-color="#E8CC93"/><stop offset=".72" stop-color="#C9A465"/><stop offset="1" stop-color="#8C6B3A"/></radialGradient></defs>'+
-    '<ellipse cx="50" cy="114" rx="21" ry="3.6" fill="rgba(0,0,0,.32)"/><g class="bd">'+
-    '<g class="lg l"><rect x="36" y="76" width="9" height="28" rx="4.5" fill="#8C6B3A"/><rect x="31" y="100" width="16" height="7" rx="3.5" fill="#5D3827"/></g>'+
-    '<g class="lg r"><rect x="55" y="76" width="9" height="28" rx="4.5" fill="#8C6B3A"/><rect x="53" y="100" width="16" height="7" rx="3.5" fill="#5D3827"/></g>'+
-    '<g class="ar l"><rect x="14" y="56" width="8" height="26" rx="4" fill="#A9864E"/><circle cx="18" cy="83" r="5" fill="#E8CC93"/></g>'+
-    '<g class="ar r"><rect x="78" y="56" width="8" height="26" rx="4" fill="#A9864E"/><circle cx="82" cy="83" r="5" fill="#E8CC93"/></g>'+
-    '<line x1="50" y1="10" x2="50" y2="21" stroke="#8C6B3A" stroke-width="3" stroke-linecap="round"/><circle class="ant" cx="50" cy="8" r="4.5" fill="#C5794B"/>'+
-    '<circle cx="50" cy="50" r="31" fill="url(#'+id+')"/><rect x="28" y="37" width="44" height="26" rx="13" fill="#121110"/>'+
-    '<g class="ew"><g class="ey"><ellipse cx="41" cy="49" rx="4" ry="5" fill="#F2DFB4"/><ellipse cx="59" cy="49" rx="4" ry="5" fill="#F2DFB4"/></g></g>'+
-    '<rect class="mo" x="45" y="56.5" width="10" height="2.6" rx="1.3" fill="#C5794B"/><ellipse cx="38" cy="33" rx="9" ry="4.2" fill="#fff" opacity=".35" transform="rotate(-25 38 33)"/></g></svg>'};
+  /* Roop: robot chehra, insaani bhav. Sunehra gola sar, kaale visor me insaan jaisi aankhein, bhauhen, gaalon ki laali aur muskaan;
+     kohni ke jod wale haath aur ungliyon wale dastane. (viewBox 120 x 194) */
+  const JR=194/120;
+  const svg=()=>{const id='jbg'+(++uid);return '<svg viewBox="0 0 120 194" aria-hidden="true" focusable="false"><defs><radialGradient id="'+id+'" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#FFF6E0"/><stop offset=".35" stop-color="#E8CC93"/><stop offset=".72" stop-color="#C9A465"/><stop offset="1" stop-color="#8C6B3A"/></radialGradient></defs>'+
+    '<ellipse cx="60" cy="191" rx="24" ry="3.4" fill="rgba(0,0,0,.3)"/><g class="bd">'+
+    '<g class="lg l"><rect x="47" y="150" width="11" height="34" rx="5" fill="#8C6B3A"/><circle cx="52.5" cy="166" r="4" fill="#5D3827"/><rect x="40" y="181" width="20" height="9" rx="4.5" fill="#3a2a1a"/></g>'+
+    '<g class="lg r"><rect x="62" y="150" width="11" height="34" rx="5" fill="#8C6B3A"/><circle cx="67.5" cy="166" r="4" fill="#5D3827"/><rect x="60" y="181" width="20" height="9" rx="4.5" fill="#3a2a1a"/></g>'+
+    '<g class="ar l"><path d="M28 104 L36 102 L40 128 L32 130 Z" fill="#A9864E"/><circle cx="35" cy="131" r="4" fill="#5D3827"/><path d="M31 132 L39 132 L38 148 L31 148 Z" fill="#A9864E"/><path d="M31.2 155 L30.4 160.2 M34.5 156.5 L34.5 162 M37.8 155 L38.6 160.2 M38.6 150.4 L41 153.8" stroke="#E8CC93" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="34.5" cy="152" rx="4.8" ry="5.2" fill="#E8CC93"/></g>'+
+    '<g class="ar r"><path d="M92 104 L84 102 L80 128 L88 130 Z" fill="#A9864E"/><circle cx="85" cy="131" r="4" fill="#5D3827"/><path d="M89 132 L81 132 L82 148 L89 148 Z" fill="#A9864E"/><path d="M88.8 155 L89.6 160.2 M85.5 156.5 L85.5 162 M82.2 155 L81.4 160.2 M81.4 150.4 L79 153.8" stroke="#E8CC93" stroke-width="2.4" stroke-linecap="round"/><ellipse cx="85.5" cy="152" rx="4.8" ry="5.2" fill="#E8CC93"/></g>'+
+    '<path d="M36 102 Q60 94 84 102 L80 150 Q60 156 40 150 Z" fill="#D6B67C"/><path d="M50 102 L60 114 L70 102" fill="none" stroke="#8C6B3A" stroke-width="1.6"/><circle cx="33" cy="104" r="4.4" fill="#5D3827"/><circle cx="87" cy="104" r="4.4" fill="#5D3827"/>'+
+    '<circle cx="60" cy="126" r="5.5" fill="#C5794B"/><circle class="ant" cx="60" cy="126" r="2.4" fill="#F2DFB4"/><rect x="53" y="86" width="14" height="14" rx="2" fill="#8C6B3A"/>'+
+    '<circle cx="60" cy="52" r="34" fill="url(#'+id+')"/><path d="M33 40 Q40 26 54 21" fill="none" stroke="#F6E7C4" stroke-width="3" stroke-linecap="round" opacity=".7"/>'+
+    '<rect x="34" y="38" width="52" height="34" rx="16" fill="#121110"/>'+
+    '<g class="eb"><path d="M42 47 Q47 44 52 46" stroke="#F2DFB4" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M68 46 Q73 44 78 47" stroke="#F2DFB4" stroke-width="1.8" fill="none" stroke-linecap="round"/></g>'+
+    '<g class="ey"><ellipse cx="47.5" cy="53.5" rx="4.2" ry="4.6" fill="#F2DFB4"/><ellipse cx="72.5" cy="53.5" rx="4.2" ry="4.6" fill="#F2DFB4"/><g class="ew"><circle cx="48" cy="54" r="2" fill="#3a2a1a"/><circle cx="73" cy="54" r="2" fill="#3a2a1a"/><circle cx="48.7" cy="53.2" r=".6" fill="#fff"/><circle cx="73.7" cy="53.2" r=".6" fill="#fff"/></g></g>'+
+    '<ellipse cx="41" cy="61" rx="3.6" ry="2" fill="#C5794B" opacity=".6"/><ellipse cx="79" cy="61" rx="3.6" ry="2" fill="#C5794B" opacity=".6"/>'+
+    '<path class="sm" d="M53 62 Q60 67.5 67 62" stroke="#C5794B" stroke-width="2.2" fill="none" stroke-linecap="round"/><ellipse class="mo" cx="60" cy="64" rx="5" ry="2.4" fill="#C5794B"/>'+
+    '<circle cx="25.5" cy="54" r="6.5" fill="#8C6B3A"/><circle cx="94.5" cy="54" r="6.5" fill="#8C6B3A"/>'+
+    '<line x1="60" y1="18" x2="60" y2="8" stroke="#8C6B3A" stroke-width="3" stroke-linecap="round"/><circle class="ant" cx="60" cy="6" r="4.5" fill="#C5794B"/></g></svg>'};
   const PTS=['pl','pr','pdl','pdr','pul','pur'];
   const ptCls=p=>{const r=LANG==='ur';return p==='start'?(r?'pr':'pl'):p==='end'?(r?'pl':'pr'):p==='up'?(r?'pur':'pul'):(r?'pdr':'pdl')};
   const motion=()=>!calm.matches;
@@ -1928,7 +1941,7 @@ JB=(()=>{
     sp.btn.tabIndex=quiet?-1:0;
   }
   function place(sp){
-    const sec=sp.sec,W=phone()?50:84,H=W*1.2,sw=sec.clientWidth,rtl=LANG==='ur';
+    const sec=sp.sec,sw=sec.clientWidth,rtl=LANG==='ur';let W=phone()?40:72,H=W*JR;
     let mode=(phone()||!sp.a)?'band':sp.m,a=null,x=0,y=0,b='start';
     if(mode!=='band'){const ae=sec.querySelector(sp.a);if(!ae||!ae.offsetParent)mode='band';else a=off(ae,sec)}
     const wrap=sec.querySelector('.wrap')||sec,wr=off(wrap,sec);
@@ -1946,9 +1959,10 @@ JB=(()=>{
     if(mode==='band'){
       if(sp.s==='top'){sp.el.hidden=true;return}
       const pt=parseFloat(getComputedStyle(sec).paddingTop)||72;
-      x=rtl?wr.x:wr.x+wr.w-W;y=Math.max(4,(pt-H)/2);b='start';
+      W=Math.min(W,(pt-6)/JR);H=W*JR;   /* upar ki khaali patti me pura aaye */
+      x=rtl?wr.x:wr.x+wr.w-W;y=Math.max(3,(pt-H)/2);b='start';
     }
-    sp.el.hidden=false;
+    sp.el.hidden=false;sp.el.style.setProperty('--jw',W.toFixed(1)+'px');
     sp.el.style.left=x.toFixed(1)+'px';sp.el.style.top=y.toFixed(1)+'px';
     sp.bub.className='jbub '+(b==='top'?'bt':((b==='start')!==rtl?'bl':'br'));
     sp.bub.style.maxWidth=b==='top'&&maxW?maxW+'px':'';
@@ -1980,10 +1994,10 @@ JB=(()=>{
   const rb=document.createElement('div');rb.className='jb jbr';rb.setAttribute('aria-hidden','true');rb.innerHTML=svg();document.body.appendChild(rb);
   let rOn=false,rEl=null,rx=0,ry=0,rWalk=0,raf=0,offT=0,side=1,anchor=null,lastTop=null;
   const setPt=c=>PTS.forEach(k=>rb.classList.toggle(k,k===c));
-  const RS=()=>phone()?46:66;
-  function dock(){const W=phone()?50:84,rtl=LANG==='ur';return{x:rtl?innerWidth-12-W:12,y:innerHeight-76-W*1.2,c:rtl?'pul':'pur',w:W}}
+  const RS=()=>phone()?40:58;
+  function dock(){const W=phone()?40:64,rtl=LANG==='ur';return{x:rtl?innerWidth-12-W:12,y:innerHeight-76-W*JR,c:rtl?'pul':'pur',w:W}}
   function wpos(r){
-    const W=RS(),H=W*1.2,vw=innerWidth,vh=innerHeight;
+    const W=RS(),H=W*JR,vw=innerWidth,vh=innerHeight;
     let s=side,x=s>0?r.right-W*.18:r.left-W*.82;
     if(s>0&&x+W>vw-6){s=-1;x=r.left-W*.82}
     if(s<0&&x<6){s=1;x=r.right-W*.18}
