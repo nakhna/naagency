@@ -1,5 +1,16 @@
 # N.A. Agency Website — Changelog
 
+## Version 17 (2026-12-03) — Embers page se 3 achhi cheezein
+- Rang (3 number wala "mel"): button aur heading ka sona wahi. Peeche ka kaala ab thoda garam (#121110, #191512, #1F1815),
+  likhai ka safed thoda garam (#EDE3DA). Headings ke upar ki chhoti lines (kick) ab taambe (copper #C5794B) rang me;
+  halke hisson me gehra taamba (#9C5A34) taaki padhne me saaf rahe. Film page par bhi yahi rang.
+- Parde se nikalti likhai: har section ki badi heading ab ek chhupi kinari ke peeche se upar sarak kar aati hai
+  (pehle ghoomkar aati thi). Cards ka ghoomne wala effect pehle jaisa. "Kam hilna-dulna" setting par yeh band.
+- Hero ke neeche 01-04 patti: "01 Website, 02 App, 03 Jarvis, 04 Google profile", har ek ke saath chhoti line aur
+  taambe ki patli rekha. Lines ek-ek karke neeche se nikalti hain. Bade computer screen (1100px+ chauda, 880px+ ooncha)
+  par hero ke andar neeche; chhote laptop, tablet aur phone par hero ke theek baad alag patti (phone par 2x2).
+- Embers ki tasveerein/video nahi li (kisi aur ke Higgsfield account ki hain). Ek scroll par poora page badalne wala tareeka bhi nahi.
+
 ## Version 16 (2026-12-03) — Salon (men's salon) bhi dukaan ke chunaav me
 - "Aapki dukaan kya hai?" me chautha button: Salon (kainchi ka nishaan), hero aur Pareshani hisse dono jagah.
 - Salon chunne par, baaki dukaanon ki tarah, chaaron bhasha me badalta hai:
