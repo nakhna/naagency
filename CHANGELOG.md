@@ -1,5 +1,10 @@
 # N.A. Agency Website — Changelog
 
+## Version 14 (2026-12-03) — Cloudflare Pages par live karne ki taiyaari
+- Website ka pata (SITE) `https://nakhna.github.io/naagency/` se badal kar `https://naagency.pages.dev/` kiya.
+  Iska asar: canonical, hreflang, share (OG) tasveer, sitemap, robots, bhasha badalne wale link aur film page ke link.
+- Website ke kaam ya dikhawat me koi badlaav nahi.
+
 ## Version 13 (2026-12-03) — Cinematic film demo page
 - Naya alag page `demo/` (src me `src/demo.html`): "Awaaz se hisaab tak".
   Scroll karne par film aage chalti hai, upar scroll karne par peeche. Koi video file nahi, sab code se bana hai,

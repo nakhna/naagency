@@ -15,11 +15,14 @@ Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voic
 ## Dobara build karna
 ```
 node build/export.js src/index.html build/data.json
-python3 build/build.py src/index.html build/data.json docs https://nakhna.github.io/naagency/
+python3 build/build.py src/index.html build/data.json docs https://naagency.pages.dev/
 ```
 Aakhri hissa website ka pata (SITE) hai. Apna domain lene par yahi badal kar dobara build karein.
 
 ## Live karna (ek baar)
+**Abhi chuna gaya rasta: Cloudflare Pages** (Rasta 2), pata `https://naagency.pages.dev/`.
+Cloudflare koi aur pata de to SITE badal kar dobara build karein.
+
 **Rasta 1 — GitHub Pages (free):** Repo → Settings → General → "Change visibility" → Public.
 Phir Settings → Pages → Source: "Deploy from a branch" → Branch `main`, folder `/docs` → Save.
 Website: https://nakhna.github.io/naagency/
