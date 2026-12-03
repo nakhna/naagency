@@ -1,5 +1,19 @@
 # N.A. Agency Website — Changelog
 
+## Version 15 (2026-12-03) — "Suniye" button: website padhkar sunana
+- Naya tairta button "Suniye", WhatsApp button ke theek upar (phone par gol button, computer par naam ke saath).
+  Dabane par screen par jo dikh raha hai, wo upar se neeche padhkar sunata hai. Phir neeche scroll karke rukne par
+  jo naya dikhta hai, wo padhta hai. Dobara dabane par ("Rokiye") band.
+- Bhasha: English page par English awaaz; Hindi aur Hinglish page par Hindi awaaz (Hinglish page par Hindi wala text
+  padha jaata hai, taaki uchcharan sahi rahe). Urdu page par yeh button nahi hai.
+- Jo hissa padha ja raha hai, uske charon taraf sunehri rekha dikhti hai.
+- Ek hi cheez do baar nahi padhta. Wo screen se poori hat kar wapas aaye, tabhi dobara padhta hai.
+- Padhte waqt agar wo hissa screen se hat gaya (scroll kar diya), to wahin rukkar naye dikhne wale hisse padhta hai.
+- Nahi padhta: menu, buttons, form ke khaane, phone ke namoone, Jarvis demo ki chat, chalti patti.
+- Jarvis demo ka sawaal ya mic dabate hi Suniye apne aap band ho jaata hai, taaki do awaazein saath na bolein.
+- Phone me us bhasha ki awaaz na mile to chhota sandesh: "Is phone me Hindi awaaz nahi mili."
+- Awaaz visitor ke phone/computer ki apni hoti hai (free). Har phone par thodi alag sunayi de sakti hai.
+
 ## Version 14 (2026-12-03) — Cloudflare Pages par live karne ki taiyaari
 - Website ka pata (SITE) `https://nakhna.github.io/naagency/` se badal kar `https://naagency.pages.dev/` kiya.
   Iska asar: canonical, hreflang, share (OG) tasveer, sitemap, robots, bhasha badalne wale link aur film page ke link.

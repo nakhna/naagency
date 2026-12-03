@@ -12,6 +12,8 @@ Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voic
 - `docs/` — live website (GitHub Pages / Cloudflare Pages yahi folder dikhate hain).
 - `CHANGELOG.md` — har version me kya badla.
 
+"Suniye" button (padhkar sunana) `src/index.html` me hi hai: script me `RD=` wala hissa, aur CSS me `.rdfl`.
+
 ## Dobara build karna
 ```
 node build/export.js src/index.html build/data.json

@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. Agency Deoria | Website, App aur Jarvis AI Assistant banwaiye">
 <meta property="og:description" content="Deoria me website banwaiye, Android aur Windows app banwaiye, aur dukaan ke liye Hindi me bolne wala AI assistant Jarvis. Billing, stock, udhaar, GST bill, QR order aur Google profile — sab ek hi jagah. Free demo: +91 78601 99955.">
-<!-- N.A. Agency website · version 14 -->
+<!-- N.A. Agency website · version 15 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","url":"https://naagency.pages.dev/","image":"https://naagency.pages.dev/og.jpg","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -601,6 +601,25 @@ footer p+p{margin-top:8px}
 .wafl{position:fixed;right:18px;bottom:18px;z-index:40;display:flex;align-items:center;gap:10px;min-height:54px;padding:0 20px 0 16px;border-radius:999px;background:var(--goldg);color:#17120a;font:500 15px "Geist",sans-serif;text-decoration:none;box-shadow:0 14px 30px -10px rgba(0,0,0,.6),0 0 0 1px rgba(246,231,196,.5)}
 .wafl svg{width:24px;height:24px}
 @media(max-width:600px){.wafl{padding:0;width:56px;justify-content:center}.wafl span{display:none}}
+/* ---- Suniye button (WhatsApp button ke upar) ---- */
+.rdfl{position:fixed;right:18px;bottom:84px;z-index:40;display:flex;align-items:center;gap:10px;min-height:48px;padding:0 18px 0 14px;border-radius:999px;border:1px solid var(--line);background:rgba(11,10,12,.8);color:var(--gold2);font:500 15px "Geist","Mukta",sans-serif;cursor:pointer;box-shadow:0 10px 26px -10px rgba(0,0,0,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.rdfl[hidden]{display:none}
+.rdfl:hover{border-color:var(--gold)}
+.rdfl b{font-weight:500}
+.rdfl svg{width:22px;height:22px;flex:none}
+.rdfl .rb{display:none;align-items:flex-end;gap:3px;width:22px;height:18px;flex:none}
+.rdfl .rb i{display:block;width:4px;height:40%;border-radius:2px;background:#17120a;animation:rdb 1s ease-in-out infinite}
+.rdfl .rb i:nth-child(2){animation-delay:.2s}.rdfl .rb i:nth-child(3){animation-delay:.4s}
+@keyframes rdb{0%,100%{height:30%}50%{height:100%}}
+.rdfl.on{background:var(--goldg);color:#17120a;border-color:transparent}
+.rdfl.on svg{display:none}.rdfl.on .rb{display:flex}
+.rdfl.wait .rb i{animation:none;height:30%}
+.rdtip{position:fixed;right:18px;bottom:142px;z-index:41;max-width:min(300px,calc(100vw - 36px));padding:10px 14px;border-radius:12px;background:var(--ivory);color:var(--ink);font-size:14px;line-height:1.4;box-shadow:0 12px 30px -12px rgba(0,0,0,.5);opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;pointer-events:none}
+.rdtip.show{opacity:1;transform:none}
+.rd-cur{outline:2px solid rgba(176,139,79,.85);outline-offset:6px;border-radius:4px}
+html.ur .rdfl,html.ur .rdtip{display:none}
+@media(max-width:600px){.rdfl{padding:0;width:56px;min-height:56px;justify-content:center;bottom:86px}.rdfl b{display:none}.rdtip{bottom:152px}}
+@media(prefers-reduced-motion:reduce){.rdfl .rb i{animation:none;height:60%}}
 </style>
 <section class="band light cta-s" id="sampark"><div class="wrap">
   <div class="head">
@@ -636,6 +655,8 @@ footer p+p{margin-top:8px}
   <div><p data-t="117">House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri, Deoria, Uttar Pradesh</p><p><span data-t="124">Phone / WhatsApp:</span> <a class="js-call js-phone" href="#sampark"></a></p><p><a href="https://share.google/ywbobnb9abAQ3GUZG" target="_blank" rel="noopener" data-t="0">Google par dekhein</a></p><p>© <span id="yr"></span> <span data-t="125">N.A. Agency. Sabhi adhikar surakshit.</span></p></div>
 </div></footer>
 <label class="langb langfl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><select class="js-lang" aria-label="Bhasha / Language / भाषा / زبان"><option value="hg">Hinglish</option><option value="hi">हिंदी</option><option value="en">English</option><option value="ur">اردو</option></select></label>
+<button class="rdfl" id="rdfl" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.2 6.5a7.5 7.5 0 0 1 0 11"/></svg><span class="rb" aria-hidden="true"><i></i><i></i><i></i></span><b>Suniye</b></button>
+<div class="rdtip" id="rdtip" role="status" aria-live="polite"></div>
 <a class="wafl js-wa" href="#sampark" aria-label="WhatsApp par baat karein"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.4L3.5 20.5l1.6-4.3A8.5 8.5 0 1 1 20.5 11.6z"/><path d="M9 8.5c0 3.6 2.9 6.5 6.5 6.5l1-1.6-2.1-1-1 .8a4.3 4.3 0 0 1-2.6-2.6l.8-1-1-2.1z"/></svg><span data-t="23">WhatsApp</span></a>
 
 <script>
@@ -647,10 +668,20 @@ const ON_SITE=!!SITE&&location.href.startsWith(SITE);
 const PAGE_LANG=document.documentElement.dataset.lang||'';
 let LANG='hg';
 if(PAGE_LANG)LANG=PAGE_LANG;else{try{const v=localStorage.getItem('na-lang');if(['hg','hi','en','ur'].includes(v))LANG=v}catch(e){}}
-const L=(hg,hi,en,ur)=>LANG==='hi'?hi:LANG==='en'?(en??hg):LANG==='ur'?(ur??hg):hg;
+/* Hinglish -> Hindi ki jodi (Suniye button Hinglish page par Hindi padhta hai) */
+const HG2HI=new Map();
+function nrmTxt(s){if(/[<&]/.test(s)){const t=document.createElement('template');t.innerHTML=s;s=t.content.textContent}return s.replace(/[·•]/g,', ').replace(/\s+/g,' ').trim()}
+function hgReg(hg,hi,force){
+  if(!force&&LANG!=='hg')return;
+  if(Array.isArray(hg)&&Array.isArray(hi)){for(let i=0;i<hg.length;i++)hgReg(hg[i],hi[i],true);return}
+  if(typeof hg!=='string'||typeof hi!=='string'||!hg||!hi)return;
+  const k=nrmTxt(hg);if(k&&!HG2HI.has(k))HG2HI.set(k,nrmTxt(hi));
+}
+let RD={on:false,stop(){},lang(){}};
+const L=(hg,hi,en,ur)=>{if(LANG==='hg')hgReg(hg,hi,true);return LANG==='hi'?hi:LANG==='en'?(en??hg):LANG==='ur'?(ur??hg):hg};
 
 /* ==== Dukaan ka type: restaurant (r), kirana (k), medical (m) — har type ki apni likhai ==== */
-const T4=(hg,hi,en,ur)=>({hg,hi,en,ur});
+const T4=(hg,hi,en,ur)=>{hgReg(hg,hi,true);return{hg,hi,en,ur}};
 const TYPEC={
  r:{
   name:T4('Restaurant','रेस्टोरेंट','Restaurant','ریسٹورنٹ'), demo:'restaurant',
@@ -996,6 +1027,7 @@ let hiVoice=null,enVoice=null;
 function pickVoice(){try{const v=speechSynthesis.getVoices();hiVoice=v.find(x=>/^hi/i.test(x.lang))||null;enVoice=v.find(x=>/^en-IN/i.test(x.lang))||v.find(x=>/^en/i.test(x.lang))||null}catch(e){}}
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
 function speak(text){
+  if(RD.on)RD.stop();
   orb.classList.add('talk');stat.textContent=L('Bol raha hai…','बोल रहा है…','Speaking…','بول رہا ہے…');
   const done=()=>{orb.classList.remove('talk');stat.textContent=L('Sawaal ka intezaar','सवाल का इंतज़ार','Waiting for your question','سوال کا انتظار')};
   try{
@@ -1021,6 +1053,7 @@ const mic=document.getElementById('mic'),micT=document.getElementById('micT'),hi
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,listening=false;
 mic.addEventListener('click',()=>{
+  if(RD.on)RD.stop();
   if(!SR){hint.textContent=L('Is browser me mic wala feature nahi hai. Chrome me kholein, ya sawaal ke button dabaiye.','इस ब्राउज़र में माइक वाला फ़ीचर नहीं है। क्रोम में खोलें, या सवाल के बटन दबाइए।','This browser has no mic feature. Open in Chrome, or tap the question buttons.','اس براؤزر میں مائک والا فیچر نہیں ہے۔ کروم میں کھولیں، یا سوال کے بٹن دبائیے۔');return}
   if(listening){try{rec.stop()}catch(e){}return}
   try{
@@ -1511,6 +1544,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!
 
 /* ==== Hero typewriter (chaaron bhasha, dukaan ke hisaab se) ==== */
 const TW={hg:['Aapka business, ab aapki awaaz sunega',16],hi:['आपका बिज़नेस, अब आपकी आवाज़ सुनेगा',14],en:['Your business now listens to your voice',14],ur:['آپ کا بزنس، اب آپ کی آواز سنے گا',12]};
+hgReg(TW.hg[0],TW.hi[0],true);
 const twEl=document.getElementById('twt'),twCar=document.querySelector('#tw .caret'),twH=document.getElementById('tw'),hb=document.getElementById('hbody');
 const twSplit=T=>{const i=T.indexOf('، ')>=0?T.indexOf('، ')+2:T.indexOf(', ')>=0?T.indexOf(', ')+2:T.indexOf(' now ')+1;return i>0?i:T.length};
 const curTW=()=>TYPE?[TYPEC[TYPE].h1[LANG],twSplit(TYPEC[TYPE].h1[LANG])]:TW[LANG];
@@ -1551,7 +1585,7 @@ function setLang(l,save){
   applyType(false);
   twH.setAttribute('aria-label',curTW()[0]);document.getElementById('twsr').textContent=curTW()[0];
   if(twDone)twPaint(curTW()[0].length);
-  filmHref();
+  filmHref();RD.lang();
 }
 function filmHref(){const a=document.getElementById('filmL');if(a)a.href=(ON_SITE?SITE+'demo/':'demo/index.html')+'?l='+LANG}
 langSel.forEach(x=>x.addEventListener('change',()=>{
@@ -1575,6 +1609,116 @@ enq.addEventListener('submit',e=>{
   eNote.textContent=L('WhatsApp khul raha hai…','व्हाट्सऐप खुल रहा है…','Opening WhatsApp…','واٹس ایپ کھل رہا ہے…');
   const w=window.open(url,'_blank');if(!w)location.href=url;
 });
+/* ==== Suniye: jo hissa screen par dikh raha hai, wahi padhkar sunata hai ====
+   English page: English awaaz. Hindi aur Hinglish page: Hindi awaaz (Hinglish page par Hindi wala text padha jaata hai).
+   Urdu page par yeh button nahi hai. Neeche scroll karke rukne par jo naya dikhta hai, wo padha jaata hai. */
+RD=(()=>{
+  const btn=document.getElementById('rdfl'),lab=btn.querySelector('b'),tip=document.getElementById('rdtip');
+  const dead={on:false,stop(){},lang(){}};
+  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){btn.hidden=true;return dead}
+  const SEL='h1,h2,h3,p,li,summary,.kick,.big,.two>div,.trust span,.ct b,footer b';
+  const NO='nav,.hmenu,.tpick,.btn,button,#trav,#slot,.scr,#cf,.dm,.tabs,#tick,#ob,.pnum,.pdots,#chips,.eg,.erow,.langb,.wafl,.rdfl,.rdtip,.sr,.filmlink,[aria-hidden="true"]';
+  let on=false,cur=null,queue=[],chunks=[],ci=0,tok=0,wd=0,st=0,tt=0,mapped=false,voices=[];
+  const seen=new Set();
+  const getV=()=>{try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}};
+  getV();try{speechSynthesis.addEventListener('voiceschanged',getV)}catch(e){}
+  const voiceFor=lg=>lg==='hi'
+    ?(voices.find(v=>/^hi[-_]IN/i.test(v.lang))||voices.find(v=>/^hi/i.test(v.lang))||null)
+    :(voices.find(v=>/^en[-_]IN/i.test(v.lang))||voices.find(v=>/^en[-_](GB|US)/i.test(v.lang))||voices.find(v=>/^en/i.test(v.lang))||null);
+
+  /* padhne layak hisse: sabse andar wale (taaki ek line do baar na padhi jaye) */
+  function units(){
+    const all=[...document.querySelectorAll(SEL)].filter(e=>!e.closest(NO));
+    const set=new Set(all),box=new Set();
+    all.forEach(e=>{let p=e.parentElement;while(p){if(set.has(p))box.add(p);p=p.parentElement}});
+    return all.filter(e=>!box.has(e));
+  }
+  /* screen par kam se kam 60% dikh raha ho */
+  function vis(e){
+    const r=e.getBoundingClientRect(),H=innerHeight;
+    if(r.width<6||r.height<6||r.right<=0||r.left>=innerWidth)return false;
+    const s=Math.min(r.bottom,H)-Math.max(r.top,0);
+    if(s<=0||s<Math.min(r.height,H)*.6)return false;
+    if(e.checkVisibility)return e.checkVisibility({opacityProperty:true,visibilityProperty:true});
+    const cs=getComputedStyle(e);return cs.visibility!=='hidden'&&cs.opacity!=='0';
+  }
+  const gone=e=>{const r=e.getBoundingClientRect();return !document.contains(e)||r.bottom<=0||r.top>=innerHeight||r.width===0};
+  function scan(){
+    seen.forEach(e=>{if(gone(e))seen.delete(e)});
+    return units().filter(e=>e!==cur&&!seen.has(e)&&vis(e));
+  }
+  /* Hinglish ke liye Hindi wala text */
+  function hiOf(n){
+    const t=nrmTxt(n.textContent||'');if(!t)return'';
+    if(!/[a-z]/i.test(t))return t;
+    const h=HG2HI.get(t);if(h)return h;
+    const m=t.match(/^(.*?)([.:!?]+)$/);if(m&&HG2HI.has(m[1]))return HG2HI.get(m[1])+(m[2]==='.'?'।':m[2]);
+    if(n.nodeType===1&&n.childNodes.length>1)return[...n.childNodes].map(hiOf).filter(Boolean).join(' ');
+    if(n.nodeType===1&&n.childNodes.length===1)return hiOf(n.firstChild);
+    return t;
+  }
+  function textOf(e){
+    const n=e.id==='tw'?(document.getElementById('twsr')||e):e;
+    if(LANG==='hg'){if(!mapped){Object.keys(HI_STATIC).forEach(k=>hgReg(k,HI_STATIC[k],true));mapped=true}return hiOf(n)}
+    return nrmTxt(n.textContent||'');
+  }
+  function split(t){
+    const out=[];let b='';
+    t.replace(/([.!?।|])\s+/g,'$1\n').replace(/\s+[—–]\s+/g,'\n').split('\n').forEach(p=>{
+      p=p.trim();if(!p)return;
+      if(b&&(b+' '+p).length>180){out.push(b);b=p}else b=b?b+' '+p:p});
+    if(b)out.push(b);return out;
+  }
+  function mark(e){if(cur)cur.classList.remove('rd-cur');cur=e;if(e)e.classList.add('rd-cur')}
+  function hush(){tok++;clearTimeout(wd);try{speechSynthesis.cancel()}catch(e){}}
+  function sayNext(){
+    clearTimeout(wd);if(!on)return;
+    if(ci>=chunks.length){mark(null);nextUnit();return}
+    const u=new SpeechSynthesisUtterance(chunks[ci++]),en=LANG==='en',v=voiceFor(en?'en':'hi');
+    u.lang=en?'en-IN':'hi-IN';if(v){u.voice=v;u.lang=v.lang}u.rate=en?1:.95;
+    const my=++tok;u.onend=u.onerror=()=>{if(my===tok)sayNext()};
+    try{speechSynthesis.speak(u)}catch(e){}
+    /* kuchh browser 'khatam' ka sandesh nahi dete: zyada der ho to aage badho */
+    wd=setTimeout(()=>{if(my===tok){hush();sayNext()}},Math.max(6000,u.text.length*140));
+  }
+  function nextUnit(){
+    if(!on)return;
+    if(!queue.length)queue=scan();
+    while(queue.length){
+      const e=queue.shift();if(gone(e)||!vis(e))continue;
+      const t=textOf(e);seen.add(e);if(!t)continue;
+      btn.classList.remove('wait');mark(e);chunks=split(t);ci=0;sayNext();return;
+    }
+    btn.classList.add('wait');   /* sab padh liya: scroll ka intezaar */
+  }
+  function settle(){
+    if(!on)return;
+    const fresh=scan();
+    if(cur&&!vis(cur)){hush();mark(null);queue=fresh;nextUnit();return}
+    queue=fresh;if(!cur)nextUnit();
+  }
+  function label(){
+    const t=on?L('Rokiye','रोकिए','Stop'):L('Suniye','सुनिए','Listen');
+    lab.textContent=t;btn.setAttribute('aria-label',on?L('Padhna band karein','पढ़ना बंद करें','Stop reading'):L('Screen par jo dikh raha hai, wo suniye','स्क्रीन पर जो दिख रहा है, वो सुनिए','Listen to what is on the screen'));
+    btn.setAttribute('aria-pressed',on?'true':'false');btn.classList.toggle('on',on);if(!on)btn.classList.remove('wait');
+  }
+  function toast(m){tip.textContent=m;tip.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>tip.classList.remove('show'),4000)}
+  function start(){
+    if(LANG==='ur')return;
+    getV();
+    if(voices.length&&!voiceFor(LANG==='en'?'en':'hi')){
+      toast(L('Is phone me Hindi awaaz nahi mili.','इस फ़ोन में हिंदी आवाज़ नहीं मिली।','No English voice was found on this device.'));return}
+    hush();on=true;seen.clear();queue=[];mark(null);label();nextUnit();
+  }
+  function stop(){if(!on)return;on=false;clearTimeout(st);queue=[];chunks=[];hush();mark(null);label()}
+  btn.addEventListener('click',()=>on?stop():start());
+  addEventListener('scroll',()=>{if(!on)return;clearTimeout(st);st=setTimeout(settle,650)},{passive:true});
+  setInterval(()=>{if(on&&!cur)nextUnit()},1500);
+  addEventListener('pagehide',stop);
+  label();
+  return{get on(){return on},stop,lang(){if(LANG==='ur')stop();label()}};
+})();
+
 setLang(LANG,false);
 
 }
