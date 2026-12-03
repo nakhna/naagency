@@ -1,5 +1,19 @@
 # N.A. Agency Website — Changelog
 
+## Version 13 (2026-12-03) — Cinematic film demo page
+- Naya alag page `demo/` (src me `src/demo.html`): "Awaaz se hisaab tak".
+  Scroll karne par film aage chalti hai, upar scroll karne par peeche. Koi video file nahi, sab code se bana hai,
+  isliye page halka hai aur phone par bhi chalta hai.
+- Film ke 7 hisse: sunehra bindu → dukandar ki awaaz ki lehar (bole gaye shabd ek-ek karke chamakte hain) →
+  kan judkar phone bante hain, "Jarvis sunta hai" → order khud likh jaata hai → bill WhatsApp par jaata hai
+  (sunehri dhaara grahak ke sandesh tak) → udhaar khaata aur reminder → raat ka hisaab (₹18,450 ginti, bars, sunehra ghera).
+- Film ke baad asli page: "Ye film nahi, website hai", 3 baatein, WhatsApp button aur "Poori website dekhiye".
+- Chaaron bhasha (Hinglish, हिंदी, English, اردو; Urdu me ulti disha). Bhasha main website se saath aati hai (`?l=`),
+  aur page par badli bhi ja sakti hai.
+- Main website ke "Demo" hisse ke neeche ek link: "Cinematic film dekhiye" (chaaron bhasha me).
+- Build: `demo.html` ko `docs/demo/index.html` me daalta hai, sitemap me bhi jodta hai.
+- Kam taaqat wale phone par kan kam aur 30 frame; "kam hilna-dulna" setting wale ke liye apne aap chalne wali halchal band.
+
 ## Version 12 (2026-12-03) — Har dukaan ko apni website lage
 - Naya chunaav "Aapki dukaan kya hai?": Restaurant / Kirana / Medical store (+ "Sab" wapas aam roop ke liye).
   Hero me aur "Pareshani" hisse ke upar, dono jagah. Chuni hui dukaan us browser me yaad rehti hai.

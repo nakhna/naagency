@@ -118,6 +118,9 @@ sm = ['<?xml version="1.0" encoding="UTF-8"?>',
       '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">']
 for lg in LANGS:
     sm.append('<url><loc>%s</loc>' % url(lg) + ''.join('<xhtml:link rel="alternate" hreflang="%s" href="%s"/>' % (h, url(k)) for k, h in (('en', 'en'), ('hi', 'hi'), ('ur', 'ur'))) + '<xhtml:link rel="alternate" hreflang="x-default" href="%s"/></url>' % url('en'))
+DEMO = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'demo.html')
+if os.path.exists(DEMO):
+    sm.append('<url><loc>%sdemo/</loc></url>' % SITE)
 sm.append('</urlset>')
 open(os.path.join(DIST, 'sitemap.xml'), 'w').write('\n'.join(sm) + '\n')
 open(os.path.join(DIST, 'robots.txt'), 'w').write('User-agent: *\nAllow: /\n\nSitemap: %ssitemap.xml\n' % SITE)
@@ -126,4 +129,10 @@ open(os.path.join(DIST, '.nojekyll'), 'w').write('')
 # tasveer aur icon (build folder se)
 for f in ('og.jpg', 'favicon.svg', 'apple-touch-icon.png'):
     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), f), os.path.join(DIST, f))
+# cinematic film demo (ek hi page; bhasha page ke andar hi badalti hai)
+if os.path.exists(DEMO):
+    os.makedirs(os.path.join(DIST, 'demo'), exist_ok=True)
+    out = os.path.join(DIST, 'demo', 'index.html')
+    open(out, 'w', encoding='utf-8').write(open(DEMO, encoding='utf-8').read().replace('__SITE__', SITE))
+    print('built', out)
 print('done')

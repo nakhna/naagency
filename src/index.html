@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. Agency Deoria — Website, App and Jarvis AI Voice Assistant">
 <meta property="og:description" content="Website, mobile app and a Hindi-speaking AI assistant for shops, restaurants, grocery and medical stores — everything in one place.">
-<!-- N.A. Agency website · version 12 -->
+<!-- N.A. Agency website · version 13 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -520,6 +520,14 @@ html.trav-on .slot .face{visibility:hidden}
 .q{text-align:left;min-height:56px;padding:12px 16px;border:0;background:rgba(255,255,255,.75);color:var(--ink);font:400 15px/1.35 "Geist",sans-serif;cursor:pointer;clip-path:polygon(0 10px,10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);transition:background .2s,color .2s}
 .q:hover{background:#fff;color:var(--bronze)}
 @media(max-width:860px){.dm{grid-template-columns:minmax(0,1fr)}}
+/* cinematic film demo ka link */
+.filmlink{margin-top:30px;display:inline-flex;align-items:center;gap:16px;padding:14px 22px 14px 14px;border:1px solid rgba(140,107,58,.35);border-radius:999px;text-decoration:none;color:var(--ink);transition:border-color .25s,transform .25s}
+.filmlink:hover{border-color:var(--bronze);transform:translateY(-2px)}
+.filmlink .fp{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--goldg);color:#17120a}
+.filmlink .fp svg{width:16px;height:16px;margin-left:2px}
+html[dir=rtl] .filmlink{padding:14px 14px 14px 22px}
+.filmlink b{display:block;font-weight:600;font-size:16px}
+.filmlink small{display:block;color:var(--mute);font-size:14px;line-height:1.4}
 @media(max-width:480px){.qs{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section class="band light demo" id="demo"><div class="wrap">
@@ -537,6 +545,7 @@ html.trav-on .slot .face{visibility:hidden}
     </div></div>
     <div class="qs" id="qs"></div>
   </div>
+  <a class="filmlink" id="filmL" href="demo/index.html"><span class="fp" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg></span><span><b>Cinematic film dekhiye</b><small>Awaaz se hisaab tak, scroll karke chalne wali website</small></span></a>
 </div></section>
 
 <style>
@@ -1289,7 +1298,8 @@ const HI_STATIC={
 'Samay':'समय','Somvaar se Shanivaar, subah 10 se shaam 7 baje tak':'सोमवार से शनिवार, सुबह 10 से शाम 7 बजे तक',
 'N.A. Agency':'N.A. एजेंसी',
 'Deoria, Uttar Pradesh ki software company — website design, Android aur Windows app development, Hindi AI voice assistant (Jarvis), restaurant aur kirana billing-stock software, aur Google Business Profile / online reputation.':'देवरिया, उत्तर प्रदेश की सॉफ़्टवेयर कंपनी — वेबसाइट डिज़ाइन, एंड्रॉइड और विंडोज़ ऐप डेवलपमेंट, हिंदी AI वॉइस असिस्टेंट (जार्विस), रेस्टोरेंट और किराना बिलिंग-स्टॉक सॉफ़्टवेयर, और गूगल बिज़नेस प्रोफ़ाइल / ऑनलाइन रेपुटेशन।',
-'Phone / WhatsApp:':'फ़ोन / व्हाट्सऐप:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. एजेंसी। सभी अधिकार सुरक्षित।'
+'Phone / WhatsApp:':'फ़ोन / व्हाट्सऐप:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. एजेंसी। सभी अधिकार सुरक्षित।',
+'Cinematic film dekhiye':'सिनेमैटिक फ़िल्म देखिए','Awaaz se hisaab tak, scroll karke chalne wali website':'आवाज़ से हिसाब तक, स्क्रॉल करके चलने वाली वेबसाइट'
 };
 
 /* ==== English aur Urdu — sthir likhai ka anuvaad ==== */
@@ -1373,7 +1383,8 @@ const EN_STATIC={
 'Samay':'Hours','Somvaar se Shanivaar, subah 10 se shaam 7 baje tak':'Monday to Saturday, 10 am to 7 pm',
 'N.A. Agency':'N.A. Agency',
 'Deoria, Uttar Pradesh ki software company — website design, Android aur Windows app development, Hindi AI voice assistant (Jarvis), restaurant aur kirana billing-stock software, aur Google Business Profile / online reputation.':'A software company in Deoria, Uttar Pradesh — website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing-stock software, and Google Business Profile / online reputation.',
-'Phone / WhatsApp:':'Phone / WhatsApp:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. Agency. All rights reserved.'
+'Phone / WhatsApp:':'Phone / WhatsApp:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. Agency. All rights reserved.',
+'Cinematic film dekhiye':'Watch the cinematic film','Awaaz se hisaab tak, scroll karke chalne wali website':'From a voice to the day\'s accounts: a website that plays as you scroll'
 };
 const UR_STATIC={
 'Google par dekhein':'گوگل پر دیکھیں','Apni zaroorat bataiye — jawab WhatsApp par':'اپنی ضرورت بتائیے — جواب واٹس ایپ پر','Aapka naam':'آپ کا نام','Shehar':'شہر','Business ka type':'کاروبار کی قسم','Restaurant / dhaba':'ریسٹورنٹ / ڈھابا','Kirana':'کرانہ','Medical store':'میڈیکل اسٹور','Doosra business':'دوسرا کاروبار','Kya chahiye?':'کیا چاہیے؟','Website':'ویب سائٹ','App':'ایپ','Jarvis':'جاروِس','Dukaan ka AI assistant':'دکان کا AI اسسٹنٹ','Google profile':'گوگل پروفائل','Kuch aur batana ho (zaroori nahi)':'کچھ اور بتانا ہو (ضروری نہیں)','WhatsApp par bhejein':'واٹس ایپ پر بھیجیں',
@@ -1455,7 +1466,8 @@ const UR_STATIC={
 'Samay':'وقت','Somvaar se Shanivaar, subah 10 se shaam 7 baje tak':'پیر سے ہفتہ، صبح 10 سے شام 7 بجے تک',
 'N.A. Agency':'N.A. ایجنسی',
 'Deoria, Uttar Pradesh ki software company — website design, Android aur Windows app development, Hindi AI voice assistant (Jarvis), restaurant aur kirana billing-stock software, aur Google Business Profile / online reputation.':'دیوریا، اتر پردیش کی سافٹ ویئر کمپنی — ویب سائٹ ڈیزائن، اینڈرائیڈ اور ونڈوز ایپ ڈیولپمنٹ، AI وائس اسسٹنٹ (جاروِس)، ریسٹورنٹ اور کرانہ بلنگ اسٹاک سافٹ ویئر، اور گوگل بزنس پروفائل / آن لائن ساکھ۔',
-'Phone / WhatsApp:':'فون / واٹس ایپ:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. ایجنسی۔ جملہ حقوق محفوظ ہیں۔'
+'Phone / WhatsApp:':'فون / واٹس ایپ:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. ایجنسی۔ جملہ حقوق محفوظ ہیں۔',
+'Cinematic film dekhiye':'سنیمیٹک فلم دیکھیے','Awaaz se hisaab tak, scroll karke chalne wali website':'آواز سے حساب تک، اسکرول کرکے چلنے والی ویب سائٹ'
 };
 
 
@@ -1541,7 +1553,9 @@ function setLang(l,save){
   applyType(false);
   twH.setAttribute('aria-label',curTW()[0]);document.getElementById('twsr').textContent=curTW()[0];
   if(twDone)twPaint(curTW()[0].length);
+  filmHref();
 }
+function filmHref(){const a=document.getElementById('filmL');if(a)a.href=(ON_SITE?SITE+'demo/':'demo/index.html')+'?l='+LANG}
 langSel.forEach(x=>x.addEventListener('change',()=>{
   if(ON_SITE){try{localStorage.setItem('na-lang',x.value)}catch(e){}location.href=SITE+PAGES[x.value]+location.hash;return}
   setLang(x.value,true)}));

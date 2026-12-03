@@ -5,6 +5,8 @@ Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voic
 
 ## Folder
 - `src/index.html` — asli website (ek file). Badlaav yahin karein.
+- `src/demo.html` — cinematic film demo page ("Awaaz se hisaab tak"). Build ise `docs/demo/` me daalta hai.
+  Ek hi page hai, chaaron bhasha page ke andar hi badalti hain.
 - `build/` — `export.js` + `build.py`: `src` se chaaron bhasha ke page `docs/` me banate hain.
   Saath me share tasveer (`og.jpg`), icon (`favicon.svg`, `apple-touch-icon.png`).
 - `docs/` — live website (GitHub Pages / Cloudflare Pages yahi folder dikhate hain).
