@@ -14,7 +14,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. Agency Deoria — Website, App and Jarvis AI Voice Assistant">
 <meta property="og:description" content="Website, mobile app and a Hindi-speaking AI assistant for shops, restaurants, grocery and medical stores — everything in one place.">
-<!-- N.A. Agency website · version 17 -->
+<!-- N.A. Agency website · version 18 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -208,6 +208,7 @@ html.ur .tb{font-family:"Noto Nastaliq Urdu","Geist",serif}
   <li><span class="mi"><span class="cn">03</span><span class="ctx"><b>Jarvis</b><small>Boliye, jawab turant</small></span></span></li>
   <li><span class="mi"><span class="cn">04</span><span class="ctx"><b>Google profile</b><small>Khoj me upar, naye grahak</small></span></span></li>
 </ul>
+<section class="scn" id="scene" hidden aria-hidden="true"><div class="scn-st"><canvas id="scnc"></canvas></div></section>
 
 <style>
 /* ---- Pain points ---- */
@@ -354,6 +355,13 @@ html.trav-on .slot .face{visibility:hidden}
     <div class="say">"Do order pending hain. Kaunsa accept karun — Table 4 ya Ramesh ji ka?"</div>
   </div></div></div>
 </div></section>
+<section class="band jstrip" id="har-dukaan">
+  <div class="wrap">
+    <div class="top"><div><span class="kick">Chaar dukaanein, ek Jarvis</span><h2 class="h2">Har dukaan ka apna Jarvis</h2></div><p class="lede">Restaurant ho, kirana, medical store ya salon — Jarvis har dukaan ka kaam aur zubaan samajhta hai. Patti ko ungli se sarkaiye.</p></div>
+    <div class="jtrack" id="jtrack"></div>
+    <div class="jprog" aria-hidden="true"><i id="jprogI"></i></div>
+  </div>
+</section>
 
 <style>
 /* ---- Loss calculator ---- */
@@ -679,7 +687,132 @@ html.ur .rdfl,html.ur .rdtip{display:none}
 <footer><div class="wrap">
   <div><b>N.A. Agency</b><p>Deoria, Uttar Pradesh ki software company — website design, Android aur Windows app development, Hindi AI voice assistant (Jarvis), restaurant aur kirana billing-stock software, aur Google Business Profile / online reputation.</p></div>
   <div><p>House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri, Deoria, Uttar Pradesh</p><p><span>Phone / WhatsApp:</span> <a class="js-call js-phone" href="#sampark"></a></p><p><a href="https://share.google/ywbobnb9abAQ3GUZG" target="_blank" rel="noopener">Google par dekhein</a></p><p>© <span id="yr"></span> <span>N.A. Agency. Sabhi adhikar surakshit.</span></p></div>
-</div></footer>
+</div>
+<div class="fmark" id="fmark" aria-hidden="true"><span>N</span><span>.</span><span>A</span><span>.</span><span class="sp"> </span><span>A</span><span>G</span><span>E</span><span>N</span><span>C</span><span>Y</span></div></footer>
+<style>
+/* ===== v18: Jarvis robot, film grain, poori screen menu, sarakti patti, footer ka bada naam, smooth scroll, video scene ===== */
+/* ---- Jarvis robot (code se bana, SVG) ---- */
+.jb{--jw:84px;width:var(--jw)}
+.jb svg{display:block;width:100%;height:auto;overflow:visible}
+.jb .ar,.jb .lg,.jb .ey,.jb .ew,.jb .mo,.jb .bd,.jb .ant{transform-box:view-box}
+.jb .ar{--pa:0deg;transform:rotate(var(--pa));transition:transform .5s cubic-bezier(.33,1,.68,1)}
+.jb .ew{transition:transform .5s cubic-bezier(.33,1,.68,1)}
+.jb .ar.l{transform-origin:18px 58px}.jb .ar.r{transform-origin:82px 58px}
+.jb .lg.l{transform-origin:40.5px 78px}.jb .lg.r{transform-origin:59.5px 78px}
+.jb .ey{transform-origin:50px 49px;animation:jbBlink 4.6s infinite}
+.jb .mo{transform-origin:50px 57.8px}
+.jb .bd{animation:jbFloat 2.8s ease-in-out infinite}
+.jb .ant{animation:jbAnt 2.2s ease-in-out infinite}
+@keyframes jbFloat{50%{transform:translateY(-2.5px)}}
+@keyframes jbBlink{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.12)}}
+@keyframes jbAnt{50%{opacity:.4}}
+.jb.walk .bd{animation:jbBob .46s ease-in-out infinite}
+@keyframes jbBob{50%{transform:translateY(-3.5px)}}
+.jb.walk .lg.l{animation:jbStep .46s ease-in-out infinite}
+.jb.walk .lg.r{animation:jbStep .46s ease-in-out -.23s infinite}
+@keyframes jbStep{0%,100%{transform:rotate(17deg)}50%{transform:rotate(-17deg)}}
+.jb.walk .ar.l{animation:jbSwing .46s ease-in-out -.23s infinite}
+.jb.walk .ar.r{animation:jbSwing .46s ease-in-out infinite}
+@keyframes jbSwing{0%,100%{transform:rotate(-16deg)}50%{transform:rotate(16deg)}}
+.jb.talk .mo{animation:jbTalk .3s ease-in-out infinite}
+@keyframes jbTalk{0%,100%{transform:scaleY(1)}35%{transform:scaleY(3.6)}65%{transform:scaleY(1.8)}}
+.jb.pl .ar.l{--pa:82deg}.jb.pr .ar.r{--pa:-82deg}.jb.pdl .ar.l{--pa:42deg}.jb.pdr .ar.r{--pa:-42deg}.jb.pul .ar.l{--pa:128deg}.jb.pur .ar.r{--pa:-128deg}
+.jb.pl .ar.l,.jb.pr .ar.r,.jb.pdl .ar.l,.jb.pdr .ar.r,.jb.pul .ar.l,.jb.pur .ar.r{animation:jbPoint 1.8s ease-in-out .5s infinite}
+@keyframes jbPoint{0%,100%{transform:rotate(var(--pa))}50%{transform:rotate(calc(var(--pa)*.88))}}
+.jb.pl .ew,.jb.pdl .ew,.jb.pul .ew{transform:translateX(-2.4px)}
+.jb.pr .ew,.jb.pdr .ew,.jb.pur .ew{transform:translateX(2.4px)}
+.jb.wave .ar.r{animation:jbWave .5s ease-in-out 3}
+@keyframes jbWave{0%,100%{transform:rotate(-150deg)}50%{transform:rotate(-112deg)}}
+/* khaali jagah wala robot (har hisse me) */
+.jbs{position:absolute;left:0;top:0;z-index:25;opacity:0;pointer-events:none;transition:opacity .4s,left .5s cubic-bezier(.33,1,.68,1),top .5s cubic-bezier(.33,1,.68,1)}
+.jbs.on{opacity:1}
+.jbs .jbb{display:block;width:100%;padding:0;margin:0;border:0;background:none;cursor:pointer;border-radius:50%;pointer-events:auto;color:inherit}
+html.ur .jbs .jbb{cursor:default}
+.jbb:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+.jbub{position:absolute;top:6%;width:max-content;max-width:min(250px,calc(100vw - 120px));padding:10px 13px;border-radius:14px;background:var(--ivory);color:var(--ink);font:400 14px/1.4 "Geist","Mukta",sans-serif;text-align:start;box-shadow:0 14px 34px -14px rgba(0,0,0,.55);opacity:0;transform:scale(.85);transition:opacity .3s,transform .4s cubic-bezier(.16,1,.3,1);pointer-events:none}
+.jbub p{margin:0}
+.jbub small{display:block;margin-top:4px;color:var(--copper-d);font-size:12px}
+html.ur .jbub small{display:none}
+.jbub.bl{right:calc(100% + 10px);transform-origin:right center}
+.jbub.br{left:calc(100% + 10px);transform-origin:left center}
+.jbub.bt{top:auto;bottom:calc(100% + 8px);left:-10px;transform-origin:bottom left}
+html[dir=rtl] .jbub.bt{left:auto;right:-10px;transform-origin:bottom right}
+.jbub::after{content:'';position:absolute;top:16px;width:10px;height:10px;background:inherit;transform:rotate(45deg)}
+.jbub.bl::after{right:-4px}.jbub.br::after{left:-4px}
+.jbub.bt::after{top:auto;bottom:-4px;left:32px}
+html[dir=rtl] .jbub.bt::after{left:auto;right:32px}
+.jbs.say .jbub,.jbs:hover .jbub,.jbs:focus-within .jbub{opacity:1;transform:none}
+html.jb-reading .jbs{opacity:0!important}
+html.jb-reading .jbs .jbb{pointer-events:none}
+html.hi .jbub{font-family:"Mukta",sans-serif;font-size:15px}
+html.ur .jbub{font-family:"Noto Nastaliq Urdu",serif;font-size:13px;line-height:1.95}
+/* Suniye ke saath chalne wala robot */
+.jbr{position:fixed;left:0;top:0;z-index:39;pointer-events:none;opacity:0;transition:opacity .35s}
+.jbr.on{opacity:1}
+@media(max-width:899px){.jb{--jw:50px}.jbub{top:-2px;font-size:12.5px;padding:7px 11px;max-width:min(250px,calc(100vw - 104px))}.jbub small{display:none}html.hi .jbub{font-size:13.5px}html.ur .jbub{font-size:12px;line-height:1.8}}
+@media(prefers-reduced-motion:reduce){.jb *{animation:none!important}}
+
+/* ---- Film grain (Novu se): bahut halke hilte daane ---- */
+.grain{position:fixed;inset:-60px;z-index:48;pointer-events:none;opacity:.14;mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncR type='linear' slope='2.4' intercept='-.7'/%3E%3CfeFuncG type='linear' slope='2.4' intercept='-.7'/%3E%3CfeFuncB type='linear' slope='2.4' intercept='-.7'/%3E%3CfeFuncA type='linear' slope='0' intercept='1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");animation:grain 1s steps(6) infinite}
+@keyframes grain{0%,100%{transform:translate(0,0)}17%{transform:translate(-3%,2%)}33%{transform:translate(2%,-3%)}50%{transform:translate(-3%,-1%)}67%{transform:translate(3%,3%)}83%{transform:translate(-1%,3%)}}
+html.lite .grain{display:none}
+@media(prefers-reduced-motion:reduce){.grain{display:none}}
+
+/* ---- Poori screen wala menu (Novu se): bade, number wale link ---- */
+.hmenu{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:center;gap:0;padding:96px 28px 32px;border:0;border-radius:0;background:rgba(18,17,16,.96);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:none;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;counter-reset:mi;overflow-y:auto}
+.hmenu.open{display:flex;opacity:1;visibility:visible;transition:opacity .35s}
+.hmenu.lg::before{display:none}
+.hmenu a.l{counter-increment:mi;display:flex;align-items:baseline;gap:.7em;padding:7px 0;border-radius:0;background:none;font:600 clamp(32px,8.6vw,54px)/1.1 "Cormorant Garamond",Georgia,serif;color:var(--tx);opacity:0;transform:translateY(30px);transition:opacity .6s cubic-bezier(.16,1,.3,1),transform .6s cubic-bezier(.16,1,.3,1),color .25s}
+.hmenu a.l::before{content:counter(mi,decimal-leading-zero);font:500 12px "Geist",sans-serif;letter-spacing:.2em;color:var(--copper)}
+.hmenu.open a.l{opacity:1;transform:none}
+.hmenu.open a.l:nth-child(2){transition-delay:.06s,.06s,0s}.hmenu.open a.l:nth-child(3){transition-delay:.12s,.12s,0s}.hmenu.open a.l:nth-child(4){transition-delay:.18s,.18s,0s}.hmenu.open a.l:nth-child(5){transition-delay:.24s,.24s,0s}.hmenu.open a.l:nth-child(6){transition-delay:.3s,.3s,0s}.hmenu.open a.l:nth-child(7){transition-delay:.36s,.36s,0s}.hmenu.open a.l:nth-child(8){transition-delay:.42s,.42s,0s}
+.hmenu a.l:hover,.hmenu a.l:focus-visible{color:var(--gold2)}
+.hmenu .row{margin-top:30px}
+html.menu-open{overflow:hidden}
+html.menu-open .hnav{z-index:55}
+html.hi .hmenu a.l{font-family:"Tiro Devanagari Hindi",serif;font-size:clamp(28px,7.4vw,46px);line-height:1.4}
+html.ur .hmenu a.l{font-family:"Noto Nastaliq Urdu",serif;font-size:clamp(22px,6vw,36px);line-height:2}
+
+/* ---- Sarakti patti: har dukaan ka Jarvis (Novu se) ---- */
+.jstrip .top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(28px,5vw,80px);align-items:end}
+@media(max-width:860px){.jstrip .top{grid-template-columns:minmax(0,1fr)}}
+.jtrack{direction:ltr;display:flex;gap:20px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin:0 calc(-1*max(5vw,18px));padding:36px max(5vw,18px) 10px;cursor:grab;user-select:none;-webkit-user-select:none}
+.jtrack::-webkit-scrollbar{display:none}
+.jtrack.drag{cursor:grabbing}
+.jcard{flex:none;padding:18px 18px 16px;border-radius:22px;background:linear-gradient(170deg,#1F1815,#121110 72%);border:1px solid rgba(214,182,124,.14);transition:transform .6s cubic-bezier(.16,1,.3,1),border-color .4s}
+.jcard .mph{--pw:214px;width:var(--pw);height:calc(var(--pw)*2);position:relative;filter:grayscale(.55) brightness(.85);transition:filter .6s}
+.jcard:hover{transform:translateY(-6px);border-color:rgba(214,182,124,.35)}
+.jcard:hover .mph{filter:none}
+@media(hover:none){.jcard .mph{filter:none}}
+.jcap{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:14px}
+.jcap b{font:600 20px "Cormorant Garamond",Georgia,serif;color:var(--gold2)}
+.jcap span{font-size:12.5px;color:var(--copper)}
+html.ur .jcap span{font-family:"Noto Nastaliq Urdu",serif}
+.jprog{position:relative;height:2px;margin-top:22px;background:rgba(214,182,124,.14);overflow:hidden}
+.jprog i{position:absolute;left:0;top:0;bottom:0;width:25%;background:var(--gold)}
+html[dir=rtl] .jprog{transform:scaleX(-1)}
+@media(max-width:600px){.jcard{padding:14px 14px 12px}.jcard .mph{--pw:180px}}
+
+/* ---- Footer ka bada naam (Novu se) ---- */
+footer{padding-bottom:150px}
+.fmark{direction:ltr;max-width:1240px;margin:44px auto 0;white-space:nowrap;text-align:center;font:600 120px/.9 "Cormorant Garamond",Georgia,serif;letter-spacing:-.01em;user-select:none;-webkit-user-select:none;padding-bottom:.06em}
+.fmark span{display:inline-block;background:linear-gradient(180deg,#F6E7C4 0%,#D6B67C 46%,#8C6B3A 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.fmark .sp{width:.26em}
+.fmark.pre span{opacity:0}
+
+/* ---- Asli video scene (Novu se): sirf tab dikhta hai jab build me video ho ---- */
+.scn{position:relative;height:300vh;background:var(--onyx)}
+.scn[hidden]{display:none}
+.scn-st{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+.scn canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* ---- Smooth scroll (Lenis) ki zaroori CSS ---- */
+html.lenis,html.lenis body{height:auto}
+.lenis.lenis-smooth{scroll-behavior:auto!important}
+.lenis.lenis-smooth [data-lenis-prevent]{overscroll-behavior:contain}
+.lenis.lenis-stopped{overflow:hidden}
+</style>
+<div class="grain" aria-hidden="true"></div>
 <label class="langb langfl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><select class="js-lang" aria-label="Bhasha / Language / भाषा / زبان"><option value="hg">Hinglish</option><option value="hi">हिंदी</option><option value="en">English</option><option value="ur">اردو</option></select></label>
 <button class="rdfl" id="rdfl" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18.2 6.5a7.5 7.5 0 0 1 0 11"/></svg><span class="rb" aria-hidden="true"><i></i><i></i><i></i></span><b>Suniye</b></button>
 <div class="rdtip" id="rdtip" role="status" aria-live="polite"></div>
@@ -704,6 +837,7 @@ function hgReg(hg,hi,force){
   const k=nrmTxt(hg);if(k&&!HG2HI.has(k))HG2HI.set(k,nrmTxt(hi));
 }
 let RD={on:false,stop(){},lang(){}};
+let JB={readOn(){},readGo(){},readOff(){},talk(){},lang(){},relayout(){}},JST={render(){}};
 const L=(hg,hi,en,ur)=>{if(LANG==='hg')hgReg(hg,hi,true);return LANG==='hi'?hi:LANG==='en'?(en??hg):LANG==='ur'?(ur??hg):hg};
 
 /* ==== Dukaan ka type: restaurant (r), kirana (k), medical (m) — har type ki apni likhai ==== */
@@ -872,7 +1006,7 @@ document.getElementById('yr').textContent=new Date().getFullYear();
 
 /* ==== Phone menu ==== */
 const htog=document.getElementById('htog'),hmenu=document.getElementById('hmenu'),htogI=document.getElementById('htogI');
-const setMenu=o=>{hmenu.classList.toggle('open',o);htog.setAttribute('aria-expanded',o);htog.setAttribute('aria-label',o?'Menu band karein':'Menu kholein');htogI.innerHTML=o?'<path d="M6 6l12 12M18 6L6 18"/>':'<path d="M4 7h16M4 12h16M4 17h16"/>'};
+const setMenu=o=>{document.documentElement.classList.toggle('menu-open',o);try{window.__lenis&&(o?window.__lenis.stop():window.__lenis.start())}catch(e){}hmenu.classList.toggle('open',o);htog.setAttribute('aria-expanded',o);htog.setAttribute('aria-label',o?'Menu band karein':'Menu kholein');htogI.innerHTML=o?'<path d="M6 6l12 12M18 6L6 18"/>':'<path d="M4 7h16M4 12h16M4 17h16"/>'};
 htog.addEventListener('click',()=>setMenu(!hmenu.classList.contains('open')));
 hmenu.addEventListener('click',e=>{if(e.target.closest('a'))setMenu(false)});
 
@@ -1376,7 +1510,7 @@ cf.addEventListener('input',calc);calcLabels();calc();
 
 /* ==== Hindi (Devanagari) — sthir likhai ka anuvaad ==== */
 const HI_STATIC={
-'Google par dekhein':'गूगल पर देखें','Apni zaroorat bataiye — jawab WhatsApp par':'अपनी ज़रूरत बताइए — जवाब व्हाट्सऐप पर','Aapka naam':'आपका नाम','Shehar':'शहर','Business ka type':'बिज़नेस का प्रकार','Restaurant / dhaba':'रेस्टोरेंट / ढाबा','Kirana':'किराना','Medical store':'मेडिकल स्टोर','Salon':'सैलून','Dukaan online, din-raat':'दुकान ऑनलाइन, दिन-रात','Bill, stock aur udhaar':'बिल, स्टॉक और उधार','Boliye, jawab turant':'बोलिए, जवाब तुरंत','Khoj me upar, naye grahak':'खोज में ऊपर, नए ग्राहक','Doosra business':'दूसरा बिज़नेस','Kya chahiye?':'क्या चाहिए?','Website':'वेबसाइट','App':'ऐप','Jarvis':'जार्विस','Dukaan ka AI assistant':'दुकान का AI असिस्टेंट','Google profile':'गूगल प्रोफ़ाइल','Kuch aur batana ho (zaroori nahi)':'कुछ और बताना हो (ज़रूरी नहीं)','WhatsApp par bhejein':'व्हाट्सऐप पर भेजें',
+'Google par dekhein':'गूगल पर देखें','Apni zaroorat bataiye — jawab WhatsApp par':'अपनी ज़रूरत बताइए — जवाब व्हाट्सऐप पर','Aapka naam':'आपका नाम','Shehar':'शहर','Business ka type':'बिज़नेस का प्रकार','Restaurant / dhaba':'रेस्टोरेंट / ढाबा','Kirana':'किराना','Medical store':'मेडिकल स्टोर','Salon':'सैलून','Dukaan online, din-raat':'दुकान ऑनलाइन, दिन-रात','Bill, stock aur udhaar':'बिल, स्टॉक और उधार','Boliye, jawab turant':'बोलिए, जवाब तुरंत','Khoj me upar, naye grahak':'खोज में ऊपर, नए ग्राहक','Chaar dukaanein, ek Jarvis':'चार दुकानें, एक जार्विस','Har dukaan ka apna Jarvis':'हर दुकान का अपना जार्विस','Restaurant ho, kirana, medical store ya salon — Jarvis har dukaan ka kaam aur zubaan samajhta hai. Patti ko ungli se sarkaiye.':'रेस्टोरेंट हो, किराना, मेडिकल स्टोर या सैलून — जार्विस हर दुकान का काम और ज़ुबान समझता है। पट्टी को उँगली से सरकाइए।','Doosra business':'दूसरा बिज़नेस','Kya chahiye?':'क्या चाहिए?','Website':'वेबसाइट','App':'ऐप','Jarvis':'जार्विस','Dukaan ka AI assistant':'दुकान का AI असिस्टेंट','Google profile':'गूगल प्रोफ़ाइल','Kuch aur batana ho (zaroori nahi)':'कुछ और बताना हो (ज़रूरी नहीं)','WhatsApp par bhejein':'व्हाट्सऐप पर भेजें',
 'Home':'होम','Services':'सेवाएँ','Dukaan Jarvis':'दुकान जार्विस','Hisaab':'हिसाब','Demo':'डेमो','Sawaal':'सवाल',
 'WhatsApp':'व्हाट्सऐप','Baat karein':'बात करें','Nuksaan ka hisaab':'नुक़सान का हिसाब','Sawaal-jawaab':'सवाल-जवाब','Sampark':'संपर्क',
 'Website · App · AI voice assistant — Deoria, Uttar Pradesh':'वेबसाइट · ऐप · AI वॉइस असिस्टेंट — देवरिया, उत्तर प्रदेश',
@@ -1461,7 +1595,7 @@ const HI_STATIC={
 
 /* ==== English aur Urdu — sthir likhai ka anuvaad ==== */
 const EN_STATIC={
-'Google par dekhein':'See us on Google','Apni zaroorat bataiye — jawab WhatsApp par':'Tell us what you need — we’ll reply on WhatsApp','Aapka naam':'Your name','Shehar':'City','Business ka type':'Type of business','Restaurant / dhaba':'Restaurant / dhaba','Kirana':'Grocery store','Medical store':'Medical store','Salon':'Salon','Dukaan online, din-raat':'Your shop online, day and night','Bill, stock aur udhaar':'Bills, stock and credit','Boliye, jawab turant':'Ask aloud, get answers fast','Khoj me upar, naye grahak':'Higher in search, new customers','Doosra business':'Other business','Kya chahiye?':'What do you need?','Website':'Website','App':'App','Jarvis':'Jarvis','Dukaan ka AI assistant':'Shop AI assistant','Google profile':'Google profile','Kuch aur batana ho (zaroori nahi)':'Anything else? (optional)','WhatsApp par bhejein':'Send on WhatsApp',
+'Google par dekhein':'See us on Google','Apni zaroorat bataiye — jawab WhatsApp par':'Tell us what you need — we’ll reply on WhatsApp','Aapka naam':'Your name','Shehar':'City','Business ka type':'Type of business','Restaurant / dhaba':'Restaurant / dhaba','Kirana':'Grocery store','Medical store':'Medical store','Salon':'Salon','Dukaan online, din-raat':'Your shop online, day and night','Bill, stock aur udhaar':'Bills, stock and credit','Boliye, jawab turant':'Ask aloud, get answers fast','Khoj me upar, naye grahak':'Higher in search, new customers','Chaar dukaanein, ek Jarvis':'Four shops, one Jarvis','Har dukaan ka apna Jarvis':'Every shop gets its own Jarvis','Restaurant ho, kirana, medical store ya salon — Jarvis har dukaan ka kaam aur zubaan samajhta hai. Patti ko ungli se sarkaiye.':'Restaurant, grocery, medical store or salon — Jarvis understands each shop’s work and language. Swipe the strip to see more.','Doosra business':'Other business','Kya chahiye?':'What do you need?','Website':'Website','App':'App','Jarvis':'Jarvis','Dukaan ka AI assistant':'Shop AI assistant','Google profile':'Google profile','Kuch aur batana ho (zaroori nahi)':'Anything else? (optional)','WhatsApp par bhejein':'Send on WhatsApp',
 'Home':'Home','Services':'Services','Dukaan Jarvis':'Shop Jarvis','Hisaab':'Calculator','Demo':'Demo','Sawaal':'FAQ',
 'WhatsApp':'WhatsApp','Baat karein':'Talk to us','Nuksaan ka hisaab':'Loss calculator','Sawaal-jawaab':'FAQ','Sampark':'Contact',
 'Website · App · AI voice assistant — Deoria, Uttar Pradesh':'Website · App · AI voice assistant — Deoria, Uttar Pradesh',
@@ -1544,7 +1678,7 @@ const EN_STATIC={
 'Cinematic film dekhiye':'Watch the cinematic film','Awaaz se hisaab tak, scroll karke chalne wali website':'From a voice to the day\'s accounts: a website that plays as you scroll'
 };
 const UR_STATIC={
-'Google par dekhein':'گوگل پر دیکھیں','Apni zaroorat bataiye — jawab WhatsApp par':'اپنی ضرورت بتائیے — جواب واٹس ایپ پر','Aapka naam':'آپ کا نام','Shehar':'شہر','Business ka type':'کاروبار کی قسم','Restaurant / dhaba':'ریسٹورنٹ / ڈھابا','Kirana':'کرانہ','Medical store':'میڈیکل اسٹور','Salon':'سیلون','Dukaan online, din-raat':'دکان آن لائن، دن رات','Bill, stock aur udhaar':'بل، اسٹاک اور ادھار','Boliye, jawab turant':'بولیے، جواب فوراً','Khoj me upar, naye grahak':'تلاش میں اوپر، نئے گاہک','Doosra business':'دوسرا کاروبار','Kya chahiye?':'کیا چاہیے؟','Website':'ویب سائٹ','App':'ایپ','Jarvis':'جاروِس','Dukaan ka AI assistant':'دکان کا AI اسسٹنٹ','Google profile':'گوگل پروفائل','Kuch aur batana ho (zaroori nahi)':'کچھ اور بتانا ہو (ضروری نہیں)','WhatsApp par bhejein':'واٹس ایپ پر بھیجیں',
+'Google par dekhein':'گوگل پر دیکھیں','Apni zaroorat bataiye — jawab WhatsApp par':'اپنی ضرورت بتائیے — جواب واٹس ایپ پر','Aapka naam':'آپ کا نام','Shehar':'شہر','Business ka type':'کاروبار کی قسم','Restaurant / dhaba':'ریسٹورنٹ / ڈھابا','Kirana':'کرانہ','Medical store':'میڈیکل اسٹور','Salon':'سیلون','Dukaan online, din-raat':'دکان آن لائن، دن رات','Bill, stock aur udhaar':'بل، اسٹاک اور ادھار','Boliye, jawab turant':'بولیے، جواب فوراً','Khoj me upar, naye grahak':'تلاش میں اوپر، نئے گاہک','Chaar dukaanein, ek Jarvis':'چار دکانیں، ایک جاروِس','Har dukaan ka apna Jarvis':'ہر دکان کا اپنا جاروِس','Restaurant ho, kirana, medical store ya salon — Jarvis har dukaan ka kaam aur zubaan samajhta hai. Patti ko ungli se sarkaiye.':'ریسٹورنٹ ہو، کرانہ، میڈیکل اسٹور یا سیلون — جاروِس ہر دکان کا کام اور زبان سمجھتا ہے۔ پٹی کو انگلی سے سرکائیے۔','Doosra business':'دوسرا کاروبار','Kya chahiye?':'کیا چاہیے؟','Website':'ویب سائٹ','App':'ایپ','Jarvis':'جاروِس','Dukaan ka AI assistant':'دکان کا AI اسسٹنٹ','Google profile':'گوگل پروفائل','Kuch aur batana ho (zaroori nahi)':'کچھ اور بتانا ہو (ضروری نہیں)','WhatsApp par bhejein':'واٹس ایپ پر بھیجیں',
 'Home':'ہوم','Services':'خدمات','Dukaan Jarvis':'دکان جاروِس','Hisaab':'حساب','Demo':'ڈیمو','Sawaal':'سوال',
 'WhatsApp':'واٹس ایپ','Baat karein':'بات کریں','Nuksaan ka hisaab':'نقصان کا حساب','Sawaal-jawaab':'سوال جواب','Sampark':'رابطہ',
 'Website · App · AI voice assistant — Deoria, Uttar Pradesh':'ویب سائٹ · ایپ · AI وائس اسسٹنٹ — دیوریا، اتر پردیش',
@@ -1665,6 +1799,7 @@ function applyType(changed){
   if(changed&&C){const cc=C.calc;[['exp',cc.exp[0]],['udh',cc.udh[0]],['cus',cc.cus[0]],['bil',cc.bil],['hrs',cc.hrs]].forEach(([id,v])=>{document.getElementById('c-'+id).value=v});}
   calcLabels();calc();
   if(changed){if(C)setCat(C.demo);retype();twH.setAttribute('aria-label',curTW()[0]);document.getElementById('twsr').textContent=curTW()[0];}
+  JB.relayout();
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b)return;const t=b.dataset.ty;if(t===TYPE)return;TYPE=t;try{localStorage.setItem('na-type',t)}catch(x){}applyType(true)});
 
@@ -1711,7 +1846,7 @@ function setLang(l,save){
   applyType(false);
   twH.setAttribute('aria-label',curTW()[0]);document.getElementById('twsr').textContent=curTW()[0];
   if(twDone)twPaint(curTW()[0].length);
-  filmHref();RD.lang();
+  filmHref();RD.lang();JB.lang();JST.render();
 }
 function filmHref(){const a=document.getElementById('filmL');if(a)a.href=(ON_SITE?SITE+'demo/':'demo/index.html')+'?l='+LANG}
 langSel.forEach(x=>x.addEventListener('change',()=>{
@@ -1735,6 +1870,248 @@ enq.addEventListener('submit',e=>{
   eNote.textContent=L('WhatsApp khul raha hai…','व्हाट्सऐप खुल रहा है…','Opening WhatsApp…','واٹس ایپ کھل رہا ہے…');
   const w=window.open(url,'_blank');if(!w)location.href=url;
 });
+/* ==== Jarvis robot (code se bana). Har hisse ki khaali jagah par chal kar aata hai, ishara karta hai, chhota sandesh dikhata hai.
+   Us par tap karne se wo us hisse ko padh kar sunata hai (Suniye wali awaaz se).
+   Suniye chalu ho to ek robot padhi ja rahi line ke paas chal kar jaata hai, ishara karta hai aur bolte waqt uska munh chalta hai. ==== */
+JB=(()=>{
+  let uid=0;
+  const svg=()=>{const id='jbg'+(++uid);return '<svg viewBox="0 0 100 120" aria-hidden="true" focusable="false"><defs><radialGradient id="'+id+'" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#FFF6E0"/><stop offset=".35" stop-color="#E8CC93"/><stop offset=".72" stop-color="#C9A465"/><stop offset="1" stop-color="#8C6B3A"/></radialGradient></defs>'+
+    '<ellipse cx="50" cy="114" rx="21" ry="3.6" fill="rgba(0,0,0,.32)"/><g class="bd">'+
+    '<g class="lg l"><rect x="36" y="76" width="9" height="28" rx="4.5" fill="#8C6B3A"/><rect x="31" y="100" width="16" height="7" rx="3.5" fill="#5D3827"/></g>'+
+    '<g class="lg r"><rect x="55" y="76" width="9" height="28" rx="4.5" fill="#8C6B3A"/><rect x="53" y="100" width="16" height="7" rx="3.5" fill="#5D3827"/></g>'+
+    '<g class="ar l"><rect x="14" y="56" width="8" height="26" rx="4" fill="#A9864E"/><circle cx="18" cy="83" r="5" fill="#E8CC93"/></g>'+
+    '<g class="ar r"><rect x="78" y="56" width="8" height="26" rx="4" fill="#A9864E"/><circle cx="82" cy="83" r="5" fill="#E8CC93"/></g>'+
+    '<line x1="50" y1="10" x2="50" y2="21" stroke="#8C6B3A" stroke-width="3" stroke-linecap="round"/><circle class="ant" cx="50" cy="8" r="4.5" fill="#C5794B"/>'+
+    '<circle cx="50" cy="50" r="31" fill="url(#'+id+')"/><rect x="28" y="37" width="44" height="26" rx="13" fill="#121110"/>'+
+    '<g class="ew"><g class="ey"><ellipse cx="41" cy="49" rx="4" ry="5" fill="#F2DFB4"/><ellipse cx="59" cy="49" rx="4" ry="5" fill="#F2DFB4"/></g></g>'+
+    '<rect class="mo" x="45" y="56.5" width="10" height="2.6" rx="1.3" fill="#C5794B"/><ellipse cx="38" cy="33" rx="9" ry="4.2" fill="#fff" opacity=".35" transform="rotate(-25 38 33)"/></g></svg>'};
+  const PTS=['pl','pr','pdl','pdr','pul','pur'];
+  const ptCls=p=>{const r=LANG==='ur';return p==='start'?(r?'pr':'pl'):p==='end'?(r?'pl':'pr'):p==='up'?(r?'pur':'pul'):(r?'pdr':'pdl')};
+  const motion=()=>!calm.matches;
+  const phone=()=>innerWidth<900;
+  /* m: 'after' = cheez ke theek baad, 'end' = hisse ke aakhri kinare par, 'below' = cheez ke neeche, 'band' = hisse ke upar ki khaali patti */
+  const SP=[
+    {s:'top',a:'.hbody .tpick',m:'after',pt:'start',b:'end',t:T4('Namaste! Main Jarvis. Apni dukaan chuniye, website usi ki ban jayegi.','नमस्ते! मैं जार्विस। अपनी दुकान चुनिए, वेबसाइट उसी की बन जाएगी।','Hi! I’m Jarvis. Pick your shop and this site becomes yours.','السلام علیکم! میں جاروِس۔ اپنی دکان چنیے، ویب سائٹ اسی کی بن جائے گی۔')},
+    {s:'pareshani',a:'.tpick-l',m:'end',pt:'down',t:T4('Neeche dekhiye, inme se kaunsi pareshani aapki hai?','नीचे देखिए, इनमें से कौन सी परेशानी आपकी है?','Have a look below. Which of these problems is yours?','نیچے دیکھیے، ان میں سے کون سی پریشانی آپ کی ہے؟')},
+    {s:'jarvis',a:'#slot',m:'after',pt:'start',b:'top',t:T4('Is phone me dekhiye, main order aur hisaab kaise sambhalta hoon.','इस फ़ोन में देखिए, मैं ऑर्डर और हिसाब कैसे सँभालता हूँ।','Look at this phone: this is how I handle orders and accounts.','اس فون میں دیکھیے، میں آرڈر اور حساب کیسے سنبھالتا ہوں۔')},
+    {s:'hisaab',m:'band',pt:'down',t:T4('Slider sarka kar dekhiye, har mahine kitna paisa nikal jaata hai.','स्लाइडर सरकाकर देखिए, हर महीने कितना पैसा निकल जाता है।','Move the sliders to see how much money slips away each month.','سلائیڈر سرکا کر دیکھیے، ہر مہینے کتنا پیسہ نکل جاتا ہے۔')},
+    {s:'farak',a:'h2',m:'end',pt:'down',t:T4('Dono ko milakar dekhiye, farak khud samajh aayega.','दोनों को मिलाकर देखिए, फ़र्क़ ख़ुद समझ आएगा।','Compare the two, and the difference speaks for itself.','دونوں کو ملا کر دیکھیے، فرق خود سمجھ آئے گا۔')},
+    {s:'demo',a:'#tabs',m:'end',pt:'down',t:T4('Kisi bhi sawaal par tap kijiye, main jawab dunga.','किसी भी सवाल पर टैप कीजिए, मैं जवाब दूँगा।','Tap any question and I’ll answer.','کسی بھی سوال پر ٹیپ کیجیے، میں جواب دوں گا۔')},
+    {s:'sawaal',a:'.wrap>div:first-child',m:'below',pt:'end',t:T4('Sawaal par tap kijiye, jawab yahin khul jayega.','सवाल पर टैप कीजिए, जवाब यहीं खुल जाएगा।','Tap a question and the answer opens right here.','سوال پر ٹیپ کیجیے، جواب یہیں کھل جائے گا۔')},
+    {s:'sampark',a:'.acts',m:'end',pt:'down',t:T4('Bas form bhariye, jawab WhatsApp par aa jayega.','बस फ़ॉर्म भरिए, जवाब व्हाट्सऐप पर आ जाएगा।','Just fill in the form, and the reply comes on WhatsApp.','بس فارم بھریے، جواب واٹس ایپ پر آ جائے گا۔')}
+  ];
+  const off=(el,root)=>{let x=0,y=0,e=el;while(e&&e!==root){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent}
+    if(e!==root){const r=el.getBoundingClientRect(),q=root.getBoundingClientRect();return{x:r.left-q.left,y:r.top-q.top,w:r.width,h:r.height}}
+    return{x,y,w:el.offsetWidth,h:el.offsetHeight}};
+  const byEl=new Map();
+  SP.forEach(sp=>{
+    sp.sec=document.getElementById(sp.s);if(!sp.sec)return;
+    const el=document.createElement('div');el.className='jb jbs';
+    el.innerHTML='<button class="jbb" type="button">'+svg()+'</button><div class="jbub"><p></p><small></small></div>';
+    sp.sec.appendChild(el);sp.el=el;sp.btn=el.firstChild;sp.bub=el.lastChild;byEl.set(el,sp);
+    sp.btn.addEventListener('click',()=>{if(LANG==='ur')return;sp.el.classList.remove('say');RD.readFrom(sp.sec,sp.el)});
+  });
+  const live=SP.filter(sp=>sp.el);
+  function text(sp){
+    sp.bub.firstChild.textContent=sp.t[LANG];
+    sp.bub.lastChild.textContent=L('Mujhe tap karein, main padh kar sunaunga','मुझे टैप करें, मैं पढ़कर सुनाऊँगा','Tap me and I’ll read it aloud','');
+    const ur=LANG==='ur';
+    sp.btn.setAttribute('aria-label',ur?sp.t[LANG]:L('Is hisse ko suniye','इस हिस्से को सुनिए','Listen to this section'));
+    sp.btn.tabIndex=ur?-1:0;
+  }
+  function place(sp){
+    const sec=sp.sec,W=phone()?50:84,H=W*1.2,sw=sec.clientWidth,rtl=LANG==='ur';
+    let mode=(phone()||!sp.a)?'band':sp.m,a=null,x=0,y=0,b='start';
+    if(mode!=='band'){const ae=sec.querySelector(sp.a);if(!ae||!ae.offsetParent)mode='band';else a=off(ae,sec)}
+    const wrap=sec.querySelector('.wrap')||sec,wr=off(wrap,sec);
+    if(mode==='after'){x=rtl?a.x-28-W:a.x+a.w+28;y=a.y+a.h/2-H*.62;b=sp.b||'end'}
+    else if(mode==='end'){x=rtl?wr.x:wr.x+wr.w-W;y=a.y+a.h/2-H*.62;b='start';
+      /* heading ya lede se na takraye */
+      sec.querySelectorAll('h2,.lede').forEach(t=>{const q=off(t,sec);if(x<q.x+q.w&&x+W>q.x&&y<q.y+q.h+6&&y+H>q.y)y=q.y+q.h+8})}
+    else if(mode==='below'){x=rtl?a.x+a.w-W:a.x;y=a.y+a.h+34;b='end'}
+    let maxW=0;
+    if(mode!=='band'){
+      const bw=Math.min(250,innerWidth-120),toLeft=(b==='start')!==rtl;
+      if(b==='top'){maxW=Math.min(250,rtl?x+W+10-8:sw-8-(x-10));if(maxW<170||x<8||x+W>sw-8||y<60)mode='band'}
+      else{const bx=toLeft?x-10-bw:x+W+10;if(x<8||x+W>sw-8||y<4||bx<8||bx+bw>sw-8)mode='band'}
+    }
+    if(mode==='band'){
+      if(sp.s==='top'){sp.el.hidden=true;return}
+      const pt=parseFloat(getComputedStyle(sec).paddingTop)||72;
+      x=rtl?wr.x:wr.x+wr.w-W;y=Math.max(4,(pt-H)/2);b='start';
+    }
+    sp.el.hidden=false;
+    sp.el.style.left=x.toFixed(1)+'px';sp.el.style.top=y.toFixed(1)+'px';
+    sp.bub.className='jbub '+(b==='top'?'bt':((b==='start')!==rtl?'bl':'br'));
+    sp.bub.style.maxWidth=b==='top'&&maxW?maxW+'px':'';
+    PTS.forEach(k=>sp.el.classList.remove(k));
+    if(sp.done&&!sp.el.classList.contains('walk'))sp.el.classList.add(ptCls(mode==='band'?'down':sp.pt));
+    sp.mode=mode;
+  }
+  function relayout(){live.forEach(place)}
+  function say(sp){sp.el.classList.add('say');clearTimeout(sp.tm);sp.tm=setTimeout(()=>sp.el.classList.remove('say'),7000)}
+  function enter(sp){
+    const el=sp.el;el.classList.add('on');
+    const fin=()=>{el.classList.remove('walk');el.classList.add(ptCls(sp.mode==='band'?'down':sp.pt));setTimeout(()=>say(sp),300)};
+    if(!motion()||!el.animate){fin();return}
+    const r=el.getBoundingClientRect(),dx=LANG==='ur'?-(r.right+30):(innerWidth-r.left+30);
+    el.classList.add('walk');
+    el.animate([{transform:'translateX('+dx.toFixed(0)+'px)'},{transform:'none'}],{duration:Math.max(900,Math.min(2200,Math.abs(dx)/.42)),easing:'cubic-bezier(.3,.6,.4,1)'}).finished.then(fin,fin);
+  }
+  const hb=document.getElementById('hbody');
+  const io='IntersectionObserver' in window?new IntersectionObserver(es=>es.forEach(en=>{
+    if(!en.isIntersecting)return;const sp=byEl.get(en.target);if(!sp||sp.done)return;
+    sp.done=true;io.unobserve(en.target);
+    if(sp.s==='top'&&hb&&hb.classList.contains('tw-wait')){const w=setInterval(()=>{if(!hb.classList.contains('tw-wait')){clearInterval(w);enter(sp)}},300);setTimeout(()=>clearInterval(w),9000)}
+    else enter(sp);
+  }),{threshold:.5}):null;
+
+  /* Suniye ke saath chalne wala robot */
+  const rb=document.createElement('div');rb.className='jb jbr';rb.setAttribute('aria-hidden','true');rb.innerHTML=svg();document.body.appendChild(rb);
+  let rOn=false,rEl=null,rx=0,ry=0,rWalk=0,raf=0,offT=0;
+  const setPt=c=>PTS.forEach(k=>rb.classList.toggle(k,k===c));
+  /* robot line ke paas, page ke kinare wali khaali jagah me khada hota hai (likhai ke upar nahi) */
+  function tight(e){try{const g=document.createRange();g.selectNodeContents(e);const r=g.getBoundingClientRect();if(r.width&&r.height)return r}catch(x){}return e.getBoundingClientRect()}
+  function rpos(e){
+    const vw=innerWidth,vh=innerHeight,rtl=LANG==='ur',dw=phone()?50:84;
+    const dock={x:rtl?vw-12-dw:12,y:vh-76-dw*1.2,c:rtl?'pul':'pur',w:dw};
+    if(!e||phone())return dock;
+    const box=(e.closest('.wrap')||e).getBoundingClientRect(),r=tight(e),lm=box.left,rm=vw-box.right;
+    let side=(r.left+r.right)/2>vw/2?'r':'l',m=side==='r'?rm:lm;
+    if(m<58){const o=side==='r'?lm:rm;if(o<58)return dock;side=side==='r'?'l':'r';m=o}
+    const W=Math.min(84,m-12),H=W*1.2,x=side==='l'?(m-W)/2:vw-m+(m-W)/2;
+    const y=Math.max(84,Math.min(r.top+Math.min(r.height,150)/2-H*.58,vh-H-(side==='r'?150:86)));
+    return{x,y,c:side==='l'?'pr':'pl',w:W};
+  }
+  function moveTo(p,walk){
+    rx=p.x;ry=p.y;clearTimeout(rWalk);rb.style.setProperty('--jw',p.w+'px');
+    if(walk&&motion()){
+      rb.classList.add('walk');setPt('');rb.style.transition='opacity .35s,transform .85s cubic-bezier(.45,0,.25,1)';
+      rWalk=setTimeout(()=>{rb.classList.remove('walk');rb.style.transition='opacity .35s';setPt(p.c)},870);
+    }else{rb.classList.remove('walk');rb.style.transition='opacity .35s';setPt(p.c)}
+    rb.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px)';
+  }
+  addEventListener('scroll',()=>{if(rOn&&!raf)raf=requestAnimationFrame(()=>{raf=0;if(rOn&&!rb.classList.contains('walk'))moveTo(rpos(rEl),false)})},{passive:true});
+  function readOn(from){
+    clearTimeout(offT);rb.classList.remove('wave');
+    if(rOn)return;rOn=true;document.documentElement.classList.add('jb-reading');
+    let p=rpos(null);
+    if(from){const r=from.getBoundingClientRect();if(r.width)p={x:r.left,y:r.top,c:'',w:r.width}}
+    rx=p.x;ry=p.y;rb.style.transition='none';rb.style.setProperty('--jw',(p.w||(phone()?50:84))+'px');rb.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px)';setPt(p.c);
+    rb.getBoundingClientRect();rb.style.transition='opacity .35s';rb.classList.add('on');
+  }
+  function readGo(e){rEl=e;if(!rOn)return;const p=rpos(e);moveTo(p,Math.hypot(p.x-rx,p.y-ry)>6)}
+  function talk(o){rb.classList.toggle('talk',!!o)}
+  function readOff(){
+    if(!rOn)return;rOn=false;rEl=null;talk(false);clearTimeout(rWalk);rb.classList.remove('walk');setPt('');
+    if(motion())rb.classList.add('wave');
+    offT=setTimeout(()=>{rb.classList.remove('on','wave');document.documentElement.classList.remove('jb-reading')},motion()?1300:0);
+  }
+  function lang(){live.forEach(text);relayout()}
+  live.forEach(text);relayout();
+  if(io)live.forEach(sp=>{if(!sp.el.hidden)io.observe(sp.el)});else live.forEach(sp=>{sp.done=true;sp.el.classList.add('on')});
+  let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{relayout();if(io)live.forEach(sp=>{if(!sp.done&&!sp.el.hidden)io.observe(sp.el)})},150)});
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(relayout);
+  addEventListener('load',relayout);
+  return{readOn,readGo,readOff,talk,lang,relayout};
+})();
+
+/* ==== Sarakti patti (Novu se): chaaron dukaanon ki phone screen. Apne aap dheere sarakti hai, mouse se kheench sakte hain ==== */
+JST=(()=>{
+  const tr=document.getElementById('jtrack'),pi=document.getElementById('jprogI');
+  if(!tr)return{render(){}};
+  const SHOP={r:'Raju Dhaba',k:'Sharma Kirana',m:'City Medical',s:'Style Point'};
+  const scrOf=t=>t==='r'?SCR0:TYPEC[t].scr;
+  let auto=!calm.matches,drag=null,pos=0,last=0,seen=false,half=0;
+  function size(){
+    const pw=innerWidth<600?180:214;
+    tr.querySelectorAll('.mph').forEach(m=>{m.style.setProperty('--pw',pw+'px');m.querySelector('.scr').style.setProperty('--k',(pw/270).toFixed(4))});
+    half=tr.scrollWidth/2;prog();
+  }
+  function render(){
+    const one=['r','k','m','s'].map(t=>'<div class="jcard"><div class="mph"><div class="face"><div class="scr">'+scrOf(t)+'</div></div></div><div class="jcap"><b>'+SHOP[t]+'</b><span>'+TYPEC[t].name[LANG]+'</span></div></div>').join('');
+    tr.innerHTML=one+one;
+    [...tr.children].forEach((c,i)=>{if(i>3)c.setAttribute('aria-hidden','true')});
+    tr.setAttribute('aria-label',L('Har dukaan ke Jarvis ki jhalak','हर दुकान के जार्विस की झलक','A look at Jarvis for each shop','ہر دکان کے جاروِس کی جھلک'));
+    size();
+  }
+  /* patli rekha par chalta hissa batata hai ki patti kahan tak sarki */
+  function prog(){if(!pi||!half)return;pi.style.transform='translateX('+((tr.scrollLeft%half)/half*300).toFixed(1)+'%)'}
+  const stopAuto=()=>{auto=false};
+  tr.addEventListener('wheel',stopAuto,{passive:true});tr.addEventListener('touchstart',stopAuto,{passive:true});
+  tr.addEventListener('pointerdown',e=>{stopAuto();if(e.pointerType!=='mouse')return;drag={x:e.clientX,s:tr.scrollLeft,moved:false};try{tr.setPointerCapture(e.pointerId)}catch(x){}tr.classList.add('drag')});
+  tr.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x;if(Math.abs(dx)>3)drag.moved=true;tr.scrollLeft=drag.s-dx});
+  const end=()=>{if(!drag)return;tr.classList.remove('drag');drag=null};
+  tr.addEventListener('pointerup',end);tr.addEventListener('pointercancel',end);
+  tr.addEventListener('scroll',()=>{if(half&&tr.scrollLeft>=half){tr.scrollLeft-=half;pos=tr.scrollLeft}prog()},{passive:true});
+  if('IntersectionObserver' in window)new IntersectionObserver(es=>{seen=es[0].isIntersecting}).observe(tr);else seen=true;
+  function tick(now){
+    requestAnimationFrame(tick);
+    const dt=last?Math.min(50,now-last):16;last=now;
+    if(!auto||!seen||drag||document.hidden)return;
+    pos+=.03*dt;if(half&&pos>=half)pos-=half;tr.scrollLeft=pos;
+  }
+  render();requestAnimationFrame(tick);
+  let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(size,150)});
+  return{render};
+})();
+
+/* ==== Footer ka bada naam (Novu se): poori chaudai me, akshar ek-ek karke uthte hain ==== */
+(()=>{
+  const el=document.getElementById('fmark');if(!el)return;
+  const ls=[...el.querySelectorAll('span')];
+  function fit(){el.style.fontSize='100px';const w=el.scrollWidth,cw=el.clientWidth;if(w&&cw)el.style.fontSize=(100*cw/w*.985).toFixed(2)+'px'}
+  fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
+  let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(fit,150)});
+  if(calm.matches||!el.animate||!('IntersectionObserver' in window))return;
+  el.classList.add('pre');
+  const io=new IntersectionObserver(es=>{if(!es[0].isIntersecting)return;io.disconnect();el.classList.remove('pre');
+    ls.forEach((s,i)=>s.animate([{opacity:0,transform:'translateY(60%) rotate(4deg)'},{opacity:1,transform:'none'}],{duration:1100,delay:i*55,easing:'cubic-bezier(.16,1,.3,1)',fill:'backwards'}))},{threshold:.3});
+  io.observe(el);
+})();
+
+/* ==== Poori screen wala menu: Esc dabane par band; khula ho to peeche ka page nahi sarakta ==== */
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&hmenu.classList.contains('open')){setMenu(false);htog.focus()}});
+
+/* ==== Smooth scroll sirf computer par (Lenis library, Novu se). Phone, kamzor device aur "kam hilna-dulna" par nahi ==== */
+if(matchMedia('(pointer:fine) and (hover:hover)').matches&&!calm.matches&&!document.documentElement.classList.contains('lite')){
+  const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js';s.async=true;
+  s.onload=()=>{try{const l=new Lenis({lerp:.085,smoothWheel:true,wheelMultiplier:1});window.__lenis=l;const f=t=>{l.raf(t);requestAnimationFrame(f)};requestAnimationFrame(f)}catch(e){}};
+  document.head.appendChild(s);
+  document.addEventListener('click',e=>{
+    const a=e.target.closest&&e.target.closest('a[href^="#"]');if(!a||!window.__lenis)return;
+    const id=a.getAttribute('href');if(id.length<2)return;const t=document.getElementById(id.slice(1));if(!t)return;
+    e.preventDefault();window.__lenis.scrollTo(t,{offset:-16});try{history.replaceState(null,'',id)}catch(x){}
+  });
+}
+
+/* ==== Asli video scene (Novu se). Build ke waqt src/scene/scene.mp4 ho to uske frames yahan scroll ke saath aage-peeche chalte hain.
+   Video na ho to yeh hissa chhupa rehta hai aur kuchh load nahi hota. ==== */
+(()=>{
+  const m=document.querySelector('meta[name=na-scene]'),sec=document.getElementById('scene'),n=m?parseInt(m.content,10):0;
+  if(!sec||!(n>1))return;
+  const lite=document.documentElement.classList.contains('lite');
+  const dir=(PAGE_LANG&&PAGE_LANG!=='en'?'../':'')+'scene/'+(innerWidth<900||lite?'m':'d')+'/';
+  const cv=document.getElementById('scnc'),cx=cv.getContext('2d'),im=new Array(n),ok=new Uint8Array(n);
+  sec.hidden=false;
+  let cur=0,last=-1,next=0,fly=0;
+  const order=[];for(let i=0;i<n;i+=lite?2:1)order.push(i);
+  const name=i=>dir+'f'+String(i+1).padStart(3,'0')+'.webp';
+  function pump(){while(fly<6&&next<order.length){const i=order[next++],img=new Image();fly++;img.decoding='async';
+    img.onload=()=>{im[i]=img;ok[i]=1;fly--;if(i===0)last=-1;pump()};img.onerror=()=>{fly--;pump()};img.src=name(i)}}
+  function size(){const d=Math.min(devicePixelRatio||1,1.5);cv.width=Math.round(cv.clientWidth*d);cv.height=Math.round(cv.clientHeight*d);last=-1}
+  const near=t=>{for(let d=0;d<n;d++){if(t-d>=0&&ok[t-d])return t-d;if(t+d<n&&ok[t+d])return t+d}return -1};
+  function draw(i){const img=im[i],cw=cv.width,ch=cv.height,s=Math.max(cw/img.naturalWidth,ch/img.naturalHeight),w=img.naturalWidth*s,h=img.naturalHeight*s;cx.drawImage(img,(cw-w)/2,(ch-h)/2,w,h)}
+  function frame(){
+    requestAnimationFrame(frame);
+    const r=sec.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;
+    const tot=sec.offsetHeight-innerHeight,p=tot>0?Math.min(1,Math.max(0,-r.top/tot)):0,want=p*(n-1);
+    cur+=(want-cur)*(calm.matches?1:.22);if(Math.abs(want-cur)<.02)cur=want;
+    const i=near(Math.round(cur));if(i>=0&&i!==last){draw(i);last=i}
+  }
+  size();addEventListener('resize',size);pump();requestAnimationFrame(frame);
+})();
+
 /* ==== Suniye: jo hissa screen par dikh raha hai, wahi padhkar sunata hai ====
    English page: English awaaz. Hindi aur Hinglish page: Hindi awaaz (Hinglish page par Hindi wala text padha jaata hai).
    Urdu page par yeh button nahi hai. Neeche scroll karke rukne par jo naya dikhta hai, wo padha jaata hai. */
@@ -1743,7 +2120,7 @@ RD=(()=>{
   const dead={on:false,stop(){},lang(){}};
   if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window)){btn.hidden=true;return dead}
   const SEL='h1,h2,h3,p,li,summary,.kick,.big,.two>div,.trust span,.ct b,footer b';
-  const NO='nav,.hmenu,.tpick,.btn,button,#trav,#slot,.scr,#cf,.dm,.tabs,#tick,#ob,.pnum,.pdots,#chips,.eg,.erow,.langb,.wafl,.rdfl,.rdtip,.sr,.filmlink,[aria-hidden="true"]';
+  const NO='nav,.hmenu,.tpick,.btn,button,#trav,#slot,.scr,#cf,.dm,.tabs,#tick,#ob,.pnum,.pdots,#chips,.eg,.erow,.langb,.wafl,.rdfl,.rdtip,.sr,.filmlink,.jb,.jtrack,.fmark,.scn,[aria-hidden="true"]';
   let on=false,cur=null,queue=[],chunks=[],ci=0,tok=0,wd=0,st=0,tt=0,mapped=false,voices=[];
   const seen=new Set();
   const getV=()=>{try{voices=speechSynthesis.getVoices()||[]}catch(e){voices=[]}};
@@ -1795,15 +2172,15 @@ RD=(()=>{
       if(b&&(b+' '+p).length>180){out.push(b);b=p}else b=b?b+' '+p:p});
     if(b)out.push(b);return out;
   }
-  function mark(e){if(cur)cur.classList.remove('rd-cur');cur=e;if(e)e.classList.add('rd-cur')}
-  function hush(){tok++;clearTimeout(wd);try{speechSynthesis.cancel()}catch(e){}}
+  function mark(e){if(cur)cur.classList.remove('rd-cur');cur=e;if(e){e.classList.add('rd-cur');JB.readGo(e)}}
+  function hush(){tok++;clearTimeout(wd);JB.talk(false);try{speechSynthesis.cancel()}catch(e){}}
   function sayNext(){
     clearTimeout(wd);if(!on)return;
     if(ci>=chunks.length){mark(null);nextUnit();return}
     const u=new SpeechSynthesisUtterance(chunks[ci++]),en=LANG==='en',v=voiceFor(en?'en':'hi');
     u.lang=en?'en-IN':'hi-IN';if(v){u.voice=v;u.lang=v.lang}u.rate=en?1:.95;
-    const my=++tok;u.onend=u.onerror=()=>{if(my===tok)sayNext()};
-    try{speechSynthesis.speak(u)}catch(e){}
+    const my=++tok;u.onend=u.onerror=()=>{if(my===tok){JB.talk(false);sayNext()}};
+    JB.talk(true);try{speechSynthesis.speak(u)}catch(e){}
     /* kuchh browser 'khatam' ka sandesh nahi dete: zyada der ho to aage badho */
     wd=setTimeout(()=>{if(my===tok){hush();sayNext()}},Math.max(6000,u.text.length*140));
   }
@@ -1829,20 +2206,29 @@ RD=(()=>{
     btn.setAttribute('aria-pressed',on?'true':'false');btn.classList.toggle('on',on);if(!on)btn.classList.remove('wait');
   }
   function toast(m){tip.textContent=m;tip.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>tip.classList.remove('show'),4000)}
-  function start(){
+  function start(from,sec){
     if(LANG==='ur')return;
     getV();
     if(voices.length&&!voiceFor(LANG==='en'?'en':'hi')){
       toast(L('Is phone me Hindi awaaz nahi mili.','इस फ़ोन में हिंदी आवाज़ नहीं मिली।','No English voice was found on this device.'));return}
-    hush();on=true;seen.clear();queue=[];mark(null);label();nextUnit();
+    hush();on=true;seen.clear();queue=[];mark(null);label();
+    JB.readOn(from||null);
+    if(sec)queue=units().filter(e=>sec.contains(e)&&vis(e));
+    nextUnit();
   }
-  function stop(){if(!on)return;on=false;clearTimeout(st);queue=[];chunks=[];hush();mark(null);label()}
+  /* robot par tap: us hisse se padhna shuru (pehle se chal raha ho to wahin se dobara) */
+  function readFrom(sec,from){
+    if(LANG==='ur')return;
+    if(!on){start(from,sec);return}
+    hush();mark(null);seen.clear();queue=units().filter(e=>sec.contains(e)&&vis(e));nextUnit();
+  }
+  function stop(){if(!on)return;on=false;clearTimeout(st);queue=[];chunks=[];hush();mark(null);label();JB.readOff()}
   btn.addEventListener('click',()=>on?stop():start());
   addEventListener('scroll',()=>{if(!on)return;clearTimeout(st);st=setTimeout(settle,650)},{passive:true});
   setInterval(()=>{if(on&&!cur)nextUnit()},1500);
   addEventListener('pagehide',stop);
   label();
-  return{get on(){return on},stop,lang(){if(LANG==='ur')stop();label()}};
+  return{get on(){return on},stop,readFrom,lang(){if(LANG==='ur')stop();label()}};
 })();
 
 setLang(LANG,false);

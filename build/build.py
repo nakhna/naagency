@@ -84,7 +84,8 @@ def build(lang):
              '<meta property="og:url" content="%s">' % url(lang) +
              '<meta property="og:image" content="%sog.jpg">' % SITE +
              '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">' +
-             '<meta name="twitter:card" content="summary_large_image">')
+             '<meta name="twitter:card" content="summary_large_image">' +
+             ('<meta name="na-scene" content="%d">' % SCENE_N if SCENE_N else ''))
     if lang == 'en':  # lautne wale visitor ko unki chuni bhasha par bhejna (Google par asar nahi)
         links += ("<script>try{var p=localStorage.getItem('na-lang'),m={hg:'hinglish/',hi:'hi/',ur:'ur/'};"
                   "if(m[p]&&location.href.indexOf('%s')===0)location.replace('%s'+m[p]+location.hash)}catch(e){}</script>" % (SITE, SITE))
@@ -107,6 +108,23 @@ def build(lang):
     os.makedirs(os.path.dirname(out), exist_ok=True)
     open(out, 'w', encoding='utf-8').write(body + TAIL)
     return out
+
+# asli video scene (Novu jaisa): src/scene/scene.mp4 ho to uske frames docs/scene/ me (computer ke liye d/, phone ke liye m/)
+import subprocess
+SCENE = os.path.join(os.path.dirname(os.path.abspath(SRC)), 'scene', 'scene.mp4')
+SCENE_DIR = os.path.join(DIST, 'scene')
+SCENE_N = 0
+if os.path.isdir(SCENE_DIR):
+    shutil.rmtree(SCENE_DIR)
+if os.path.exists(SCENE) and shutil.which('ffmpeg'):
+    dur = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', SCENE], capture_output=True, text=True).stdout.strip()
+    fps = min(24.0, 120.0 / max(float(dur or 5), 0.1))
+    for sub, w, q in (('d', 1280, 72), ('m', 720, 68)):
+        os.makedirs(os.path.join(SCENE_DIR, sub))
+        subprocess.run(['ffmpeg', '-loglevel', 'error', '-y', '-i', SCENE, '-vf', 'fps=%.4f,scale=%d:-2' % (fps, w), '-frames:v', '120',
+                        '-c:v', 'libwebp', '-quality', str(q), os.path.join(SCENE_DIR, sub, 'f%03d.webp')], check=True)
+    SCENE_N = min(len([f for f in os.listdir(os.path.join(SCENE_DIR, x)) if f.endswith('.webp')]) for x in ('d', 'm'))
+    print('scene frames:', SCENE_N)
 
 for lg in LANGS:
     print('built', build(lg))

@@ -13,6 +13,11 @@ Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voic
 - `CHANGELOG.md` — har version me kya badla.
 
 "Suniye" button (padhkar sunana) `src/index.html` me hi hai: script me `RD=` wala hissa, aur CSS me `.rdfl`.
+Jarvis robot: script me `JB=` wala hissa (jagahein `SP` list me), CSS me `.jb`. Sarakti patti: `JST=`, CSS `.jstrip`.
+
+**Asli video scene (abhi band):** apna video `src/scene/scene.mp4` naam se rakhiye aur build chalaiye.
+Build ffmpeg se 120 frame banata hai (`docs/scene/d` computer ke liye, `docs/scene/m` phone ke liye)
+aur pages me `na-scene` jod deta hai. Video hata kar build chalane par scene apne aap hat jaata hai.
 
 ## Dobara build karna
 ```

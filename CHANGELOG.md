@@ -1,5 +1,27 @@
 # N.A. Agency Website — Changelog
 
+## Version 18 (2026-12-04) — Jarvis robot aur Novu ki 6 cheezein
+**Jarvis robot (code se bana 2D character, sunehra gola, chehra, haath-pair):**
+- Har hisse ki khaali jagah par chal kar aata hai, us taraf ishara karta hai aur chhota sandesh dikhata hai
+  (chaaron bhasha me). Misal, Demo ke paas: "Kisi bhi sawaal par tap kijiye, main jawab dunga."
+  Jagahein: hero (dukaan chunne ke paas), Pareshani, Dukaan Jarvis (phone ke paas), Hisaab, Farak, Demo, Sawaal, Sampark.
+- Us par tap karne se wo us hisse ko padh kar sunata hai (Suniye wali awaaz). Urdu page par tap se awaaz nahi.
+- Phone par chhota robot har hisse ke upar ki khaali patti me aata hai, likhai nahi dhakta. Phone par hero me nahi aata.
+- Suniye chalu ho to ek robot padhi ja rahi line ke paas, page ke kinare ki khaali jagah me chal kar jaata hai,
+  usi taraf ishara karta hai aur bolte waqt uska munh chalta hai. Jagah kam ho to neeche-baayein kone me khada rehta hai.
+  Suniye band karne par haath hila kar chala jaata hai. Us waqt baaki robot chhup jaate hain.
+- Har robot pehli baar dikhne par ek hi baar chal kar aata hai. Sandesh 7 second dikhta hai; computer par mouse le jaane par phir.
+**Novu se:**
+1. Footer me bada naam "N.A. AGENCY", poori chaudai me, sunehra; akshar ek-ek karke uthte hain.
+2. Film grain: poore page par bahut halke hilte daane. Kamzor phone aur "kam hilna-dulna" par band.
+3. Phone ka menu ab poori screen par: bade link "01 Home, 02 Services…" ek-ek karke uthte hain. Esc se band.
+4. Naya hissa "Har dukaan ka apna Jarvis": chaaron dukaanon (Raju Dhaba, Sharma Kirana, City Medical, Style Point)
+   ki phone screens ki sarakti patti. Apne aap dheere sarakti hai, mouse se kheench sakte hain, chhoone par ruk jaati hai.
+5. Smooth scroll sirf computer par (Lenis library, jsDelivr se). Phone, kamzor device aur "kam hilna-dulna" par nahi.
+6. Asli video scene ka dhaancha: `src/scene/scene.mp4` rakh kar build chalane par video ke 120 frame ban jaate hain
+   aur hero ke baad ek hissa scroll ke saath video aage-peeche chalata hai. Video nahi hai to yeh hissa chhupa rehta hai.
+- Footer ke neeche jagah badhayi, taaki tairte button bade naam ko na dhakein.
+
 ## Version 17 (2026-12-03) — Embers page se 3 achhi cheezein
 - Rang (3 number wala "mel"): button aur heading ka sona wahi. Peeche ka kaala ab thoda garam (#121110, #191512, #1F1815),
   likhai ka safed thoda garam (#EDE3DA). Headings ke upar ki chhoti lines (kick) ab taambe (copper #C5794B) rang me;
