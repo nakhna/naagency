@@ -1,5 +1,16 @@
 # N.A. Agency Website — Changelog
 
+## Version 20 (2026-12-04) — Suniye ke waqt robot shabd-shabd ke saath chalta hai
+- Jis shabd par awaaz chal rahi hai, us shabd ke peeche halki sunehri patti aati hai.
+- Robot chal kar us shabd ke paas jaata hai aur us par ishara karta hai. Shabd aage badhe, line badle ya
+  agla vakya shuru ho, to robot chal kar wahan pahunchta hai (chalte waqt pair aur haath hilte hain, aankhein
+  jaane ki disha me dekhti hain).
+- Har naye vakya par robot kabhi shabd ke daayein, kabhi baayein jaata hai, taaki lage wo poori website me ghoom raha hai.
+- Robot shabd ke upar wali (padhi ja chuki) line par khada hota hai, aage ki likhai nahi dhakta. Upar jagah na ho to neeche se ishara.
+- Phone par bhi yahi (chhota robot). Pehle phone par robot neeche kone me khada rehta tha.
+- Kaunsa shabd bola ja raha hai: jo browser batata hai wahan bilkul sahi shabd; jo nahi batata wahan bolne ki raftaar se andaza.
+  Hinglish page par awaaz Hindi padhti hai, isliye wahan shabd andaze se aage badhta hai.
+
 ## Version 19 (2026-12-04) — Awaaz na hone par robot ki galti theek
 - Kuchh jagah phone ki padhne wali awaaz nahi hoti (misal: Claude app ke andar khula preview, Facebook/Instagram ke
   andar khulne wala browser). Wahan Suniye button pehle ki tarah chhupa rehta hai.

@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. ایجنسی دیوریا | ویب سائٹ، ایپ اور AI وائس اسسٹنٹ (جاروِس)">
 <meta property="og:description" content="دیوریا میں ویب سائٹ اور ایپ بنوائیے، اور دکان کے لیے بولنے والا AI اسسٹنٹ جاروِس۔ بلنگ، اسٹاک، ادھار، GST بل، کیو آر آرڈر اور گوگل پروفائل — سب ایک ہی جگہ۔ مفت ڈیمو: +91 78601 99955۔">
-<!-- N.A. Agency website · version 19 -->
+<!-- N.A. Agency website · version 20 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","url":"https://naagency.pages.dev/","image":"https://naagency.pages.dev/og.jpg","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -719,6 +719,7 @@ html.ur .rdfl,html.ur .rdtip{display:none}
 @keyframes jbPoint{0%,100%{transform:rotate(var(--pa))}50%{transform:rotate(calc(var(--pa)*.88))}}
 .jb.pl .ew,.jb.pdl .ew,.jb.pul .ew{transform:translateX(-2.4px)}
 .jb.pr .ew,.jb.pdr .ew,.jb.pur .ew{transform:translateX(2.4px)}
+.jb.ml .ew{transform:translateX(-2.4px)}.jb.mr .ew{transform:translateX(2.4px)}
 .jb.wave .ar.r{animation:jbWave .5s ease-in-out 3}
 @keyframes jbWave{0%,100%{transform:rotate(-150deg)}50%{transform:rotate(-112deg)}}
 /* khaali jagah wala robot (har hisse me) */
@@ -745,6 +746,8 @@ html.jb-reading .jbs{opacity:0!important}
 html.jb-reading .jbs .jbb{pointer-events:none}
 html.hi .jbub{font-family:"Mukta",sans-serif;font-size:15px}
 html.ur .jbub{font-family:"Noto Nastaliq Urdu",serif;font-size:13px;line-height:1.95}
+/* jis shabd par awaaz hai, uske peeche halki sunehri patti */
+::highlight(rdw){background-color:rgba(214,182,124,.42);color:inherit}
 /* Suniye ke saath chalne wala robot */
 .jbr{position:fixed;left:0;top:0;z-index:39;pointer-events:none;opacity:0;transition:opacity .35s}
 .jbr.on{opacity:1}
@@ -838,7 +841,7 @@ function hgReg(hg,hi,force){
   const k=nrmTxt(hg);if(k&&!HG2HI.has(k))HG2HI.set(k,nrmTxt(hi));
 }
 let RD={on:false,stop(){},lang(){}};
-let JB={readOn(){},readGo(){},readOff(){},talk(){},lang(){},relayout(){}},JST={render(){}};
+let JB={readOn(){},readGo(){},readWord(){},readOff(){},talk(){},lang(){},relayout(){}},JST={render(){}};
 const L=(hg,hi,en,ur)=>{if(LANG==='hg')hgReg(hg,hi,true);return LANG==='hi'?hi:LANG==='en'?(en??hg):LANG==='ur'?(ur??hg):hg};
 
 /* ==== Dukaan ka type: restaurant (r), kirana (k), medical (m) — har type ki apni likhai ==== */
@@ -1969,44 +1972,59 @@ JB=(()=>{
     else enter(sp);
   }),{threshold:.5}):null;
 
-  /* Suniye ke saath chalne wala robot */
+  /* Suniye ke saath chalne wala robot: jis shabd par awaaz hai, uske paas jaakar us par ishara karta hai.
+     Har naye vakya par wo kabhi shabd ke daayein, kabhi baayein jaata hai, taaki lage wo poori website me ghoom raha hai.
+     Wo hamesha shabd ke upar khada hota hai (jo line padhi ja chuki, usi par), aage ki likhai nahi dhakta. */
   const rb=document.createElement('div');rb.className='jb jbr';rb.setAttribute('aria-hidden','true');rb.innerHTML=svg();document.body.appendChild(rb);
-  let rOn=false,rEl=null,rx=0,ry=0,rWalk=0,raf=0,offT=0;
+  let rOn=false,rEl=null,rx=0,ry=0,rWalk=0,raf=0,offT=0,side=1,anchor=null,lastTop=null;
   const setPt=c=>PTS.forEach(k=>rb.classList.toggle(k,k===c));
-  /* robot line ke paas, page ke kinare wali khaali jagah me khada hota hai (likhai ke upar nahi) */
-  function tight(e){try{const g=document.createRange();g.selectNodeContents(e);const r=g.getBoundingClientRect();if(r.width&&r.height)return r}catch(x){}return e.getBoundingClientRect()}
-  function rpos(e){
-    const vw=innerWidth,vh=innerHeight,rtl=LANG==='ur',dw=phone()?50:84;
-    const dock={x:rtl?vw-12-dw:12,y:vh-76-dw*1.2,c:rtl?'pul':'pur',w:dw};
-    if(!e||phone())return dock;
-    const box=(e.closest('.wrap')||e).getBoundingClientRect(),r=tight(e),lm=box.left,rm=vw-box.right;
-    let side=(r.left+r.right)/2>vw/2?'r':'l',m=side==='r'?rm:lm;
-    if(m<58){const o=side==='r'?lm:rm;if(o<58)return dock;side=side==='r'?'l':'r';m=o}
-    const W=Math.min(84,m-12),H=W*1.2,x=side==='l'?(m-W)/2:vw-m+(m-W)/2;
-    const y=Math.max(84,Math.min(r.top+Math.min(r.height,150)/2-H*.58,vh-H-(side==='r'?150:86)));
-    return{x,y,c:side==='l'?'pr':'pl',w:W};
+  const RS=()=>phone()?46:66;
+  function dock(){const W=phone()?50:84,rtl=LANG==='ur';return{x:rtl?innerWidth-12-W:12,y:innerHeight-76-W*1.2,c:rtl?'pul':'pur',w:W}}
+  function wpos(r){
+    const W=RS(),H=W*1.2,vw=innerWidth,vh=innerHeight;
+    let s=side,x=s>0?r.right-W*.18:r.left-W*.82;
+    if(s>0&&x+W>vw-6){s=-1;x=r.left-W*.82}
+    if(s<0&&x<6){s=1;x=r.right-W*.18}
+    x=Math.max(6,Math.min(x,vw-6-W));
+    let y=r.top-H*.96,up=false;
+    if(y<64){y=r.bottom+2;up=true}
+    y=Math.max(6,Math.min(y,vh-8-H));
+    return{x,y,w:W,c:up?(s>0?'pul':'pur'):(s>0?'pdl':'pdr')};
   }
   function moveTo(p,walk){
-    rx=p.x;ry=p.y;clearTimeout(rWalk);rb.style.setProperty('--jw',p.w+'px');
-    if(walk&&motion()){
-      rb.classList.add('walk');setPt('');rb.style.transition='opacity .35s,transform .85s cubic-bezier(.45,0,.25,1)';
-      rWalk=setTimeout(()=>{rb.classList.remove('walk');rb.style.transition='opacity .35s';setPt(p.c)},870);
-    }else{rb.classList.remove('walk');rb.style.transition='opacity .35s';setPt(p.c)}
+    const dx=p.x-rx,d=Math.hypot(dx,p.y-ry);rx=p.x;ry=p.y;clearTimeout(rWalk);rb.style.setProperty('--jw',p.w+'px');
+    rb.classList.toggle('ml',dx<0);rb.classList.toggle('mr',dx>0);
+    if(walk&&motion()&&d>4){
+      const t=Math.max(.35,Math.min(.9,d/900));
+      rb.classList.add('walk');setPt('');rb.style.transition='opacity .35s,transform '+t.toFixed(2)+'s cubic-bezier(.45,0,.25,1)';
+      rWalk=setTimeout(()=>{rb.classList.remove('walk','ml','mr');rb.style.transition='opacity .35s';setPt(p.c)},t*1000+20);
+    }else{rb.classList.remove('walk','ml','mr');rb.style.transition='opacity .35s';setPt(p.c)}
     rb.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px)';
   }
-  addEventListener('scroll',()=>{if(rOn&&!raf)raf=requestAnimationFrame(()=>{raf=0;if(rOn&&!rb.classList.contains('walk'))moveTo(rpos(rEl),false)})},{passive:true});
+  /* shabd badla: line badli, ya robot door reh gaya, ya naya vakya shuru hua, to chal kar wahan jao; warna sirf ishara */
+  function readWord(rg,newChunk){
+    if(!rOn||!rg)return;
+    const r=rg.getBoundingClientRect();if(!r.width&&!r.height)return;
+    anchor=rg;if(newChunk)side=-side;
+    const p=wpos(r),top=r.top+scrollY,far=newChunk||lastTop===null||Math.abs(top-lastTop)>4||Math.abs(p.x-rx)>150;
+    if(far){lastTop=top;moveTo(p,true)}else if(!rb.classList.contains('walk'))setPt(p.c);
+  }
+  addEventListener('scroll',()=>{if(rOn&&!raf)raf=requestAnimationFrame(()=>{raf=0;
+    if(!rOn||rb.classList.contains('walk'))return;
+    if(anchor&&anchor.startContainer.isConnected){const r=anchor.getBoundingClientRect();if(r.width||r.height){moveTo(wpos(r),false);return}}
+    moveTo(dock(),false)})},{passive:true});
   function readOn(from){
     clearTimeout(offT);rb.classList.remove('wave');
-    if(rOn)return;rOn=true;document.documentElement.classList.add('jb-reading');
-    let p=rpos(null);
+    if(rOn)return;rOn=true;side=1;anchor=null;lastTop=null;document.documentElement.classList.add('jb-reading');
+    let p=dock();
     if(from){const r=from.getBoundingClientRect();if(r.width)p={x:r.left,y:r.top,c:'',w:r.width}}
-    rx=p.x;ry=p.y;rb.style.transition='none';rb.style.setProperty('--jw',(p.w||(phone()?50:84))+'px');rb.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px)';setPt(p.c);
+    rx=p.x;ry=p.y;rb.style.transition='none';rb.style.setProperty('--jw',p.w+'px');rb.style.transform='translate('+p.x.toFixed(1)+'px,'+p.y.toFixed(1)+'px)';setPt(p.c);
     rb.getBoundingClientRect();rb.style.transition='opacity .35s';rb.classList.add('on');
   }
-  function readGo(e){rEl=e;if(!rOn)return;const p=rpos(e);moveTo(p,Math.hypot(p.x-rx,p.y-ry)>6)}
+  function readGo(e){rEl=e}
   function talk(o){rb.classList.toggle('talk',!!o)}
   function readOff(){
-    if(!rOn)return;rOn=false;rEl=null;talk(false);clearTimeout(rWalk);rb.classList.remove('walk');setPt('');
+    if(!rOn)return;rOn=false;rEl=null;anchor=null;talk(false);clearTimeout(rWalk);rb.classList.remove('walk','ml','mr');setPt('');
     if(motion())rb.classList.add('wave');
     offT=setTimeout(()=>{rb.classList.remove('on','wave');document.documentElement.classList.remove('jb-reading')},motion()?1300:0);
   }
@@ -2016,7 +2034,7 @@ JB=(()=>{
   let rz=0;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{relayout();if(io)live.forEach(sp=>{if(!sp.done&&!sp.el.hidden)io.observe(sp.el)})},150)});
   if(document.fonts&&document.fonts.ready)document.fonts.ready.then(relayout);
   addEventListener('load',relayout);
-  return{readOn,readGo,readOff,talk,lang,relayout};
+  return{readOn,readGo,readWord,readOff,talk,lang,relayout};
 })();
 
 /* ==== Sarakti patti (Novu se): chaaron dukaanon ki phone screen. Apne aap dheere sarakti hai, mouse se kheench sakte hain ==== */
@@ -2175,14 +2193,46 @@ RD=(()=>{
       if(b&&(b+' '+p).length>180){out.push(b);b=p}else b=b?b+' '+p:p});
     if(b)out.push(b);return out;
   }
-  function mark(e){if(cur)cur.classList.remove('rd-cur');cur=e;if(e){e.classList.add('rd-cur');JB.readGo(e)}}
-  function hush(){tok++;clearTimeout(wd);JB.talk(false);try{speechSynthesis.cancel()}catch(e){}}
+  function mark(e){if(cur)cur.classList.remove('rd-cur');cur=e;if(e){e.classList.add('rd-cur');JB.readGo(e)}else hl(null)}
+  function hush(){tok++;speaking=false;clearTimeout(wd);JB.talk(false);try{speechSynthesis.cancel()}catch(e){}}
+  /* ==== kaunsa shabd bola ja raha hai: browser bataye ('boundary') to wahi, warna samay se andaza.
+     Us shabd ke peeche halki sunehri patti aati hai aur robot wahan jaakar ishara karta hai. ==== */
+  const HASW=/[\p{L}\p{N}]/u,TOK=/\S+/g;
+  const HLs=(window.CSS&&CSS.highlights&&typeof window.Highlight==='function')?CSS.highlights:null;
+  function hl(rg){if(!HLs)return;try{if(rg)HLs.set('rdw',new Highlight(rg));else HLs.delete('rdw')}catch(e){}}
+  const countW=str=>{let n=0;(str.match(TOK)||[]).forEach(t=>{if(HASW.test(t))n++});return n};
+  let dom=[],chW=[],spN=0,cw0=0,curW=-1,gotB=false,tStart=0,chText='',speaking=false;
+  function wordsFor(e){
+    const root=e.id==='tw'?(document.getElementById('twt')||e):e;dom=[];
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;
+    while((n=w.nextNode())){const v=n.nodeValue;TOK.lastIndex=0;let m;while((m=TOK.exec(v))){if(HASW.test(m[0]))dom.push([n,m.index,m.index+m[0].length])}}
+    chW=chunks.map(countW);spN=chW.reduce((a,b)=>a+b,0);curW=-1;
+  }
+  function setWord(k,fresh){
+    let rg=null;
+    if(dom.length){
+      let d=LANG==='hg'?Math.round(k/Math.max(1,spN)*dom.length):k;
+      d=Math.max(0,Math.min(dom.length-1,d));
+      if(d===curW&&!fresh)return;curW=d;
+      const x=dom[d],n=x[0];if(!n.isConnected)return;
+      rg=document.createRange();try{rg.setStart(n,x[1]);rg.setEnd(n,Math.min(x[2],n.nodeValue.length))}catch(e){return}
+      hl(rg);
+    }else if(cur&&fresh){rg=document.createRange();rg.selectNodeContents(cur)}
+    if(rg)JB.readWord(rg,fresh);
+  }
+  (function est(){requestAnimationFrame(est);
+    if(!on||!speaking||gotB)return;const el=performance.now()-tStart;if(el<300)return;
+    setWord(cw0+countW(chText.slice(0,Math.floor(el/1000*(LANG==='en'?13.5:11)))),false)})();
   function sayNext(){
     clearTimeout(wd);if(!on)return;
     if(ci>=chunks.length){mark(null);nextUnit();return}
+    cw0=chW.slice(0,ci).reduce((a,b)=>a+b,0);chText=chunks[ci];
     const u=new SpeechSynthesisUtterance(chunks[ci++]),en=LANG==='en',v=voiceFor(en?'en':'hi');
     u.lang=en?'en-IN':'hi-IN';if(v){u.voice=v;u.lang=v.lang}u.rate=en?1:.95;
-    const my=++tok;u.onend=u.onerror=()=>{if(my===tok){JB.talk(false);sayNext()}};
+    const my=++tok;u.onend=u.onerror=()=>{if(my===tok){speaking=false;JB.talk(false);sayNext()}};
+    u.onstart=()=>{if(my===tok)tStart=performance.now()};
+    u.onboundary=ev=>{if(my!==tok||(ev.name&&ev.name!=='word'))return;gotB=true;setWord(cw0+countW(chText.slice(0,ev.charIndex)),false)};
+    gotB=false;speaking=true;tStart=performance.now();setWord(cw0,true);
     JB.talk(true);try{speechSynthesis.speak(u)}catch(e){}
     /* kuchh browser 'khatam' ka sandesh nahi dete: zyada der ho to aage badho */
     wd=setTimeout(()=>{if(my===tok){hush();sayNext()}},Math.max(6000,u.text.length*140));
@@ -2193,7 +2243,7 @@ RD=(()=>{
     while(queue.length){
       const e=queue.shift();if(gone(e)||!vis(e))continue;
       const t=textOf(e);seen.add(e);if(!t)continue;
-      btn.classList.remove('wait');mark(e);chunks=split(t);ci=0;sayNext();return;
+      btn.classList.remove('wait');mark(e);chunks=split(t);ci=0;wordsFor(e);sayNext();return;
     }
     btn.classList.add('wait');   /* sab padh liya: scroll ka intezaar */
   }
