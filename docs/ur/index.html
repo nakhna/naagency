@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. ایجنسی دیوریا | ویب سائٹ، ایپ اور AI وائس اسسٹنٹ (جاروِس)">
 <meta property="og:description" content="دیوریا میں ویب سائٹ اور ایپ بنوائیے، اور دکان کے لیے بولنے والا AI اسسٹنٹ جاروِس۔ بلنگ، اسٹاک، ادھار، GST بل، کیو آر آرڈر اور گوگل پروفائل — سب ایک ہی جگہ۔ مفت ڈیمو: +91 78601 99955۔">
-<!-- N.A. Agency website · version 11 -->
+<!-- N.A. Agency website · version 12 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","url":"https://nakhna.github.io/naagency/","image":"https://nakhna.github.io/naagency/og.jpg","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company in Deoria, Uttar Pradesh: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","streetAddress":"House No. 481/36, Abubakar Nagar, near Aman Gate, Kailashpuri","addressLocality":"Deoria","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"City","name":"Deoria"},{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -136,8 +136,21 @@ html.hi .hbody h1 .tw-c{font-style:normal}
 .hb{display:flex;flex-wrap:wrap;gap:12px}
 .trust{display:flex;flex-wrap:wrap;gap:8px 22px;margin-top:26px;font-size:14px;color:rgba(239,232,220,.6)}
 .trust span{display:flex;align-items:center;gap:8px}.trust span::before{content:'';width:5px;height:5px;border-radius:50%;background:var(--gold)}
-#hbtns,.trust,.hsub{transition:opacity .7s,transform .7s}
-.tw-wait #hbtns,.tw-wait .trust,.tw-wait .hsub{opacity:0;transform:translateY(14px)}
+#hbtns,.trust,.hsub,.tpick{transition:opacity .7s,transform .7s}
+.tpick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 22px}
+.tpick .tpl{width:100%;font-size:14px;color:rgba(239,232,220,.72)}
+.tb{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(11,10,12,.4);color:var(--tx);font:500 15px "Geist","Mukta",sans-serif;cursor:pointer;transition:background .25s,color .25s,border-color .25s}
+.tb svg{width:18px;height:18px;flex:none}
+.tb:hover{border-color:var(--gold)}
+.tb[aria-pressed=true]{background:var(--goldg);color:#17120a;border-color:transparent}
+.tb.all{min-height:38px;padding:0 12px;font-size:13px;color:var(--tx2)}
+.tpick-l{margin:34px 0 0}.tpick-l .tpl{color:var(--mute)}
+.tpick-l .tb{background:#fff;color:var(--ink);border-color:rgba(140,107,58,.35)}.tpick-l .tb.all{color:var(--mute)}
+.tpick-l .tb[aria-pressed=true]{background:var(--goldg);color:#17120a}
+html.ur .tb{font-family:"Noto Nastaliq Urdu","Geist",serif}
+@media(max-width:600px){.hbody .trust,.hbody>.kick,#hbtns .btn.o{display:none}.tb{padding:0 13px;font-size:14px}.hbody .tpick{margin-bottom:16px}.hbody .hsub{font-size:15px;margin-bottom:16px}.hbody h1{margin-bottom:14px}.hbody{padding-bottom:86px}}
+@media(max-width:600px) and (max-height:760px){.hbody .hsub{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
+.tw-wait #hbtns,.tw-wait .trust,.tw-wait .hsub,.tw-wait .tpick{opacity:0;transform:translateY(14px)}
 @property --ba{syntax:'<angle>';inherits:false;initial-value:0deg}
 .bw{position:relative;display:inline-flex;border-radius:999px}
 .bw::before{content:'';position:absolute;inset:-2px;padding:2px;border-radius:inherit;background:conic-gradient(from var(--ba),#F6E7C4,#3a2a12,#D6B67C,#3a2a12,#F6E7C4);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:ba 3.5s linear infinite;pointer-events:none}
@@ -163,7 +176,8 @@ html.hi .hbody h1 .tw-c{font-style:normal}
   <div class="hbody tw-wait" id="hbody">
     <span class="kick" data-t="28">ویب سائٹ · ایپ · AI وائس اسسٹنٹ — دیوریا، اتر پردیش</span>
     <h1 id="tw" aria-label="آپ کا بزنس، اب آپ کی آواز سنے گا"><span class="sr" id="twsr">آپ کا بزنس، اب آپ کی آواز سنے گا</span><span aria-hidden="true" id="twt"></span><i class="caret" aria-hidden="true"></i></h1>
-    <p class="hsub" data-t="29">دیوریا میں ویب سائٹ، موبائل ایپ اور ہندی/اردو میں بولنے والا AI اسسٹنٹ — <b>جاروِس</b>۔ بکری، اسٹاک، ادھار، GST بل اور آن لائن آرڈر: آپ کی دکان کی ہر ضرورت، <b>ایک ہی جگہ</b>۔</p>
+    <p class="hsub" id="hsub" data-t="29">دیوریا میں ویب سائٹ، موبائل ایپ اور ہندی/اردو میں بولنے والا AI اسسٹنٹ — <b>جاروِس</b>۔ بکری، اسٹاک، ادھار، GST بل اور آن لائن آرڈر: آپ کی دکان کی ہر ضرورت، <b>ایک ہی جگہ</b>۔</p>
+    <div class="tpick" data-pick></div>
     <div class="hb" id="hbtns"><span class="bw"><a class="btn g" href="#demo" data-t="30">مفت ڈیمو دیکھیں</a></span><a class="btn o lg js-wa" href="#sampark" data-t="31">واٹس ایپ پر بات کریں</a></div>
     <div class="trust"><span data-t="32">ہندی/اردو میں سنتا اور بولتا ہے</span><span data-t="33">موبائل اور کمپیوٹر دونوں پر</span><span data-t="34">آپ کے نام اور لوگو کے ساتھ</span></div>
   </div>
@@ -191,7 +205,8 @@ html.hi .hbody h1 .tw-c{font-style:normal}
       <div><span class="kick" data-t="35">دکان، ریسٹورنٹ، کرانہ اور میڈیکل اسٹور کے لیے</span><h2 class="h2 fx" data-t="36">کیا یہ پریشانی آپ کی بھی ہے؟</h2></div>
       <p class="lede" data-t="37">روز کے کام میں جو پیسہ اور وقت چپ چاپ نکل جاتا ہے، اسی کو پکڑنے کے لیے ہم نے سب کچھ ایک جگہ بنایا ہے — ویب سائٹ، ایپ، گوگل پروفائل اور بولنے والا جاروِس۔</p>
     </div>
-    <div class="pg"><div class="cw p1 fx"><div class="ci"><p class="pq" data-t="38">حساب کاپی میں، دن کے آخر میں جوڑ گھٹاؤ اور پھر بھی غلطی۔</p><p class="pa" data-t="39"><b>ہمارے ساتھ:</b>ہر بل اپنے آپ جڑتا ہے۔ "آج کتنی سیل ہوئی؟" پوچھیے — فوراً جواب۔</p></div></div><div class="cw p3 fx"><div class="ci"><p class="pq" data-t="40">ادھار لکھ تو لیا، پر مانگنا بھول گئے۔</p><p class="pa" data-t="41"><b>ہمارے ساتھ:</b>کس کا کتنا باقی، کب سے — جاروِس یاد رکھتا ہے اور واٹس ایپ پر یاد دلاتا ہے۔</p></div></div><div class="cw p2 fx"><div class="ci"><p class="pq" data-t="42">مال ایکسپائر ہو گیا، پتا تب چلا جب پھینکنا پڑا۔</p><p class="pa" data-t="43"><b>ہمارے ساتھ:</b>ایکسپائری سے پہلے ہی الرٹ — پہلے پرانا مال نکلے، نقصان رکے۔</p></div></div><div class="cw p4 fx"><div class="ci"><p class="pq" data-t="44">پنیر یا آٹا ختم، گاہک خالی ہاتھ لوٹا۔</p><p class="pa" data-t="45"><b>ہمارے ساتھ:</b>اسٹاک کم ہوتے ہی الرٹ، اور کل کتنا منگوانا ہے اس کا مشورہ۔</p></div></div><div class="cw p1 fx"><div class="ci"><p class="pq" data-t="46">گوگل پر دکان دکھتی ہی نہیں، نیا گاہک آئے کیسے؟</p><p class="pa" data-t="47"><b>ہمارے ساتھ:</b>ویب سائٹ اور گوگل پروفائل جو آپ کو سرچ میں سب سے آگے دکھائے۔</p></div></div><div class="cw p3 fx"><div class="ci"><p class="pq" data-t="48">ویب سائٹ والا الگ، ایپ والا الگ، سب بکھرا ہوا۔</p><p class="pa" data-t="49"><b>ہمارے ساتھ:</b>ایک ٹیم، ایک نمبر — ویب سائٹ، ایپ، جاروِس اور گوگل پروفائل ایک ساتھ۔</p></div></div></div>
+    <div class="tpick tpick-l" data-pick></div>
+    <div class="pg" id="pg"><div class="cw p1 fx"><div class="ci"><p class="pq" data-t="38">حساب کاپی میں، دن کے آخر میں جوڑ گھٹاؤ اور پھر بھی غلطی۔</p><p class="pa" data-t="39"><b>ہمارے ساتھ:</b>ہر بل اپنے آپ جڑتا ہے۔ "آج کتنی سیل ہوئی؟" پوچھیے — فوراً جواب۔</p></div></div><div class="cw p3 fx"><div class="ci"><p class="pq" data-t="40">ادھار لکھ تو لیا، پر مانگنا بھول گئے۔</p><p class="pa" data-t="41"><b>ہمارے ساتھ:</b>کس کا کتنا باقی، کب سے — جاروِس یاد رکھتا ہے اور واٹس ایپ پر یاد دلاتا ہے۔</p></div></div><div class="cw p2 fx"><div class="ci"><p class="pq" data-t="42">مال ایکسپائر ہو گیا، پتا تب چلا جب پھینکنا پڑا۔</p><p class="pa" data-t="43"><b>ہمارے ساتھ:</b>ایکسپائری سے پہلے ہی الرٹ — پہلے پرانا مال نکلے، نقصان رکے۔</p></div></div><div class="cw p4 fx"><div class="ci"><p class="pq" data-t="44">پنیر یا آٹا ختم، گاہک خالی ہاتھ لوٹا۔</p><p class="pa" data-t="45"><b>ہمارے ساتھ:</b>اسٹاک کم ہوتے ہی الرٹ، اور کل کتنا منگوانا ہے اس کا مشورہ۔</p></div></div><div class="cw p1 fx"><div class="ci"><p class="pq" data-t="46">گوگل پر دکان دکھتی ہی نہیں، نیا گاہک آئے کیسے؟</p><p class="pa" data-t="47"><b>ہمارے ساتھ:</b>ویب سائٹ اور گوگل پروفائل جو آپ کو سرچ میں سب سے آگے دکھائے۔</p></div></div><div class="cw p3 fx"><div class="ci"><p class="pq" data-t="48">ویب سائٹ والا الگ، ایپ والا الگ، سب بکھرا ہوا۔</p><p class="pa" data-t="49"><b>ہمارے ساتھ:</b>ایک ٹیم، ایک نمبر — ویب سائٹ، ایپ، جاروِس اور گوگل پروفائل ایک ساتھ۔</p></div></div></div>
     <div class="pend"><p data-t="50">اگر ان میں سے ایک بھی بات آپ کی ہے، تو یہ سب آپ کے لیے ہی بنا ہے۔</p><a class="btn g" href="#hisaab" data-t="51">اپنا نقصان گن کر دیکھیں</a></div>
   </div>
 </section>
@@ -300,9 +315,9 @@ html.trav-on .slot .face{visibility:hidden}
 
 <section class="band spot" id="jarvis"><div class="wrap">
   <div>
-    <span class="kick" data-t="55">ریسٹورنٹ بلنگ اور اسٹاک سافٹ ویئر، آواز کے ساتھ</span>
-    <h2 class="h2 fx" data-t="56">دکان جاروِس — آپ کا منشی، مینیجر اور اسسٹنٹ، ایک ساتھ</h2>
-    <p class="lede" data-t="57">جو کام تین لوگ مل کر کرتے ہیں — حساب، اسٹاک اور آرڈر سنبھالنا — وہ جاروِس اکیلے، دن رات، بغیر بھولے کرتا ہے۔ آپ کے ریسٹورنٹ کے نام اور لوگو کے ساتھ، موبائل اور کمپیوٹر دونوں پر۔</p>
+    <span class="kick" id="spotK" data-t="55">ریسٹورنٹ بلنگ اور اسٹاک سافٹ ویئر، آواز کے ساتھ</span>
+    <h2 class="h2 fx" id="spotH" data-t="56">دکان جاروِس — آپ کا منشی، مینیجر اور اسسٹنٹ، ایک ساتھ</h2>
+    <p class="lede" id="spotL" data-t="57">جو کام تین لوگ مل کر کرتے ہیں — حساب، اسٹاک اور آرڈر سنبھالنا — وہ جاروِس اکیلے، دن رات، بغیر بھولے کرتا ہے۔ آپ کے ریسٹورنٹ کے نام اور لوگو کے ساتھ، موبائل اور کمپیوٹر دونوں پر۔</p>
     <ul class="feat" id="feat"></ul>
     <a class="btn g" href="#demo" data-t="58">جاروِس سے بات کر کے دیکھیں</a>
   </div>
@@ -625,6 +640,109 @@ let LANG='hg';
 if(PAGE_LANG)LANG=PAGE_LANG;else{try{const v=localStorage.getItem('na-lang');if(['hg','hi','en','ur'].includes(v))LANG=v}catch(e){}}
 const L=(hg,hi,en,ur)=>LANG==='hi'?hi:LANG==='en'?(en??hg):LANG==='ur'?(ur??hg):hg;
 
+/* ==== Dukaan ka type: restaurant (r), kirana (k), medical (m) — har type ki apni likhai ==== */
+const T4=(hg,hi,en,ur)=>({hg,hi,en,ur});
+const TYPEC={
+ r:{
+  name:T4('Restaurant','रेस्टोरेंट','Restaurant','ریسٹورنٹ'), demo:'restaurant',
+  h1:T4('Aapka restaurant, ab aapki awaaz sunega','आपका रेस्टोरेंट, अब आपकी आवाज़ सुनेगा','Your restaurant now listens to your voice','آپ کا ریسٹورنٹ، اب آپ کی آواز سنے گا'),
+  sub:T4('Table aur online order, kitchen ki parchi (KOT), GST bill, stock aur hisaab — sab ek jagah, aur <b>Jarvis</b> har naya order bolkar batata hai. Aapke restaurant ke naam aur logo ke saath.',
+   'टेबल और ऑनलाइन ऑर्डर, किचन की पर्ची (KOT), GST बिल, स्टॉक और हिसाब — सब एक जगह, और <b>जार्विस</b> हर नया ऑर्डर बोलकर बताता है। आपके रेस्टोरेंट के नाम और लोगो के साथ।',
+   'Table and online orders, kitchen tickets, GST bills, stock and accounts — all in one place, and <b>Jarvis</b> announces every new order. With your restaurant’s name and logo.',
+   'ٹیبل اور آن لائن آرڈر، کچن کی پرچی، GST بل، اسٹاک اور حساب — سب ایک جگہ، اور <b>جاروِس</b> ہر نیا آرڈر بول کر بتاتا ہے۔ آپ کے ریسٹورنٹ کے نام اور لوگو کے ساتھ۔'),
+  pain:[
+   [T4('Rush me order kaagaz par likha, aur table bhool gaye.','रश में ऑर्डर काग़ज़ पर लिखा, और टेबल भूल गए।','Orders scribbled on paper during the rush, and the table forgotten.','رش میں آرڈر کاغذ پر لکھا، اور ٹیبل بھول گئے۔'),
+    T4('Har order table number ke saath app me, aur seedha kitchen ki parchi (KOT) me.','हर ऑर्डर टेबल नंबर के साथ ऐप में, और सीधे किचन की पर्ची (KOT) में।','Every order goes into the app with its table number, straight onto the kitchen ticket.','ہر آرڈر ٹیبل نمبر کے ساتھ ایپ میں، اور سیدھا کچن کی پرچی میں۔')],
+   [T4('Online order WhatsApp par aaya, aur chhoot gaya.','ऑनलाइन ऑर्डर व्हाट्सऐप पर आया, और छूट गया।','An online order came on WhatsApp and got missed.','آن لائن آرڈر واٹس ایپ پر آیا، اور چھوٹ گیا۔'),
+    T4('QR se aaya har order Jarvis bolkar batata hai — "Table 4 se naya order".','QR से आया हर ऑर्डर जार्विस बोलकर बताता है — "टेबल 4 से नया ऑर्डर"।','Jarvis announces every QR order out loud — “New order from Table 4”.','کیو آر سے آیا ہر آرڈر جاروِس بول کر بتاتا ہے — "ٹیبل 4 سے نیا آرڈر"۔')],
+   [T4('Paneer khatam, customer ne order cancel kar diya.','पनीर ख़त्म, ग्राहक ने ऑर्डर कैंसल कर दिया।','Out of paneer, and the customer cancelled.','پنیر ختم، گاہک نے آرڈر کینسل کر دیا۔'),
+    T4('Kachcha maal kam hote hi alert, aur kal kitna mangwaana hai iska sujhav.','कच्चा माल कम होते ही अलर्ट, और कल कितना मँगवाना है इसका सुझाव।','An alert as soon as raw material runs low, plus how much to order tomorrow.','کچا مال کم ہوتے ہی الرٹ، اور کل کتنا منگوانا ہے اس کا مشورہ۔')],
+   [T4('Cashier ne bill cancel kiya, pata hi nahi chala.','कैशियर ने बिल कैंसल किया, पता ही नहीं चला।','The cashier cancelled a bill and you never knew.','کیشیئر نے بل کینسل کیا، پتا ہی نہیں چلا۔'),
+    T4('Cancel aur badlaav sirf malik ke login se — har rupaya aapki nazar me.','कैंसल और बदलाव सिर्फ़ मालिक के लॉगिन से — हर रुपया आपकी नज़र में।','Cancellations and changes only from the owner’s login — every rupee in your sight.','کینسل اور تبدیلی صرف مالک کے لاگ اِن سے — ہر روپیہ آپ کی نظر میں۔')],
+   [T4('Din bhar ki bikri ka hisaab raat ko jodna padta hai.','दिन भर की बिक्री का हिसाब रात को जोड़ना पड़ता है।','Adding up the whole day’s sales late at night.','دن بھر کی بکری کا حساب رات کو جوڑنا پڑتا ہے۔'),
+    T4('"Aaj kitni sale hui?" poochhiye — cash aur UPI alag-alag, turant.','"आज कितनी सेल हुई?" पूछिए — कैश और यूपीआई अलग-अलग, तुरंत।','Ask “How much did we sell today?” — cash and UPI separately, instantly.','"آج کتنی سیل ہوئی؟" پوچھیے — کیش اور یو پی آئی الگ الگ، فوراً۔')],
+   [T4('Google par restaurant dikhta hi nahi.','गूगल पर रेस्टोरेंट दिखता ही नहीं।','Your restaurant doesn’t show up on Google.','گوگل پر ریسٹورنٹ دکھتا ہی نہیں۔'),
+    T4('Website, QR menu aur Google profile jo naye customer laaye.','वेबसाइट, QR मेन्यू और गूगल प्रोफ़ाइल जो नए ग्राहक लाए।','A website, QR menu and Google profile that bring in new diners.','ویب سائٹ، کیو آر مینو اور گوگل پروفائل جو نئے گاہک لائے۔')]
+  ],
+  spot:null,
+  calc:{exp:[3000,T4('Paneer, doodh, sabzi, bacha hua khaana…','पनीर, दूध, सब्ज़ी, बचा हुआ खाना…','Paneer, milk, vegetables, leftover food…','پنیر، دودھ، سبزی، بچا ہوا کھانا…')],
+        udh:[1000,T4('Party ya regular customer ka baaki','पार्टी या रेगुलर ग्राहक का बाकी','Dues from parties or regular customers','پارٹی یا ریگولر گاہک کا باقی')],
+        cus:[3,T4('Dish khatam thi, ya online order chhoot gaya','डिश ख़त्म थी, या ऑनलाइन ऑर्डर छूट गया','A dish ran out, or an online order was missed','ڈش ختم تھی، یا آن لائن آرڈر چھوٹ گیا')],bil:350,hrs:1.5}
+ },
+ k:{
+  name:T4('Kirana','किराना','Grocery','کرانہ'), demo:'kirana',
+  h1:T4('Aapki kirana dukaan, ab aapki awaaz sunegi','आपकी किराना दुकान, अब आपकी आवाज़ सुनेगी','Your grocery store now listens to your voice','آپ کی کرانہ دکان، اب آپ کی آواز سنے گی'),
+  sub:T4('Bill, udhaar, stock aur expiry — sab ek jagah. <b>Jarvis</b> batata hai kya khatam ho raha hai, kiska udhaar baaki hai, aur kal kya mangwaana hai.',
+   'बिल, उधार, स्टॉक और एक्सपायरी — सब एक जगह। <b>जार्विस</b> बताता है क्या ख़त्म हो रहा है, किसका उधार बाकी है, और कल क्या मँगवाना है।',
+   'Bills, credit, stock and expiry — all in one place. <b>Jarvis</b> tells you what’s running out, who owes you, and what to order tomorrow.',
+   'بل، ادھار، اسٹاک اور ایکسپائری — سب ایک جگہ۔ <b>جاروِس</b> بتاتا ہے کیا ختم ہو رہا ہے، کس کا ادھار باقی ہے، اور کل کیا منگوانا ہے۔'),
+  pain:[
+   [T4('Udhaar likh to liya, par maangna bhool gaye.','उधार लिख तो लिया, पर माँगना भूल गए।','You wrote down the credit, then forgot to collect it.','ادھار لکھ تو لیا، پر مانگنا بھول گئے۔'),
+    T4('Kiska kitna baaki, kab se — Jarvis yaad rakhta hai aur WhatsApp par yaad dilata hai.','किसका कितना बाकी, कब से — जार्विस याद रखता है और व्हाट्सऐप पर याद दिलाता है।','Who owes how much, and since when — Jarvis remembers and sends WhatsApp reminders.','کس کا کتنا باقی، کب سے — جاروِس یاد رکھتا ہے اور واٹس ایپ پر یاد دلاتا ہے۔')],
+   [T4('Bread aur doodh expire, phenkna pada.','ब्रेड और दूध एक्सपायर, फेंकना पड़ा।','Bread and milk expired and had to be thrown away.','بریڈ اور دودھ ایکسپائر، پھینکنا پڑا۔'),
+    T4('Expiry se pehle alert, aur pehle purana maal nikle.','एक्सपायरी से पहले अलर्ट, और पहले पुराना माल निकले।','Alerts before expiry, so older stock sells first.','ایکسپائری سے پہلے الرٹ، اور پہلے پرانا مال نکلے۔')],
+   [T4('Aata ya tel khatam, customer doosri dukaan chala gaya.','आटा या तेल ख़त्म, ग्राहक दूसरी दुकान चला गया।','Out of flour or oil, and the customer went to another shop.','آٹا یا تیل ختم، گاہک دوسری دکان چلا گیا۔'),
+    T4('Stock kam hote hi alert, aur kal kitna mangwaana hai iska sujhav.','स्टॉक कम होते ही अलर्ट, और कल कितना मँगवाना है इसका सुझाव।','Low-stock alerts, plus how much to order tomorrow.','اسٹاک کم ہوتے ہی الرٹ، اور کل کتنا منگوانا ہے اس کا مشورہ۔')],
+   [T4('Bill haath se, jod-ghataav me galti.','बिल हाथ से, जोड़-घटाव में ग़लती।','Handwritten bills and adding-up mistakes.','بل ہاتھ سے، جوڑ گھٹاؤ میں غلطی۔'),
+    T4('Har bill app me, GST ke saath, WhatsApp par ek tap me.','हर बिल ऐप में, GST के साथ, व्हाट्सऐप पर एक टैप में।','Every bill in the app, with GST, sent on WhatsApp in one tap.','ہر بل ایپ میں، GST کے ساتھ، واٹس ایپ پر ایک ٹیپ میں۔')],
+   [T4('Kaunsa maal bik raha hai, kaunsa pada hai — pata nahi.','कौन सा माल बिक रहा है, कौन सा पड़ा है — पता नहीं।','No idea which items sell and which just sit there.','کون سا مال بک رہا ہے، کون سا پڑا ہے — پتا نہیں۔'),
+    T4('Jarvis batata hai kya sabse zyada bika aur kya mahino se pada hai.','जार्विस बताता है क्या सबसे ज़्यादा बिका और क्या महीनों से पड़ा है।','Jarvis tells you what sold most and what has sat for months.','جاروِس بتاتا ہے کیا سب سے زیادہ بکا اور کیا مہینوں سے پڑا ہے۔')],
+   [T4('Mohalle ke log phone par order dete hain, likhna mushkil.','मोहल्ले के लोग फ़ोन पर ऑर्डर देते हैं, लिखना मुश्किल।','Neighbours order by phone, and keeping track is hard.','محلے کے لوگ فون پر آرڈر دیتے ہیں، لکھنا مشکل۔'),
+    T4('Online order ka link — order seedha app me, delivery ya pickup ke saath.','ऑनलाइन ऑर्डर का लिंक — ऑर्डर सीधे ऐप में, डिलीवरी या पिकअप के साथ।','An online order link — orders land straight in the app, for delivery or pickup.','آن لائن آرڈر کا لنک — آرڈر سیدھا ایپ میں، ڈلیوری یا پک اپ کے ساتھ۔')]
+  ],
+  spot:{kick:T4('Kirana billing aur udhaar software, Hindi voice ke saath','किराना बिलिंग और उधार सॉफ़्टवेयर, हिंदी आवाज़ के साथ','Grocery billing and credit software, with Hindi voice','کرانہ بلنگ اور ادھار سافٹ ویئر، آواز کے ساتھ'),
+   h2:T4('Dukaan Jarvis — aapka munshi, jo udhaar aur stock kabhi nahi bhoolta','दुकान जार्विस — आपका मुंशी, जो उधार और स्टॉक कभी नहीं भूलता','Shop Jarvis — your accountant who never forgets credit or stock','دکان جاروِس — آپ کا منشی، جو ادھار اور اسٹاک کبھی نہیں بھولتا'),
+   lede:T4('Bill banana, udhaar likhna, stock ginna aur expiry yaad rakhna — yeh sab Jarvis karta hai, aap bas poochhte hain. Aapki dukaan ke naam aur logo ke saath, mobile aur computer dono par.','बिल बनाना, उधार लिखना, स्टॉक गिनना और एक्सपायरी याद रखना — यह सब जार्विस करता है, आप बस पूछते हैं। आपकी दुकान के नाम और लोगो के साथ, मोबाइल और कंप्यूटर दोनों पर।','Making bills, noting credit, counting stock and remembering expiry — Jarvis does it all, you just ask. With your shop’s name and logo, on mobile and computer.','بل بنانا، ادھار لکھنا، اسٹاک گننا اور ایکسپائری یاد رکھنا — یہ سب جاروِس کرتا ہے، آپ بس پوچھتے ہیں۔ آپ کی دکان کے نام اور لوگو کے ساتھ، موبائل اور کمپیوٹر دونوں پر۔'),
+   feats:[[T4('Ek tap me bill','एक टैप में बिल','Bills in one tap','ایک ٹیپ میں بل'),T4('Saaman chuniye, GST ke saath bill WhatsApp par ya print.','सामान चुनिए, GST के साथ बिल व्हाट्सऐप पर या प्रिंट।','Pick the items; a GST bill goes on WhatsApp or to print.','سامان چنیے، GST کے ساتھ بل واٹس ایپ پر یا پرنٹ۔')],
+    [T4('Udhaar ki yaad-dahani','उधार की याद-दहानी','Credit reminders','ادھار کی یاد دہانی'),T4('Kiska kitna baaki, kab se — samay par WhatsApp message.','किसका कितना बाकी, कब से — समय पर व्हाट्सऐप मैसेज।','Who owes how much, since when — a WhatsApp message on time.','کس کا کتنا باقی، کب سے — وقت پر واٹس ایپ میسج۔')],
+    [T4('Stock aur expiry alert','स्टॉक और एक्सपायरी अलर्ट','Stock and expiry alerts','اسٹاک اور ایکسپائری الرٹ'),T4('Kya khatam ho raha hai, kya expire hone wala hai — pehle hi pata.','क्या ख़त्म हो रहा है, क्या एक्सपायर होने वाला है — पहले ही पता।','Know in advance what’s running out and what’s about to expire.','کیا ختم ہو رہا ہے، کیا ایکسپائر ہونے والا ہے — پہلے ہی پتا۔')],
+    [T4('Bolkar poochhiye','बोलकर पूछिए','Just ask out loud','بول کر پوچھیے'),T4('"Aata kitna bacha hai?" — Jarvis turant bata deta hai.','"आटा कितना बचा है?" — जार्विस तुरंत बता देता है।','“How much flour is left?” — Jarvis answers instantly.','"آٹا کتنا بچا ہے؟" — جاروِس فوراً بتا دیتا ہے۔')],
+    [T4('Malik aur staff alag','मालिक और स्टाफ़ अलग','Separate owner and staff','مالک اور اسٹاف الگ'),T4('Daam badalna aur bill cancel sirf malik ke login se.','दाम बदलना और बिल कैंसल सिर्फ़ मालिक के लॉगिन से।','Price changes and bill cancellations only from the owner’s login.','دام بدلنا اور بل کینسل صرف مالک کے لاگ اِن سے۔')]]},
+  scr:`<div class="bar"><span>Sharma Kirana</span><i>● Sun raha hai</i></div><div class="ord"><small>Bill #1042 · Gupta ji</small><p>Aata 5 kg, Tel 1 L, Chini 2 kg</p><div class="row"><b class="ok">₹520 · Bhejo</b><b class="no">Udhaar</b></div></div><div class="ord"><small>Udhaar baaki · 20 din</small><p>Gupta ji ₹2,100 · Verma ji ₹850</p><div class="row"><b class="ok">Yaad dilao</b><b class="no">Baad me</b></div></div><div class="say">"Bread ke 6 packet kal expire honge. Saamne rakh doon?"</div>`,
+  calc:{exp:[2000,T4('Doodh, bread, biscuit, namkeen…','दूध, ब्रेड, बिस्किट, नमकीन…','Milk, bread, biscuits, snacks…','دودھ، بریڈ، بسکٹ، نمکین…')],
+        udh:[2500,T4('Mohalle ke customers ka likha udhaar','मोहल्ले के ग्राहकों का लिखा उधार','Credit written down for neighbourhood customers','محلے کے گاہکوں کا لکھا ادھار')],
+        cus:[3,T4('Maal khatam tha, ya phone order chhoot gaya','माल ख़त्म था, या फ़ोन ऑर्डर छूट गया','Out of stock, or a phone order was missed','مال ختم تھا، یا فون آرڈر چھوٹ گیا')],bil:200,hrs:1.5}
+ },
+ m:{
+  name:T4('Medical store','मेडिकल स्टोर','Medical store','میڈیکل اسٹور'), demo:'dawa',
+  h1:T4('Aapka medical store, ab aapki awaaz sunega','आपका मेडिकल स्टोर, अब आपकी आवाज़ सुनेगा','Your medical store now listens to your voice','آپ کا میڈیکل اسٹور، اب آپ کی آواز سنے گا'),
+  sub:T4('Dawa ka stock, batch aur expiry, distributor ka hisaab aur GST bill — sab ek jagah. <b>Jarvis</b> expiry se pehle batata hai, aur poochhne par turant bata deta hai kaun si dawa kis rack me hai.',
+   'दवा का स्टॉक, बैच और एक्सपायरी, डिस्ट्रीब्यूटर का हिसाब और GST बिल — सब एक जगह। <b>जार्विस</b> एक्सपायरी से पहले बताता है, और पूछने पर तुरंत बता देता है कौन सी दवा किस रैक में है।',
+   'Medicine stock, batches and expiry, distributor accounts and GST bills — all in one place. <b>Jarvis</b> warns you before expiry, and tells you instantly which rack a medicine is in.',
+   'دوا کا اسٹاک، بیچ اور ایکسپائری، ڈسٹری بیوٹر کا حساب اور GST بل — سب ایک جگہ۔ <b>جاروِس</b> ایکسپائری سے پہلے بتاتا ہے، اور پوچھنے پر فوراً بتا دیتا ہے کون سی دوا کس ریک میں ہے۔'),
+  pain:[
+   [T4('Dawa expire, pata tab chala jab return ka samay nikal gaya.','दवा एक्सपायर, पता तब चला जब रिटर्न का समय निकल गया।','Medicine expired, and you found out after the return window closed.','دوا ایکسپائر، پتا تب چلا جب واپسی کا وقت نکل گیا۔'),
+    T4('Har batch ki expiry yaad, 30 din pehle alert aur return list taiyar.','हर बैच की एक्सपायरी याद, 30 दिन पहले अलर्ट और रिटर्न लिस्ट तैयार।','Every batch’s expiry remembered, an alert 30 days ahead and a return list ready.','ہر بیچ کی ایکسپائری یاد، 30 دن پہلے الرٹ اور واپسی کی لسٹ تیار۔')],
+   [T4('Ek hi dawa ke kai batch, kaunsa pehle bechein?','एक ही दवा के कई बैच, कौन सा पहले बेचें?','Several batches of one medicine — which to sell first?','ایک ہی دوا کے کئی بیچ، کون سا پہلے بیچیں؟'),
+    T4('Pehle purana batch — Jarvis khud batata hai kaunsa nikaalna hai.','पहले पुराना बैच — जार्विस ख़ुद बताता है कौन सा निकालना है।','Oldest batch first — Jarvis tells you which one to take out.','پہلے پرانا بیچ — جاروِس خود بتاتا ہے کون سا نکالنا ہے۔')],
+   [T4('Customer ne dawa maangi, rack me dhoondhte rahe.','ग्राहक ने दवा माँगी, रैक में ढूँढते रहे।','A customer asked for a medicine and you kept searching the racks.','گاہک نے دوا مانگی، ریک میں ڈھونڈتے رہے۔'),
+    T4('"Azithromycin kahan hai?" poochhiye — rack number turant.','"एज़िथ्रोमाइसिन कहाँ है?" पूछिए — रैक नंबर तुरंत।','Ask “Where is Azithromycin?” — the rack number, instantly.','"ایزیتھرومائسن کہاں ہے؟" پوچھیے — ریک نمبر فوراً۔')],
+   [T4('Distributor ka kitna dena hai, kab dena hai — yaad nahi.','डिस्ट्रीब्यूटर का कितना देना है, कब देना है — याद नहीं।','How much you owe distributors, and when — hard to remember.','ڈسٹری بیوٹر کا کتنا دینا ہے، کب دینا ہے — یاد نہیں۔'),
+    T4('Har distributor ka baaki aur due date, samay se pehle yaad-dahani.','हर डिस्ट्रीब्यूटर का बाकी और ड्यू डेट, समय से पहले याद-दहानी।','Every distributor’s balance and due date, with a reminder in time.','ہر ڈسٹری بیوٹر کا باقی اور آخری تاریخ، وقت سے پہلے یاد دہانی۔')],
+   [T4('Zaroori dawa khatam, mareez khaali haath gaya.','ज़रूरी दवा ख़त्म, मरीज़ ख़ाली हाथ गया।','An essential medicine ran out and a patient left empty-handed.','ضروری دوا ختم، مریض خالی ہاتھ گیا۔'),
+    T4('Low-stock alert, aur mausam ke hisaab se mangwaane ka sujhav.','लो-स्टॉक अलर्ट, और मौसम के हिसाब से मँगवाने का सुझाव।','Low-stock alerts, plus seasonal ordering suggestions.','لو اسٹاک الرٹ، اور موسم کے حساب سے منگوانے کا مشورہ۔')],
+   [T4('Parche wale bill ka record bikhra hua.','पर्चे वाले बिल का रिकॉर्ड बिखरा हुआ।','Prescription bill records scattered everywhere.','پرچے والے بل کا ریکارڈ بکھرا ہوا۔'),
+    T4('Har parche ki photo bill ke saath save — zaroorat par turant milti hai.','हर पर्चे की फ़ोटो बिल के साथ सेव — ज़रूरत पर तुरंत मिलती है।','Each prescription photo saved with its bill — found instantly when needed.','ہر پرچے کی فوٹو بل کے ساتھ سیو — ضرورت پر فوراً ملتی ہے۔')]
+  ],
+  spot:{kick:T4('Medical store billing aur stock software, Hindi voice ke saath','मेडिकल स्टोर बिलिंग और स्टॉक सॉफ़्टवेयर, हिंदी आवाज़ के साथ','Medical store billing and stock software, with Hindi voice','میڈیکل اسٹور بلنگ اور اسٹاک سافٹ ویئر، آواز کے ساتھ'),
+   h2:T4('Dukaan Jarvis — har dawa, har batch, har expiry aapki nazar me','दुकान जार्विस — हर दवा, हर बैच, हर एक्सपायरी आपकी नज़र में','Shop Jarvis — every medicine, batch and expiry in your sight','دکان جاروِس — ہر دوا، ہر بیچ، ہر ایکسپائری آپ کی نظر میں'),
+   lede:T4('Batch aur expiry yaad rakhna, distributor ka hisaab, parche wale bill aur rack me dawa dhoondhna — Jarvis sab sambhalta hai. Aapke medical store ke naam aur logo ke saath, mobile aur computer dono par.','बैच और एक्सपायरी याद रखना, डिस्ट्रीब्यूटर का हिसाब, पर्चे वाले बिल और रैक में दवा ढूँढना — जार्विस सब सँभालता है। आपके मेडिकल स्टोर के नाम और लोगो के साथ, मोबाइल और कंप्यूटर दोनों पर।','Remembering batches and expiry, distributor accounts, prescription bills and finding medicines on the racks — Jarvis handles it all. With your store’s name and logo, on mobile and computer.','بیچ اور ایکسپائری یاد رکھنا، ڈسٹری بیوٹر کا حساب، پرچے والے بل اور ریک میں دوا ڈھونڈنا — جاروِس سب سنبھالتا ہے۔ آپ کے میڈیکل اسٹور کے نام اور لوگو کے ساتھ، موبائل اور کمپیوٹر دونوں پر۔'),
+   feats:[[T4('Batch aur expiry','बैच और एक्सपायरी','Batches and expiry','بیچ اور ایکسپائری'),T4('Har batch ki expiry yaad, 30 din pehle alert, pehle purana batch.','हर बैच की एक्सपायरी याद, 30 दिन पहले अलर्ट, पहले पुराना बैच।','Every batch’s expiry tracked, alerts 30 days ahead, oldest batch first.','ہر بیچ کی ایکسپائری یاد، 30 دن پہلے الرٹ، پہلے پرانا بیچ۔')],
+    [T4('Rack me dawa turant','रैक में दवा तुरंत','Find any medicine fast','ریک میں دوا فوراً'),T4('"Paracetamol kahan hai?" — rack number bolkar batata hai.','"पैरासिटामोल कहाँ है?" — रैक नंबर बोलकर बताता है।','“Where is Paracetamol?” — it tells you the rack number out loud.','"پیراسیٹامول کہاں ہے؟" — ریک نمبر بول کر بتاتا ہے۔')],
+    [T4('Distributor ka hisaab','डिस्ट्रीब्यूटर का हिसाब','Distributor accounts','ڈسٹری بیوٹر کا حساب'),T4('Kiska kitna dena hai, kab — due date se pehle yaad-dahani.','किसका कितना देना है, कब — ड्यू डेट से पहले याद-दहानी।','Who you owe, how much and when — reminders before the due date.','کس کا کتنا دینا ہے، کب — آخری تاریخ سے پہلے یاد دہانی۔')],
+    [T4('Parche ke saath bill','पर्चे के साथ बिल','Bills with prescriptions','پرچے کے ساتھ بل'),T4('Doctor ke parche ki photo bill ke saath save.','डॉक्टर के पर्चे की फ़ोटो बिल के साथ सेव।','The doctor’s prescription photo is saved with the bill.','ڈاکٹر کے پرچے کی فوٹو بل کے ساتھ سیو۔')],
+    [T4('GST bill','GST बिल','GST bills','GST بل'),T4('Ek tap me WhatsApp par bhejiye ya print kariye.','एक टैप में व्हाट्सऐप पर भेजिए या प्रिंट कीजिए।','Send on WhatsApp or print in a single tap.','ایک ٹیپ میں واٹس ایپ پر بھیجیے یا پرنٹ کیجیے۔')]]},
+  scr:`<div class="bar"><span>City Medical</span><i>● Sun raha hai</i></div><div class="ord"><small>Expiry alert · 30 din</small><p>Paracetamol 500 · Batch B12 · 40 strip</p><div class="row"><b class="ok">Return list</b><b class="no">Baad me</b></div></div><div class="ord"><small>Rack B-3</small><p>Azithromycin 500 · 22 strip · 2 brand</p><div class="row"><b class="ok">Bill banao</b><b class="no">Parcha photo</b></div></div><div class="say">"Shiv Pharma ko ₹42,000 dena hai, 10 din me. Yaad dila doon?"</div>`,
+  calc:{exp:[4000,T4('Expire dawa, syrup, ORS…','एक्सपायर दवा, सिरप, ओआरएस…','Expired medicines, syrups, ORS…','ایکسپائر دوا، سیرپ، او آر ایس…')],
+        udh:[1500,T4('Regular mareezon ka baaki','रेगुलर मरीज़ों का बाकी','Dues from regular patients','ریگولر مریضوں کا باقی')],
+        cus:[2,T4('Dawa khatam thi, ya rack me nahi mili','दवा ख़त्म थी, या रैक में नहीं मिली','Medicine was out, or couldn’t be found on the rack','دوا ختم تھی، یا ریک میں نہیں ملی')],bil:300,hrs:1}
+ }
+};
+const PICK=T4('Aapki dukaan kya hai?','आपकी दुकान क्या है?','What kind of shop do you run?','آپ کی دکان کیا ہے؟');
+const PICKALL=T4('Sab','सब','All','سب');
+let TYPE='';try{const t=localStorage.getItem('na-type');if(TYPEC[t])TYPE=t}catch(e){}
+
+
 /* ==== Halka mode: kam RAM/CPU wale phone ya data-saver par animation halki ==== */
 const LITE=!!((navigator.deviceMemory&&navigator.deviceMemory<=3)||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4)||(navigator.connection&&navigator.connection.saveData));
 if(LITE)document.documentElement.classList.add('lite');
@@ -666,7 +784,7 @@ const feats=[
  ['GST wala bill','Ek tap me WhatsApp par bhejiye ya print kariye.','GST वाला बिल','एक टैप में व्हाट्सऐप पर भेजिए या प्रिंट कीजिए।','GST bills','Send on WhatsApp or print in a single tap.','GST والا بل','ایک ٹیپ میں واٹس ایپ پر بھیجیے یا پرنٹ کیجیے۔'],
  ['Malik aur cashier alag','Cancel aur badlaav sirf malik ke login se — paisa aapke control me.','मालिक और कैशियर अलग','कैंसल और बदलाव सिर्फ़ मालिक के लॉगिन से — पैसा आपके कंट्रोल में।','Separate owner and cashier logins','Cancellations and changes only from the owner’s login — your money stays in your control.','مالک اور کیشیئر الگ','کینسل اور تبدیلی صرف مالک کے لاگ اِن سے — پیسہ آپ کے کنٹرول میں۔']
 ];
-const renderFeats=()=>{document.getElementById('feat').innerHTML=feats.map(f=>`<li>${svg('tick','#D6B67C')}<span><b>${L(f[0],f[2],f[4],f[6])}.</b> ${L(f[1],f[3],f[5],f[7])}</span></li>`).join('')};
+const renderFeats=()=>{const sp=TYPE&&TYPEC[TYPE].spot;document.getElementById('feat').innerHTML=(sp?sp.feats.map(f=>[f[0][LANG],f[1][LANG]]):feats.map(f=>[L(f[0],f[2],f[4],f[6]),L(f[1],f[3],f[5],f[7])])).map(f=>`<li>${svg('tick','#D6B67C')}<span><b>${f[0]}.</b> ${f[1]}</span></li>`).join('')};
 renderFeats();
 
 /* ==== Compare lists ==== */
@@ -913,7 +1031,8 @@ mic.addEventListener('click',()=>{
 setCat('restaurant');
 
 /* ==== 3D scroll effect: hissa daayein se ghoomte hue aata hai ==== */
-const fxEls=[...document.querySelectorAll('.fx')];
+let fxEls=[...document.querySelectorAll('.fx')];
+const refreshFx=()=>{fxEls=[...document.querySelectorAll('.fx')]};
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
 let fxTick=false;
 function fxRun(){
@@ -961,7 +1080,7 @@ const SVX=[
 
 SV.forEach((s,i)=>Object.assign(s,SVX[i]));
 const slotEl=document.getElementById('slot');
-SCR.dukaan=slotEl.querySelector('.scr').innerHTML;
+SCR.dukaan=slotEl.querySelector('.scr').innerHTML;const SCR0=SCR.dukaan;
 const trav=document.getElementById('trav'),tp=trav.querySelector('.tp'),tsh=trav.querySelector('.tsh');
 const faces=[...trav.querySelectorAll('.scr')],faceKey=['',''];
 const seva=document.getElementById('seva'),storm=document.getElementById('storm');
@@ -1084,7 +1203,7 @@ function calc(){
   document.getElementById('rYear').textContent=rs(m*12);
   document.getElementById('rHrs').textContent=Math.round(val('hrs')*30)+L(' ghante',' घंटे',' hours',' گھنٹے');
 }
-const calcLabels=()=>CF.forEach(c=>{document.getElementById('l-'+c.id).textContent=L(c.l,c.lh,c.le,c.lu);document.getElementById('s-'+c.id).textContent=L(c.s,c.sh,c.se,c.su)});
+const calcLabels=()=>CF.forEach(c=>{document.getElementById('l-'+c.id).textContent=L(c.l,c.lh,c.le,c.lu);document.getElementById('s-'+c.id).textContent=(TYPE&&TYPEC[TYPE].calc[c.id]&&TYPEC[TYPE].calc[c.id][1])?TYPEC[TYPE].calc[c.id][1][LANG]:L(c.s,c.sh,c.se,c.su)});
 cf.addEventListener('input',calc);calcLabels();calc();
 
 /* ==== Hindi (Devanagari) — sthir likhai ka anuvaad ==== */
@@ -1337,14 +1456,57 @@ const UR_STATIC={
 'Phone / WhatsApp:':'فون / واٹس ایپ:','N.A. Agency. Sabhi adhikar surakshit.':'N.A. ایجنسی۔ جملہ حقوق محفوظ ہیں۔'
 };
 
-/* ==== Hero typewriter (chaaron bhasha) ==== */
+
+const DL=k=>L(k,HI_STATIC[k],EN_STATIC[k],UR_STATIC[k]);
+const HS=T4('Hamare saath:','हमारे साथ:','With us:','ہمارے ساتھ:');
+const keyOf=el=>el.dataset.t?Object.keys(HI_STATIC)[+el.dataset.t]:el.innerHTML.replace(/\s+/g,' ').trim();
+const GPAIN=[...document.querySelectorAll('#pg .cw')].map(c=>[keyOf(c.querySelector('.pq')),keyOf(c.querySelector('.pa'))]);
+const GKEYS={hsub:keyOf(document.getElementById('hsub')),spotK:keyOf(document.getElementById('spotK')),spotH:keyOf(document.getElementById('spotH')),spotL:keyOf(document.getElementById('spotL'))};
+const TICON={r:'<path d="M3 17h18M5 17a7 7 0 0 1 14 0M12 7V5M10 5h4"/><path d="M4 20h16"/>',k:'<path d="M5 9h14l-1.5 10h-11z"/><path d="M8 9l4-5 4 5M10 13v3M14 13v3"/>',m:'<rect x="3" y="8" width="18" height="8" rx="4"/><path d="M12 8v8M7.5 12h0"/>'};
+function renderPick(){
+  document.querySelectorAll('[data-pick]').forEach(el=>{
+    el.setAttribute('role','group');el.setAttribute('aria-label',PICK[LANG]);
+    el.innerHTML=`<span class="tpl">${PICK[LANG]}</span>`+['r','k','m'].map(t=>`<button type="button" class="tb" data-ty="${t}" aria-pressed="${TYPE===t}">${ICONS_OPEN}${TICON[t]}</svg>${TYPEC[t].name[LANG]}</button>`).join('')+(TYPE?`<button type="button" class="tb all" data-ty="" aria-pressed="false">${PICKALL[LANG]}</button>`:'');
+  });
+}
+const ICONS_OPEN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+function renderPain(){
+  const pg=document.getElementById('pg');
+  const list=TYPE?TYPEC[TYPE].pain.map(([q,a])=>[q[LANG],'<b>'+HS[LANG]+'</b>'+a[LANG]]):GPAIN.map(([q,a])=>[DL(q),DL(a)]);
+  pg.innerHTML=list.map((x,i)=>`<div class="cw ${['p1','p3','p2','p4','p1','p3'][i]} fx"><div class="ci"><p class="pq">${x[0]}</p><p class="pa">${x[1]}</p></div></div>`).join('');
+  refreshFx();fxReq();
+}
+let twTok=0;
+function retype(){
+  const tok=++twTok;twDone=false;twCar.classList.remove('done');
+  if(calm.matches){twPaint(curTW()[0].length);twDone=true;twCar.classList.add('done');return}
+  let n=0;twPaint(0);(function ty(){if(tok!==twTok)return;twPaint(++n);if(n<curTW()[0].length)setTimeout(ty,40);else{twDone=true;setTimeout(()=>{if(tok===twTok)twCar.classList.add('done')},1200)}})();
+}
+function applyType(changed){
+  const C=TYPE?TYPEC[TYPE]:null,sp=C&&C.spot;
+  document.getElementById('hsub').innerHTML=C?C.sub[LANG]:DL(GKEYS.hsub);
+  document.getElementById('spotK').innerHTML=sp?sp.kick[LANG]:DL(GKEYS.spotK);
+  document.getElementById('spotH').innerHTML=sp?sp.h2[LANG]:DL(GKEYS.spotH);
+  document.getElementById('spotL').innerHTML=sp?sp.lede[LANG]:DL(GKEYS.spotL);
+  renderPain();renderFeats();renderPick();
+  const scr=(C&&C.scr)||SCR0;
+  if(SCR.dukaan!==scr){SCR.dukaan=scr;slotEl.querySelector('.scr').innerHTML=scr;for(let f=0;f<2;f++)if(faceKey[f]==='dukaan')faceKey[f]='';}
+  if(changed&&C){const cc=C.calc;[['exp',cc.exp[0]],['udh',cc.udh[0]],['cus',cc.cus[0]],['bil',cc.bil],['hrs',cc.hrs]].forEach(([id,v])=>{document.getElementById('c-'+id).value=v});}
+  calcLabels();calc();
+  if(changed){if(C)setCat(C.demo);retype();twH.setAttribute('aria-label',curTW()[0]);document.getElementById('twsr').textContent=curTW()[0];}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-ty]');if(!b)return;const t=b.dataset.ty;if(t===TYPE)return;TYPE=t;try{localStorage.setItem('na-type',t)}catch(x){}applyType(true)});
+
+/* ==== Hero typewriter (chaaron bhasha, dukaan ke hisaab se) ==== */
 const TW={hg:['Aapka business, ab aapki awaaz sunega',16],hi:['आपका बिज़नेस, अब आपकी आवाज़ सुनेगा',14],en:['Your business now listens to your voice',14],ur:['آپ کا بزنس، اب آپ کی آواز سنے گا',12]};
 const twEl=document.getElementById('twt'),twCar=document.querySelector('#tw .caret'),twH=document.getElementById('tw'),hb=document.getElementById('hbody');
-const twPaint=n=>{const [T,WH]=TW[LANG];twEl.innerHTML='<span class="tw-w">'+esc(T.slice(0,Math.min(n,WH)))+'</span><span class="tw-c">'+esc(n>WH?T.slice(WH,n):'')+'</span>'};
+const twSplit=T=>{const i=T.indexOf('، ')>=0?T.indexOf('، ')+2:T.indexOf(', ')>=0?T.indexOf(', ')+2:T.indexOf(' now ')+1;return i>0?i:T.length};
+const curTW=()=>TYPE?[TYPEC[TYPE].h1[LANG],twSplit(TYPEC[TYPE].h1[LANG])]:TW[LANG];
+const twPaint=n=>{const [T,WH]=curTW();twEl.innerHTML='<span class="tw-w">'+esc(T.slice(0,Math.min(n,WH)))+'</span><span class="tw-c">'+esc(n>WH?T.slice(WH,n):'')+'</span>'};
 let twDone=false;
-{const T=TW[LANG][0];twH.setAttribute('aria-label',T);
+{const T=curTW()[0];twH.setAttribute('aria-label',T);
  if(calm.matches){twPaint(T.length);twCar.classList.add('done');hb.classList.remove('tw-wait');twDone=true}
- else{let n=0;twPaint(0);setTimeout(function ty(){if(twDone)return;twPaint(++n);if(n<TW[LANG][0].length)setTimeout(ty,45);else{twDone=true;setTimeout(()=>twCar.classList.add('done'),1200);hb.classList.remove('tw-wait')}},400)}}
+ else{let n=0;twPaint(0);setTimeout(function ty(){if(twDone)return;twPaint(++n);if(n<curTW()[0].length)setTimeout(ty,45);else{twDone=true;setTimeout(()=>twCar.classList.add('done'),1200);hb.classList.remove('tw-wait')}},400)}}
 
 /* ==== Bhasha badalna: Hinglish / Hindi / English / Urdu ==== */
 const norm=t=>t.replace(/\s+/g,' ').trim();
@@ -1352,9 +1514,10 @@ const DICT={hi:HI_STATIC,en:EN_STATIC,ur:UR_STATIC};
 const KEYS=Object.keys(HI_STATIC);
 const I18N=[];
 const marked=document.querySelectorAll('[data-t]');
-if(marked.length){marked.forEach(el=>I18N.push({el,key:KEYS[+el.dataset.t]}))}
+const TEXCL='#hsub,#pg,#spotK,#spotH,#spotL,[data-pick]';
+if(marked.length){marked.forEach(el=>{if(!el.closest(TEXCL))I18N.push({el,key:KEYS[+el.dataset.t]})})}
 else{document.querySelectorAll('body h1,body h2,body h3,body p,body li,body a,body span,body summary,body b,body button,body small,body option,body legend').forEach(el=>{
-  if(el.closest('script,style,.scr,.sr,#trav,.langb,#tw,#log,#qs,#tabs,#pbox,#feat,#clA,#clB,#cf,#chips,#tick,#oi')) return;
+  if(el.closest('script,style,.scr,.sr,#trav,.langb,#tw,#log,#qs,#tabs,#pbox,#feat,#clA,#clB,#cf,#chips,#tick,#oi,'+TEXCL)) return;
   if(I18N.some(o=>o.el.contains(el))) return;
   const key=norm(el.innerHTML);
   if(Object.prototype.hasOwnProperty.call(HI_STATIC,key)) I18N.push({el,key});
@@ -1373,8 +1536,9 @@ function setLang(l,save){
   renderFeats();renderCmp();renderChips();renderTick();calcLabels();calc();
   setCat(cur);shown=-1;geo();size();frame(performance.now());
   document.getElementById('ctrP').innerHTML=L('Services,<br>ek chhat ke neeche','सेवाएँ,<br>एक छत के नीचे','Services,<br>under one roof','خدمات،<br>ایک چھت کے نیچے');
-  twH.setAttribute('aria-label',TW[l][0]);document.getElementById('twsr').textContent=TW[l][0];
-  if(twDone)twPaint(TW[l][0].length);
+  applyType(false);
+  twH.setAttribute('aria-label',curTW()[0]);document.getElementById('twsr').textContent=curTW()[0];
+  if(twDone)twPaint(curTW()[0].length);
 }
 langSel.forEach(x=>x.addEventListener('change',()=>{
   if(ON_SITE){try{localStorage.setItem('na-lang',x.value)}catch(e){}location.href=SITE+PAGES[x.value]+location.hash;return}

@@ -1,5 +1,19 @@
 # N.A. Agency Website — Changelog
 
+## Version 12 (2026-12-03) — Har dukaan ko apni website lage
+- Naya chunaav "Aapki dukaan kya hai?": Restaurant / Kirana / Medical store (+ "Sab" wapas aam roop ke liye).
+  Hero me aur "Pareshani" hisse ke upar, dono jagah. Chuni hui dukaan us browser me yaad rehti hai.
+- Dukaan chunne par yeh hisse us dukaan ke hisaab se badalte hain (chaaron bhasha me):
+  1. Hero heading (typewriter dobara likhta hai, jaise "Aapki kirana dukaan, ab aapki awaaz sunegi") aur neeche ki line.
+  2. Pareshani wale 6 cards — har dukaan ke apne (restaurant: rush, table, KOT; kirana: udhaar, expiry, phone order;
+     medical: batch, rack, distributor, parcha).
+  3. Dukaan Jarvis hissa: chhoti line, heading, jaankari, 5 features, aur phone ki screen
+     (Raju Dhaba ke order / Sharma Kirana ka bill aur udhaar / City Medical ki expiry aur rack). 3D phone bhi wahi screen dikhata hai.
+  4. Calculator: us dukaan ke hisaab se shuruaati aankde aur misal (jaise medical: "Expire dawa, syrup, ORS…").
+  5. Demo: seedha us dukaan ke sawaal khulte hain.
+- Phone par hero chhota kiya (upar ki chhoti line aur doosra button chhupaya, niche jagah badhayi) taaki chunaav ke saath sab fit ho.
+- Badle gaye cards par bhi 3D scroll effect chalta hai.
+
 ## Version 11 (2026-12-03) — Live hone ki taiyari
 - Har bhasha ka alag page (SEO): English `/` (mukhya), Hinglish `/hinglish/`, Hindi `/hi/`, Urdu `/ur/`.
   Har page me us bhasha ki likhai pehle se HTML me hai (Google padh sake), apna title, description,
