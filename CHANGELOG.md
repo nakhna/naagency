@@ -1,5 +1,15 @@
 # N.A. Agency Website — Changelog
 
+## Version 22 (2026-12-04) — Naya live pata: naagency.nakhan1523.workers.dev
+- Website Cloudflare par `https://naagency.nakhan1523.workers.dev/` par live hui (pehle pata naagency.pages.dev socha tha).
+  Isliye site ko naye pate se dobara banaya.
+- Jo cheezein pate par tiki thi, ab naye pate par hain: Google ko asli pata batane wali line (canonical) aur bhasha wale
+  pages ke link, sitemap aur robots.txt, WhatsApp/Facebook par link bhejne par dikhne wali tasveer, browser tab ka icon,
+  aur Google ke liye business ki jaankari.
+- Live site par bhasha badalne par ab us bhasha ka apna page khulta hai (/hinglish/, /hi/, /ur/) aur dobara aane par
+  wahi bhasha khulti hai. Pehle purane pate ki wajah se bhasha usi page par badal jaati thi aur yaad nahi rehti thi.
+- Design aur kaam me koi badlaav nahi.
+
 ## Version 21 (2026-12-04) — Robot ka naya roop: robot chehra, insaani bhav
 - Sunehra gola sar wahi hai. Ab kaale visor (chehre ki kaali patti) me insaan jaisi aankhein hain (safed hissa,
   putli aur chamak), bhauhen, gaalon par halki taambe jaisi laali aur muskaan.

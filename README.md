@@ -9,7 +9,7 @@ Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voic
   Ek hi page hai, chaaron bhasha page ke andar hi badalti hain.
 - `build/` — `export.js` + `build.py`: `src` se chaaron bhasha ke page `docs/` me banate hain.
   Saath me share tasveer (`og.jpg`), icon (`favicon.svg`, `apple-touch-icon.png`).
-- `docs/` — live website (GitHub Pages / Cloudflare Pages yahi folder dikhate hain).
+- `docs/` — live website (Cloudflare yahi folder dikhata hai).
 - `CHANGELOG.md` — har version me kya badla.
 
 "Suniye" button (padhkar sunana) `src/index.html` me hi hai: script me `RD=` wala hissa, aur CSS me `.rdfl`.
@@ -22,13 +22,13 @@ aur pages me `na-scene` jod deta hai. Video hata kar build chalane par scene apn
 ## Dobara build karna
 ```
 node build/export.js src/index.html build/data.json
-python3 build/build.py src/index.html build/data.json docs https://naagency.pages.dev/
+python3 build/build.py src/index.html build/data.json docs https://naagency.nakhan1523.workers.dev/
 ```
 Aakhri hissa website ka pata (SITE) hai. Apna domain lene par yahi badal kar dobara build karein.
 
 ## Live karna (ek baar)
-**Abhi chuna gaya rasta: Cloudflare Pages** (Rasta 2), pata `https://naagency.pages.dev/`.
-Cloudflare koi aur pata de to SITE badal kar dobara build karein.
+**Abhi live: Cloudflare (Workers)**, pata `https://naagency.nakhan1523.workers.dev/` (`docs/` folder ki files).
+Pata badle (misal apna domain) to SITE badal kar dobara build karein.
 
 **Rasta 1 — GitHub Pages (free):** Repo → Settings → General → "Change visibility" → Public.
 Phir Settings → Pages → Source: "Deploy from a branch" → Branch `main`, folder `/docs` → Save.
