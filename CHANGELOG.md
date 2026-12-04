@@ -1,5 +1,9 @@
 # N.A. Agency Website — Changelog
 
+## Version 25 (2026-12-04) — Photos wala thodi der ka folder hataya
+- Google Business Profile par 7 photos upload ho gayi (logo, cover aur 5 photos), isliye version 24 ka `/gbp/` folder
+  aur `_headers` file hata di. Website ab bilkul version 23 jaisi hai (sirf version number badla).
+
 ## Version 24 (2026-12-04) — Google profile ki photos ke liye thodi der ka folder
 - Website par `/gbp/` naam ka ek folder joda, jisme Google Business Profile ki 7 photos hain (logo, cover, website ke
   screenshots, Jarvis robot). Yeh website ke kisi page par nahi dikhti; sirf Google profile par upload karne ke liye hain.
