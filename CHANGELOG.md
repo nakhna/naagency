@@ -1,5 +1,11 @@
 # N.A. Agency Website — Changelog
 
+## Version 24 (2026-12-04) — Google profile ki photos ke liye thodi der ka folder
+- Website par `/gbp/` naam ka ek folder joda, jisme Google Business Profile ki 7 photos hain (logo, cover, website ke
+  screenshots, Jarvis robot). Yeh website ke kisi page par nahi dikhti; sirf Google profile par upload karne ke liye hain.
+- `_headers` file: sirf `/gbp/` ki photos doosri site (Google) se padhi ja sakein (CORS ki ijazat).
+- Upload ke baad yeh folder aur `_headers` hata diye jayenge (agla version). Website ke dikhne ya kaam me koi badlaav nahi.
+
 ## Version 23 (2026-12-04) — Website se Deoria hataya: "aapki dukaan ki apni tech team"
 - Website par ab kahin bhi Deoria nahi likha hai. Jahan likha tha, wahan aisi lines hain jo kisi bhi shehar ke client ko
   apni lagein (chaaron bhasha me):
