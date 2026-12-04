@@ -1,5 +1,23 @@
 # N.A. Agency Website — Changelog
 
+## Version 23 (2026-12-04) — Website se Deoria hataya: "aapki dukaan ki apni tech team"
+- Website par ab kahin bhi Deoria nahi likha hai. Jahan likha tha, wahan aisi lines hain jo kisi bhi shehar ke client ko
+  apni lagein (chaaron bhasha me):
+  - Hero: "Website · App · AI voice assistant — aapki dukaan ki apni tech team". Neeche: "Subah shutter uthane se raat ka
+    hisaab milane tak: website, mobile app aur Hindi me bolne wala Jarvis…"
+  - Services: "Hum kya banate hain — aapki dukaan ke naap ka, aapke naam se".
+    Website wala hissa: "Website design — mohalle se poore shehar tak, grahak aapko dhoondh lein".
+  - Sawaal-jawaab: "Mujhe website ya app banwani hai, shuru kaise karun?" aur "Aap mere shehar me nahi hain, phir bhi kaam
+    ho jayega?" (naya jawab: saari baat phone/WhatsApp par, likhit plan, har kadam par manzoori, launch ke baad bhi saath).
+  - Jarvis demo: "Aaj bahar 18° hai…", phone me "Kal halki thand rahegi.", namoone ki website ab sirf "Sharma Sweets".
+  - Footer: "Aapki dukaan ki apni tech team — website design, …".
+- Pata: ghar ke pate ki jagah ab sirf "N.A. Agency, Uttar Pradesh, India". Pate wale card par bada shabd "U.P." (pehle "Deoria").
+- Sampark form me "Shehar" ka khana ab khaali aata hai (pehle usme "Deoria" bhara rehta tha).
+- Jo screen par nahi dikhta, wahan bhi: browser tab ka naam aur share title ab "N.A. Agency | …", Google ke liye description
+  aur business ki jaankari (pata ab sirf Uttar Pradesh, India), aur film page ka footer.
+- WhatsApp par link bhejne par dikhne wali photo me ab sirf "N.A. Agency" (pehle "N.A. Agency · Deoria").
+- "Google par dekhein" button pehle jaisa hai.
+
 ## Version 22 (2026-12-04) — Naya live pata: naagency.nakhan1523.workers.dev
 - Website Cloudflare par `https://naagency.nakhan1523.workers.dev/` par live hui (pehle pata naagency.pages.dev socha tha).
   Isliye site ko naye pate se dobara banaya.
