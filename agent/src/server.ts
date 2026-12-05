@@ -768,7 +768,7 @@ export class MonitorHub extends Agent<Env> {
           generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
         }),
       });
-      if (!r.ok) return null;
+      if (!r.ok) { this.kvSet("news_err", `${r.status} ${(await r.text()).slice(0, 300)}`); return null; }
       const d = (await r.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
       const text = (d.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
       const a = text.indexOf("["), b = text.lastIndexOf("]");
@@ -784,7 +784,7 @@ export class MonitorHub extends Agent<Env> {
   }
 
   /** Aaj ki headlines (Hindi): current affairs, gold, USD/GBP/EUR, aaj ke bade aankde. ~45 min tak wahi (doosre device ke liye bhi) */
-  private async newsBrief(): Promise<{ day: string; ts: number; items: NewsItem[]; error?: string }> {
+  private async newsBrief(): Promise<{ day: string; ts: number; items: NewsItem[]; error?: string; detail?: string }> {
     const { day, time } = this.nowIST();
     try {
       const c = JSON.parse(this.kvGet("news_brief") || "null") as { day: string; ts: number; items: NewsItem[] } | null;
@@ -796,7 +796,7 @@ export class MonitorHub extends Agent<Env> {
       `"usd", "gbp", "eur" = in currencies par asar daalne wali 1 khaas khabar har ek; "data" = aaj ke US/UK/Eurozone ke bade aarthik aankde (CPI, NFP, GDP, PMI, byaaj dar, berozgari) — jo aa chuke hain unka asli aankda (aur anumaan) "figure" mein, jo aane wale hain unka samay "time" mein.\n` +
       `Har item: {"topic": "...", "headline": "Hindi mein ek line, 18 shabd tak, Devanagari lipi mein", "figure": "aankda ho to (jaise 'US CPI 3.1%, anumaan 3.0%')", "time": "IST samay agar pata ho"}. Aaj se purani khabar mat do.`,
     );
-    if (!items) return { day, ts: Date.now(), items: [], error: "news_failed" };
+    if (!items) return { day, ts: Date.now(), items: [], error: "news_failed", detail: this.kvGet("news_err") || "" };
     const out = { day, ts: Date.now(), items };
     if (items.length) this.kvSet("news_brief", JSON.stringify(out));
     return out;

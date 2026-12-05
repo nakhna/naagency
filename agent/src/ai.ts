@@ -25,7 +25,7 @@ function isQuotaOrUnavailable(status: number, body: string): boolean {
   return /RESOURCE_EXHAUSTED|quota|rate limit/i.test(body);
 }
 
-async function askGemini(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
+async function askGemini(env: AiEnv, system: string, history: ChatTurn[], search = true): Promise<AiAnswer> {
   const model = env.GEMINI_MODEL || "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
@@ -34,12 +34,20 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[]): Promi
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
-      tools: [{ google_search: {} }], // khabar / bhav / taaza jaankari ke liye Google Search (zaroorat ho tabhi)
+      // khabar / bhav / taaza jaankari ke liye Google Search (zaroorat ho tabhi)
+      ...(search ? { tools: [{ google_search: {} }] } : {}),
       generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
     }),
   });
   const body = await res.text();
   if (!res.ok) {
+    // Search wali maang na chali (had / ijazat) — wahi sawal bina search ke Gemini se, taaki jawab Gemini hi de
+    if (search) {
+      lastSearchError = `${res.status} ${body.slice(0, 200)}`;
+      const a = await askGemini(env, system + NO_SEARCH_RULE, history, false);
+      a.note = "Google Search abhi nahi chala — bina search ke jawab";
+      return a;
+    }
     const err = new Error(`gemini ${res.status}: ${body.slice(0, 300)}`) as Error & { fallback?: boolean };
     err.fallback = isQuotaOrUnavailable(res.status, body);
     throw err;
@@ -56,11 +64,15 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[]): Promi
   return { text, model: `Gemini (${model})` };
 }
 
+/** Jab search na ho: taaza bhav/khabar/aankde apne se kabhi na banaye */
+const NO_SEARCH_RULE = "\n\nZAROORI: Is jawab ke liye tumhare paas Google Search / internet NAHI hai. Koi bhi taaza khabar, bhav (gold, currency), aankda ya aaj ki ghatna apne se mat banao aur koi source ka naam mat lo — saaf kaho ki abhi search nahi ho pa raha, thodi der baad poochhiye. Trade/account wala data (jo upar diya hai) bata sakti ho.";
+export let lastSearchError = "";
+
 async function askWorkersAi(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
   if (!env.AI) throw new Error("Workers AI binding (AI) nahi mila");
   const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
   const out = (await env.AI.run(model, {
-    messages: [{ role: "system", content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))],
+    messages: [{ role: "system", content: system + NO_SEARCH_RULE }, ...history.map((t) => ({ role: t.role, content: t.text }))],
     max_tokens: 2048,
     temperature: 0.4,
   })) as { response?: string } | string;
