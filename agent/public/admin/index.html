@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Naina — Admin</title>
-<!-- Naina Admin panel — Version 19 -->
+<!-- Naina Admin panel — Version 20 -->
 <style>
 :root{color-scheme:dark;--bg:#040a12;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--acc:#22d3ee;--ok:#22c55e;--bad:#f87171;--warn:#fbbf24}
 *{box-sizing:border-box}
@@ -67,8 +67,24 @@ details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:10px}
     <h2>Admin login</h2>
     <label for="liEmail">Email</label><input id="liEmail" type="email" autocomplete="username">
     <label for="liPass">Password</label><input id="liPass" type="password" autocomplete="current-password">
-    <div class="row"><button class="pri" id="liGo">Login</button></div>
+    <div class="row"><button class="pri" id="liGo">Login</button><button id="liForgot">Password bhool gaye?</button></div>
     <div id="liMsg" class="msg"></div>
+  </section>
+
+  <!-- Password bhool gaye: admin email par OTP -->
+  <section id="vForgot" class="card" hidden>
+    <h2>Password bhool gaye</h2>
+    <p class="muted small">Aapke admin email par 6 ankon ka OTP (ek baar chalne wala code) aayega — 10 minute tak chalega. Email na dikhe to Spam folder bhi dekho.</p>
+    <div class="row"><button class="pri" id="fgSend">OTP bhejo</button><button id="fgBack">Wapas login</button></div>
+    <div id="fgStep2" hidden>
+      <label for="fgOtp">OTP</label><input id="fgOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="jaise: 482917">
+      <div class="grid2">
+        <div><label for="fgPass">Naya password (8+ akshar)</label><input id="fgPass" type="password" autocomplete="new-password"></div>
+        <div><label for="fgPass2">Password dobara</label><input id="fgPass2" type="password" autocomplete="new-password"></div>
+      </div>
+      <div class="row"><button class="pri" id="fgGo">Password badlo</button></div>
+    </div>
+    <div id="fgMsg" class="msg"></div>
   </section>
 
   <!-- Password badlo -->
@@ -124,6 +140,6 @@ details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:10px}
   </div>
 </main>
 <div id="toast" hidden></div>
-<script src="/admin/admin.js?v=19"></script>
+<script src="/admin/admin.js?v=20"></script>
 </body>
 </html>

@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 20 — 2026-12-05 (Admin password bhool gaye: email par OTP)
+- Admin login par **"Password bhool gaye?"** → "OTP bhejo" → admin email par 6 ankon ka OTP (ek baar chalne wala code) → OTP + naya password → admin seedha khul jaata hai
+  - OTP 10 minute tak; 5 baar galat = naya mangwao; 1 minute mein ek hi OTP, ghante mein 5 tak
+  - Password badalte hi baaki jagah ke purane admin login band
+  - Email Resend (muft) se jaata hai — Cloudflare mein `RESEND_API_KEY` secret chahiye; Resend account usi email se bane jo admin email hai (bina apne domain ke Resend sirf account wale email par bhejta hai)
+  - Sirf admin ke liye — clients ka password pehle jaisa admin panel se ("Naya password banao")
+- App, Android APK aur Reporter mein koi badlaav nahi (v19 wale hi)
+
 ## Version 19 — 2026-12-05 (Admin panel: clients, login, har client ke features ke tick)
 - **Admin panel** (`<server>/admin`) — ek jagah se sab:
   - Pehli baar admin banane ke liye pehchaan: apna purana Hub Code (jis par data hai); uske baad sirf admin email + password (galat password 10 baar = 15 min ruko)

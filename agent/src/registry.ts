@@ -1,4 +1,4 @@
-// Naina — Admin register (Version 19)
+// Naina — Admin register (Version 20)
 // Ek hi jagah: admin ka login, saare clients (naam, email = username, mobile, password, features ke tick),
 // aur login ke "token" (ek lambi gupt chaabi jo app/Reporter ek baar login ke baad yaad rakhta hai).
 // Client ko kabhi Hub Code ya server nahi dikhta — hub andar hi andar client se juda rehta hai.
@@ -48,6 +48,8 @@ const ADMIN_DAYS = 30; // admin ka login kitne din yaad rahe
 
 interface RegEnv {
   MonitorHub: DurableObjectNamespace;
+  RESEND_API_KEY?: string; // admin ka password bhoolne par OTP email (Resend) — Cloudflare mein secret
+  RESEND_API_URL?: string; // sirf jaanch ke liye (khaali = asli Resend)
 }
 type Row = Record<string, SqlStorageValue>;
 export interface ClientView {
@@ -157,6 +159,58 @@ export class Registry extends DurableObject<RegEnv> {
     if (Date.now() - Number(s.created) > ADMIN_DAYS * 86400000) { this.sql.exec(`DELETE FROM sessions WHERE th = ?`, s.th); return false; }
     return true;
   }
+  // ---------- Admin password bhool gaye: email par OTP (6 ank, 10 minute, 5 koshish) ----------
+  private maskEmail(e: string): string {
+    const [u, d] = e.split("@");
+    return (u.length <= 2 ? u[0] + "*" : u.slice(0, 2) + "*".repeat(Math.min(6, u.length - 2))) + "@" + d;
+  }
+  async adminForgot(): Promise<Result<{ to: string }>> {
+    const email = this.kvGet("admin_email");
+    if (!email || !this.kvGet("admin_hash")) return { ok: false, error: "Admin abhi bana nahi — pehle setup karo" };
+    if (!this.env.RESEND_API_KEY) return { ok: false, error: "Email bhejne wali service abhi judi nahi (Cloudflare mein RESEND_API_KEY daalna hai)" };
+    let st: { last?: number; hour?: number; n?: number } = {};
+    try { st = JSON.parse(this.kvGet("otp_rate") || "{}"); } catch { /* */ }
+    const now = Date.now();
+    if (st.last && now - st.last < 60000) return { ok: false, error: "Abhi OTP bheja gaya hai — 1 minute baad dobara mangwao" };
+    if (st.hour && now - st.hour < 3600000 && (st.n || 0) >= 5) return { ok: false, error: "Ek ghante mein 5 OTP ho gaye — thodi der baad" };
+    const otp = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+    const salt = rand(12, PASS_ABC);
+    const r = await fetch((this.env.RESEND_API_URL || "https://api.resend.com") + "/emails", {
+      method: "POST",
+      headers: { authorization: "Bearer " + this.env.RESEND_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({
+        from: "Naina Admin <onboarding@resend.dev>", to: [email],
+        subject: `Naina admin OTP: ${otp}`,
+        text: `Naina admin panel ka password badalne ka OTP: ${otp}\n\nYeh 10 minute tak chalega. Aapne nahi maanga to is email ko chhod dein — aapka password nahi badlega.\n— N.A. Agency`,
+      }),
+    }).catch(() => null);
+    if (!r || !r.ok) {
+      const t = r ? (await r.text()).slice(0, 200) : "";
+      return { ok: false, error: r && r.status === 403 ? "Email nahi gaya — Resend account usi email se bana ho jo admin email hai" : `Email nahi gaya${r ? " (" + r.status + ")" : ""}${t ? ": " + t : ""}` };
+    }
+    this.kvSet("otp", JSON.stringify({ hash: await sha256(salt + "|" + otp), salt, exp: now + 10 * 60000, tries: 0 }));
+    const fresh = !st.hour || now - st.hour >= 3600000;
+    this.kvSet("otp_rate", JSON.stringify({ last: now, hour: fresh ? now : st.hour, n: fresh ? 1 : (st.n || 0) + 1 }));
+    return { ok: true, to: this.maskEmail(email) };
+  }
+  async adminResetOtp(otp: string, newPass: string): Promise<Result<{ token: string }>> {
+    let o: { hash: string; salt: string; exp: number; tries: number } | null = null;
+    try { o = JSON.parse(this.kvGet("otp") || "null"); } catch { /* */ }
+    if (!o || Date.now() > o.exp) return { ok: false, error: "OTP purana ho gaya — naya OTP mangwao" };
+    if (o.tries >= 5) return { ok: false, error: "5 baar galat OTP — naya OTP mangwao" };
+    if (!eqConst(await sha256(o.salt + "|" + String(otp || "").replace(/\D/g, "")), o.hash)) {
+      o.tries++; this.kvSet("otp", JSON.stringify(o));
+      return { ok: false, error: o.tries >= 5 ? "5 baar galat OTP — naya OTP mangwao" : `OTP galat (${5 - o.tries} koshish baaki)` };
+    }
+    if (String(newPass || "").length < 8) return { ok: false, error: "Naya password kam se kam 8 akshar ka ho" };
+    const s2 = rand(16, PASS_ABC);
+    this.kvSet("admin_salt", s2); this.kvSet("admin_hash", await slowHash(newPass, s2));
+    this.sql.exec(`DELETE FROM kv WHERE k = 'otp'`);
+    this.sql.exec(`DELETE FROM sessions WHERE kind = 'admin'`); // purane admin login band
+    this.clearFail("admin");
+    return { ok: true, token: await this.session("admin", "") };
+  }
+
   async adminPassword(token: string, oldPass: string, newPass: string): Promise<Result<object>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const salt = this.kvGet("admin_salt") || "", hash = this.kvGet("admin_hash") || "";

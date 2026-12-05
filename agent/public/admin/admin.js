@@ -1,4 +1,4 @@
-// Naina Admin panel — Version 19
+// Naina Admin panel — Version 20
 // Ek jagah se sab: clients banana (naam, email = username, mobile), password banana/dikhana,
 // har client ke features ke tick, client band/chalu. Paisa/keemat ka hissa yahan nahi.
 {
@@ -10,7 +10,7 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch { /* */ } },
 };
 const A = { tok: store.get("naAdminTok"), features: [], clients: [], open: null };
-const VIEWS = ["vSetup", "vLogin", "vPw", "vMain"];
+const VIEWS = ["vSetup", "vLogin", "vForgot", "vPw", "vMain"];
 function show(v) { for (const x of VIEWS) $(x).hidden = x !== v; const inMain = v === "vMain" || v === "vPw"; $("btnOut").hidden = !inMain; $("btnPw").hidden = v !== "vMain"; }
 let toastT;
 function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (el.hidden = true), 2600); }
@@ -57,6 +57,27 @@ $("liGo").onclick = async () => {
   A.tok = r.token; store.set("naAdminTok", r.token); $("liPass").value = ""; msg("liMsg", ""); await loadMain();
 };
 $("liPass").onkeydown = (e) => { if (e.key === "Enter") $("liGo").click(); };
+
+// ---------- Password bhool gaye: admin email par OTP ----------
+$("liForgot").onclick = () => { show("vForgot"); $("fgStep2").hidden = true; msg("fgMsg", ""); };
+$("fgBack").onclick = () => show("vLogin");
+$("fgSend").onclick = async () => {
+  $("fgSend").disabled = true;
+  const r = await api("forgot");
+  $("fgSend").disabled = false;
+  if (!r.ok) { msg("fgMsg", r.error); return; }
+  msg("fgMsg", `OTP bhej diya: ${r.to} — 10 minute tak chalega`, true);
+  $("fgSend").textContent = "OTP dobara bhejo"; $("fgStep2").hidden = false; $("fgOtp").focus();
+};
+$("fgGo").onclick = async () => {
+  if ($("fgPass").value !== $("fgPass2").value) { msg("fgMsg", "Dono password ek jaise nahi"); return; }
+  $("fgGo").disabled = true;
+  const r = await api("reset_otp", { otp: $("fgOtp").value.trim(), password: $("fgPass").value });
+  $("fgGo").disabled = false;
+  if (!r.ok) { msg("fgMsg", r.error); return; }
+  $("fgOtp").value = $("fgPass").value = $("fgPass2").value = "";
+  A.tok = r.token; store.set("naAdminTok", r.token); toast("Password badal gaya ✓"); await loadMain();
+};
 $("btnOut").onclick = async () => { await api("logout"); A.tok = ""; store.del("naAdminTok"); show("vLogin"); };
 $("btnPw").onclick = () => { show("vPw"); msg("pwMsg", ""); };
 $("pwCancel").onclick = () => show("vMain");

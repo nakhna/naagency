@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 19)
+# Naina — Setup Guide (Version 20)
 
 Yeh system teen hisson mein hai:
 
@@ -48,6 +48,11 @@ Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banat
 4. **Features ke tick:** list mein client par click → har feature ka tick (Screens, Alerts, Naina, Khabrein, Madad) → "Save karo". Client ke app mein turant wahi dikhta hai, aur server bhi bina tick wala kaam nahi karta. Naye client par sab tick laga hota hai.
 5. **Band karo / Chalu karo:** client ke saare phone/laptop aur Reporter turant band (data rehta hai).
 6. Client apne app ki Settings (floating had, kis par alert) khud badal sakta hai — sirf woh alert jinka tick aapne diya hai.
+7. **Admin password bhool gaye (v20):** admin login par "Password bhool gaye?" → "OTP bhejo" → email par aaya 6 ankon ka code + naya password. Iske liye ek baar:
+   - resend.com par **usi email se** account banao jo aapka admin email hai (muft plan)
+   - Resend mein **API Keys → Create API Key** (Sending access) — key copy karo
+   - Cloudflare → Workers → `naina-trade` → Settings → Variables and Secrets → **Add** → Type: Secret, Name: `RESEND_API_KEY`, Value: wahi key → Deploy
+   - OTP wala email pehli baar Spam folder mein ja sakta hai
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 

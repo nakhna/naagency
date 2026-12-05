@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 19
+// Version 20
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -14,7 +14,7 @@ import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normaliz
 import { Registry, FEATURES, fullFeatures } from "./registry";
 export { Registry };
 
-const VERSION = 19;
+const VERSION = 20;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -1497,6 +1497,8 @@ export default {
         case "login": r = await reg.adminLogin(S("email"), S("password")); break;
         case "logout": r = await reg.logout(tok); break;
         case "password": r = await reg.adminPassword(tok, S("old"), S("new")); break;
+        case "forgot": r = await reg.adminForgot(); break; // admin email par OTP
+        case "reset_otp": r = await reg.adminResetOtp(S("otp"), S("password")); break;
         case "features": r = { ok: true, features: await reg.features() }; break;
         case "list": r = await reg.listClients(tok); break;
         case "create": r = await reg.createClient(tok, { name: S("name"), email: S("email"), mobile: S("mobile"), hub: S("hub") }); break;
