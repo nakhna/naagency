@@ -907,6 +907,7 @@ export class MonitorHub extends Agent<Env> {
     const v = await this.geminiJson(
       `Aaj ${day}, abhi ${time} IST. Neeche aaj ki khabron ki list hai (Bing News, NDTV, Times of India, BBC, Economic Times, Investing.com se), format "topic | headline | source | samay".\n` +
       `SIRF inhi mein se (apne se koi khabar ya aankda mat banao) har topic ki sabse khaas 1–2 khabar chuno: current (desh-duniya ke 2 bade current affairs), gold, usd, gbp, eur, data (aaj ke bade aankde — aa chuke ho to aankda, aane wale ho to samay aur anumaan).\n` +
+      `Mel zaroori: gold = sirf sona/chandi ke bhav ya bazaar; usd/gbp/eur = sirf us currency, uske central bank (Fed/BoE/ECB) ya us desh ki arthvyavastha; data = sirf US/UK/Eurozone ke bade aarthik aankde. Kisi topic ki theek khabar na ho to us topic ko chhod do (galat khabar mat bharo).\n` +
       `Har khabar ki Hindi (Devanagari lipi) mein ek saaf line banao, 18 shabd tak. JSON array lautao: [{"topic":"current|gold|usd|gbp|eur|data","headline":"...","figure":"agar line mein aankda ho","time":"IST agar ho","source":"..."}].\n\n` + list.join("\n"),
     );
     const items = this.toNewsItems(v);
