@@ -1,0 +1,47 @@
+# PPLE Monitor v1 — GitHub par apne aap Android APK aur Windows EXE banata hai
+# Is folder ko GitHub repo mein daalo -> Actions tab -> "Build apps" -> Run workflow
+# Bante hi "Artifacts" mein PPLE_Monitor_APK aur PPLE_Reporter_EXE download karo.
+name: Build apps
+on:
+  workflow_dispatch:
+  push:
+    branches: [pple-monitor-build]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: APK banao
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PPLE_Monitor_APK
+          path: android/app/build/outputs/apk/debug/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: EXE banao
+        working-directory: reporter
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m PyInstaller --noconfirm --onefile --noconsole --name PPLE_Reporter --icon icon.ico pple_reporter.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PPLE_Reporter_EXE
+          path: reporter/dist/PPLE_Reporter.exe

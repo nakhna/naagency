@@ -1,0 +1,90 @@
+// PPLE Monitor — AI se jawab: pehle Gemini, free khatam ho to Workers AI
+// Version 1
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface AiEnv {
+  AI?: { run(model: string, input: unknown): Promise<unknown> };
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  WORKERS_AI_MODEL?: string;
+}
+
+export interface AiAnswer {
+  text: string;
+  model: string; // kis model ne jawab diya
+  note?: string; // agar Gemini se Workers AI par shift hua to wajah
+}
+
+/** Gemini ka "free khatam" ya band hona — tab Workers AI par shift */
+function isQuotaOrUnavailable(status: number, body: string): boolean {
+  if (status === 429 || status === 403 || status === 503) return true;
+  return /RESOURCE_EXHAUSTED|quota|rate limit/i.test(body);
+}
+
+async function askGemini(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
+  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
+      generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+    }),
+  });
+  const body = await res.text();
+  if (!res.ok) {
+    const err = new Error(`gemini ${res.status}: ${body.slice(0, 300)}`) as Error & { fallback?: boolean };
+    err.fallback = isQuotaOrUnavailable(res.status, body);
+    throw err;
+  }
+  const data = JSON.parse(body) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+  if (!text) {
+    const err = new Error("gemini: khaali jawab") as Error & { fallback?: boolean };
+    err.fallback = true;
+    throw err;
+  }
+  return { text, model: `Gemini (${model})` };
+}
+
+async function askWorkersAi(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
+  if (!env.AI) throw new Error("Workers AI binding (AI) nahi mila");
+  const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+  const out = (await env.AI.run(model, {
+    messages: [{ role: "system", content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))],
+    max_tokens: 2048,
+    temperature: 0.4,
+  })) as { response?: string } | string;
+  const text = typeof out === "string" ? out : (out?.response || "").trim();
+  if (!text) throw new Error("Workers AI: khaali jawab");
+  return { text, model: `Workers AI (${model})` };
+}
+
+/**
+ * Pehle Gemini (agar key di hai). Free khatam / limit / band ho to Workers AI par shift.
+ * Gemini ki koi doosri galti (jaise galat key) par bhi Workers AI se jawab diya jaata hai,
+ * taake sawal bina jawab ke na rahe — aur note mein wajah batayi jaati hai.
+ */
+export async function askAi(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
+  if (env.GEMINI_API_KEY) {
+    try {
+      return await askGemini(env, system, history);
+    } catch (e) {
+      const err = e as Error & { fallback?: boolean };
+      const ans = await askWorkersAi(env, system, history);
+      ans.note = err.fallback
+        ? "Gemini ka free khatam/limit par tha, isliye Workers AI se jawab aaya."
+        : `Gemini mein dikkat (${err.message.slice(0, 120)}), isliye Workers AI se jawab aaya.`;
+      return ans;
+    }
+  }
+  return askWorkersAi(env, system, history);
+}

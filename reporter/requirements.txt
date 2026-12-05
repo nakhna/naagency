@@ -1,0 +1,6 @@
+MetaTrader5>=5.0.45
+psutil>=5.9
+pystray>=0.19
+pillow>=10.0
+requests>=2.31
+pyinstaller>=6.0
