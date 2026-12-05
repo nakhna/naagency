@@ -1,9 +1,9 @@
-// Naina app — Version 23
+// Naina app — Version 24
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -1621,7 +1621,21 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) WEL.hiddenAt = Date.now();
   else { if (WEL.hiddenAt && Date.now() - WEL.hiddenAt > 5 * 60000) WEL.needed = true; setTimeout(welcomeMaybe, 1500); }
 });
-window.onAndroidResume = (awayMs) => { if (awayMs > 5 * 60000) WEL.needed = true; setTimeout(welcomeMaybe, 800); };
+/** App peechhe gaya (doosra app / phone ki settings / minimize): chal rahi baat saaf band — taaki wapas aane par
+ *  Naina atki na rahe ("bol rahi hai" ya "baat chal rahi hai" ki purani haalat) aur naam lene par phir jawab de */
+window.onAndroidPause = () => {
+  const s = LIVE.s;
+  if (s && !s.closed) { liveStopPlayback(s); s.muteTurn = false; if (s.convo) liveEndConvo(s); }
+  if (GEM.current) { try { GEM.current.stop(); } catch { /* */ } }
+  clearTimeout(spkOffT); safe(() => bridge.setSpeaking(false));
+  LS.convo = false; LS.awaiting = false; HUD.speaking = false; hudUpdate();
+};
+window.onAndroidResume = (awayMs) => {
+  // Saaf shuruaat: koi purani "bol rahi hai" haalat na bache
+  if (!(LIVE.s && LIVE.s.speaking)) { clearTimeout(spkOffT); safe(() => bridge.setSpeaking(false)); }
+  if (awayMs > 5 * 60000) WEL.needed = true;
+  setTimeout(welcomeMaybe, 800);
+};
 
 // ---------- Settings ----------
 function renderSettings() {

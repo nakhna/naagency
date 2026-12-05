@@ -1,4 +1,4 @@
-// Naina Android — Version 23
+// Naina Android — Version 24
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -68,6 +68,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     private val io = Executors.newSingleThreadExecutor()
     @Volatile private var running = false
     @Volatile private var thread: Thread? = null
+    @Volatile private var lastThread: Thread? = null // pichhla mic thread — naya tabhi jab woh mic chhod de
     private var model: Model? = null
 
     // Baat ka silsila
@@ -90,6 +91,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     fun start() {
         if (running) return
         running = true
+        speakingUntil = 0L // nayi shuruaat: "Naina bol rahi hai" ki purani haalat na atke
         io.execute {
             try {
                 if (!modelReady) downloadModel()
@@ -111,11 +113,13 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         running = false
         val t = thread
         thread = null
+        lastThread = t
         t?.interrupt()
         try { t?.join(300) } catch (_: InterruptedException) {}
         convo = false
         awaitingReply = false
         liveMode = false
+        speakingUntil = 0L // app peechhe gaya tab Naina bol rahi thi — wapas aane par mic band na rahe
         state("off", "")
     }
 
@@ -241,6 +245,9 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     }
 
     private fun loop() {
+        // Pichhla mic thread abhi mic pakde ho (app jaldi peechhe-aage hua) to uske chhodne ka intezaar
+        lastThread?.let { if (it !== Thread.currentThread()) try { it.join(1500) } catch (_: InterruptedException) {} }
+        lastThread = null
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         @SuppressLint("MissingPermission")
         // VOICE_COMMUNICATION = phone ka "call wala" mic: speaker ki goonj (Naina ki apni awaaz) khud kaat deta hai.
@@ -254,7 +261,18 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME * 4))
             rec = r2
         }
+        // Mic abhi kisi aur ke paas ho to thoda ruk kar 4 baar aur koshish
+        var tries = 0
+        while (rec.state != AudioRecord.STATE_INITIALIZED && tries < 4 && running) {
+            rec.release(); tries++
+            try { Thread.sleep(400) } catch (_: InterruptedException) { break }
+            @SuppressLint("MissingPermission")
+            val r3 = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME * 4))
+            rec = r3
+        }
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
             state("error", "Mic nahi khula — 🎤 button se bolo")
             running = false
             return
@@ -283,6 +301,9 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 val n = rec.read(frame, 0, FRAME)
                 if (n <= 0) continue
                 val now = System.currentTimeMillis()
+
+                // Suraksha: "Naina bol rahi hai" 2 minute se zyada atka rahe (page ne band hone ki khabar nahi di) to mic phir kholo
+                if (speakingUntil == Long.MAX_VALUE && now - speakStart > 120_000L) speakingUntil = 0L
 
                 // Baat ka silsila khatam? (10 second khamoshi) — seedhi baat mein yeh faisla page karta hai
                 if (!liveMode && convo && !awaitingReply && now > convoUntil) {

@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 24 — 2026-12-06 (Phone: doosre app / settings se lautne par Naina atki nahi rehti)
+- **Gadbad**: app se bahar (doosra app, phone ki settings, minimize) jaakar lautne par Naina "Naina" sunne ke baad bhi jawab nahi deti thi
+  - Wajah: bahar jaate waqt Naina bol rahi ho to "Naina bol rahi hai" ki haalat atki reh jaati thi — mic us dauraan sunta hi nahi (taaki apni awaaz na sune), isliye lautne ke baad bhi bahra rehta tha. Kabhi purana mic chhoot-ne se pehle naya khulne ki koshish bhi fail hoti thi
+  - Ab: bahar jaate hi chal rahi baat saaf band (bolna ruk jaata hai); lautne par sab saaf shuruaat se — naam lete hi phir jawab
+  - Mic khulne mein dikkat ho to thoda ruk kar 4 baar aur koshish (pichhla mic chhootne ka intezaar)
+  - Suraksha: "bol rahi hai" ki haalat 2 minute se zyada atke to mic apne aap phir khul jaata hai
+- Naya APK (v24) — purane app ke upar seedha install
+
 ## Version 23 — 2026-12-05 (Sirf naam lene se Naina bol uthe — "Naina" baat mein kahin bhi)
 - Phone par 🎤 dabane ki zaroorat nahi: app khula ho to **"Naina"**, **"Hello Naina"**, **"Hi Naina, gold batao"** — baat mein kahin bhi "Naina" aaye to Naina sunne lagti hai
   - Naam pehchaanne ke ab do raste ek saath: (1) aam Hindi pehchaan — "Naina" ke kai roop (नैना, नयना, नाइना, नीना, नै ना…) kahin bhi; (2) ek alag sirf-naam wala pehchaanne wala jo bas "Naina / Hello / Hi" mein se chunta hai (chhoti baat mein) — naam pakadna kaafi aasaan

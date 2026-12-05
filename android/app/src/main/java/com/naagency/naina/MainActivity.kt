@@ -1,4 +1,4 @@
-// Naina Android — Version 22
+// Naina Android — Version 24
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -114,6 +114,8 @@ class MainActivity : Activity() {
     override fun onPause() {
         resumed = false
         pausedAt = System.currentTimeMillis()
+        // Page ko batao: chal rahi baat saaf band kare (wapas aane par Naina phir naam se sunegi, atki nahi rahegi)
+        web?.evaluateJavascript("window.onAndroidPause && window.onAndroidPause()", null)
         engine?.stop()
         super.onPause()
     }
