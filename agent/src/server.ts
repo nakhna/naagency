@@ -801,7 +801,7 @@ export class MonitorHub extends Agent<Env> {
   }
 
   // Khabron ke muft srot: Google News (RSS) + economic calendar (ForexFactory, muft). Google Search grounding is key par muft nahi.
-  private async rss(url: string): Promise<RssItem[]> {
+  private async rss(url: string, name = ""): Promise<RssItem[]> {
     try {
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
       const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Naina news reader)" }, signal: ctl.signal });
@@ -812,7 +812,7 @@ export class MonitorHub extends Agent<Env> {
         .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").trim();
       return x.split("<item>").slice(1).map((it) => {
         const g = (tag: string) => (it.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`)) || [])[1] || "";
-        const source = clean(g("source"));
+        const source = clean(g("source") || g("News:Source")) || name;
         let title = clean(g("title"));
         if (source && title.endsWith(" - " + source)) title = title.slice(0, -(source.length + 3));
         return { title, source, ts: Math.floor(Date.parse(clean(g("pubDate"))) / 1000) || 0 };
@@ -821,8 +821,10 @@ export class MonitorHub extends Agent<Env> {
       return [];
     }
   }
-  private gnews(q: string, when: "1h" | "1d" = "1d") {
-    return this.rss(`https://news.google.com/rss/search?q=${encodeURIComponent(`${q} when:${when}`)}&hl=en-IN&gl=IN&ceid=IN:en`);
+  /** Khabar khoj: Bing News (Google News Cloudflare se band milta hai). when: 1h = pichhla ghanta, 1d = 24 ghante */
+  private gnews(q: string, when: "1h" | "1d" | "any" = "1d") {
+    const f = when === "1h" ? "&qft=interval%3d%224%22" : when === "1d" ? "&qft=interval%3d%227%22" : "";
+    return this.rss(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss${f}`);
   }
   /** Aaj (IST) ke bade aankde: US/UK/Euro, high impact — ~1 ghanta cache */
   private async calendarToday(): Promise<string[]> {
@@ -874,15 +876,21 @@ export class MonitorHub extends Agent<Env> {
   }
   /** Sabhi vishay ki taaza khabrein (Google News) */
   private async newsSources(when: "1h" | "1d") {
-    const [top, gold, usd, gbp, eur, data] = await Promise.all([
-      when === "1d" ? this.rss("https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en") : this.gnews("India OR world breaking", "1h"),
-      this.gnews("gold price OR XAUUSD OR bullion", when),
-      this.gnews("US dollar OR Federal Reserve OR DXY", when),
-      this.gnews("British pound OR sterling OR Bank of England", when),
-      this.gnews("euro currency OR ECB OR eurozone economy", when),
-      this.gnews("CPI OR nonfarm payrolls OR GDP data OR PMI OR interest rate decision", when),
+    const [ndtv, toi, bbc, gold, etc, usd, gbp, eur, data, inv] = await Promise.all([
+      this.rss("https://feeds.feedburner.com/ndtvnews-top-stories", "NDTV"),
+      this.rss("https://timesofindia.indiatimes.com/rssfeedstopstories.cms", "Times of India"),
+      this.rss("https://feeds.bbci.co.uk/news/world/rss.xml", "BBC"),
+      this.gnews("gold price", when),
+      this.rss("https://economictimes.indiatimes.com/markets/commodities/rssfeeds/1808152121.cms", "Economic Times"),
+      this.gnews("US dollar Federal Reserve", when),
+      this.gnews("British pound sterling", when),
+      this.gnews("euro ECB eurozone", when),
+      this.gnews("US CPI OR jobs report OR nonfarm payrolls OR GDP OR PMI OR interest rate decision", when),
+      this.rss("https://www.investing.com/rss/news_95.rss", "Investing.com"),
     ]);
-    return { top, gold, usd, gbp, eur, data };
+    const recent = (a: RssItem[]) => (when === "1h" ? a : a.filter((i) => !i.ts || i.ts > Date.now() / 1000 - 30 * 3600));
+    const goldEt = etc.filter((i) => /gold|bullion|silver|precious/i.test(i.title));
+    return { top: recent([...ndtv.slice(0, 8), ...toi.slice(0, 8), ...bbc.slice(0, 6)]), gold: recent([...gold, ...goldEt]), usd: recent(usd), gbp: recent(gbp), eur: recent(eur), data: recent([...data, ...inv]) };
   }
 
   /** Aaj ki headlines (Hindi): current affairs, gold, USD/GBP/EUR, aaj ke bade aankde. ~45 min tak wahi (doosre device ke liye bhi) */
@@ -897,7 +905,7 @@ export class MonitorHub extends Agent<Env> {
       ...this.fmtRss("gbp", src.gbp, 4), ...this.fmtRss("eur", src.eur, 4), ...this.fmtRss("data", src.data, 5), ...cal.map((x) => `data | ${x} | Economic calendar |`)];
     if (!list.length) return { day, ts: Date.now(), items: [], error: "news_failed", detail: "khabron ke srot nahi khule" };
     const v = await this.geminiJson(
-      `Aaj ${day}, abhi ${time} IST. Neeche aaj ki khabron ki list hai (Google News aur economic calendar se), format "topic | headline | source | samay".\n` +
+      `Aaj ${day}, abhi ${time} IST. Neeche aaj ki khabron ki list hai (Bing News, NDTV, Times of India, BBC, Economic Times, Investing.com se), format "topic | headline | source | samay".\n` +
       `SIRF inhi mein se (apne se koi khabar ya aankda mat banao) har topic ki sabse khaas 1–2 khabar chuno: current (desh-duniya ke 2 bade current affairs), gold, usd, gbp, eur, data (aaj ke bade aankde — aa chuke ho to aankda, aane wale ho to samay aur anumaan).\n` +
       `Har khabar ki Hindi (Devanagari lipi) mein ek saaf line banao, 18 shabd tak. JSON array lautao: [{"topic":"current|gold|usd|gbp|eur|data","headline":"...","figure":"agar line mein aankda ho","time":"IST agar ho","source":"..."}].\n\n` + list.join("\n"),
     );
@@ -924,7 +932,7 @@ export class MonitorHub extends Agent<Env> {
     if (!q) return [];
     const tz = this.settings().tzOffsetMin * 60;
     let items = await this.gnews(q, "1d");
-    if (items.length < 3) items = items.concat(await this.rss(`https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=en-IN&gl=IN&ceid=IN:en`));
+    if (items.length < 3) items = items.concat(await this.gnews(q, "any"));
     return items.sort((a, b) => b.ts - a.ts).slice(0, 8)
       .map((i) => ({ title: i.title, source: i.source, time: i.ts ? new Date((i.ts + tz) * 1000).toISOString().slice(0, 16).replace("T", " ") + " IST" : "" }));
   }
@@ -960,7 +968,7 @@ export class MonitorHub extends Agent<Env> {
     const today = this.newsToday();
     const told = today.items.map((x) => x.headline).slice(-30);
     const v = await this.geminiJson(
-      `Abhi ${time} IST, ${day}. Ye pichhle ~40 minute ki nayi khabrein hain (Google News), format "topic | headline | source":\n` +
+      `Abhi ${time} IST, ${day}. Ye pichhle ~40 minute ki nayi khabrein hain, format "topic | headline | source":\n` +
       fresh.slice(0, 30).map((i) => `${i.topic} | ${i.title} | ${i.source}`).join("\n") +
       `\n\nInme se SIRF wo chuno jo sach mein BADI hain aur gold/forex trader ya bade current affair ke liye zaroori hain (jaise byaaj dar ka faisla, CPI/NFP ka aankda aaya, gold mein tez chaal, bada sankat). Aam khabar ho to [] lautao. ` +
       `Ye pehle hi bataya ja chuka hai, inke jaisi dobara mat do: ${JSON.stringify(told)}\n` +
