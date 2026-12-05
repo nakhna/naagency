@@ -1,9 +1,9 @@
-// Naina app — Version 14
+// Naina app — Version 15
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 14;
+const APP_VERSION = 15;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -94,6 +94,7 @@ function onMsg(m) {
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
       renderAlerts(); announce(m.alert); hudTodaySoon(); break;
     case "news_brief": newsShowBrief(m); break;
+    case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
     case "news":
       for (const n of m.items || []) { const a = newsAsAlert(n); S.alerts.unshift(a); newsAnnounce(a); }
       if (S.alerts.length > 300) S.alerts.length = 300;
@@ -359,10 +360,17 @@ function liveOpen() {
       // Aap ~0.55 sec chup hue = aapki baat poori (END_SENSITIVITY_HIGH = khamoshi jaldi pakdo) — aapke Mark-LVI Jarvis jaisi setting
       realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 550, prefixPaddingMs: 150 } },
       inputAudioTranscription: {}, outputAudioTranscription: {},
+      // Khabar / bhav / aankde: Naina khud "khabar_dhundo" bulati hai — server Google News se dhoondh kar deta hai
+      tools: [{ functionDeclarations: [{
+        name: "khabar_dhundo",
+        description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
+        parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today'" } }, required: ["query"] },
+      }] }],
     } }));
     ws.onmessage = async (e) => {
       let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch { return; }
       if (m.error) { if (!s.ready) liveFail(s, new Error(m.error.message || "gemini")); else liveClose(s, "error"); return; }
+      if (m.toolCall) { liveToolCall(s, m.toolCall); return; }
       if (m.setupComplete) {
         clearTimeout(setupTimer); s.ready = true; s.lastActivity = Date.now();
         for (const d of s.queue) liveSendRaw(s, d);
@@ -374,6 +382,29 @@ function liveOpen() {
     ws.onclose = () => { clearTimeout(setupTimer); if (!s.ready) liveFail(s, new Error("closed")); else liveClose(s, "closed"); };
   }).catch((err) => liveFail(s, err));
   return s;
+}
+/** Naina ne baat ke beech khabar dhoondhne ko kaha: server (Google News) se laakar Gemini ko wapas do */
+const SEARCH_WAIT = new Map();
+function newsSearchReq(query) {
+  return new Promise((res) => {
+    const id = "q" + (++GEM.seq);
+    if (!S.ws || S.ws.readyState !== 1) { res([]); return; }
+    SEARCH_WAIT.set(id, res);
+    S.ws.send(JSON.stringify({ t: "news_search", id, query }));
+    setTimeout(() => { if (SEARCH_WAIT.has(id)) { SEARCH_WAIT.delete(id); res([]); } }, 9000);
+  });
+}
+function liveToolCall(s, tc) {
+  for (const fc of tc.functionCalls || []) {
+    s.lastActivity = Date.now(); s.searching = (s.searching || 0) + 1;
+    const done = (result) => {
+      s.searching--; s.lastActivity = Date.now();
+      if (s.closed || !s.ws || s.ws.readyState !== 1) return;
+      s.ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result } }] } }));
+    };
+    if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
+    newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
+  }
 }
 function liveSendRaw(s, msg) {
   if (!s.ws || s.ws.readyState !== 1 || s.ws.bufferedAmount > 256000 || !msg) return;
@@ -482,7 +513,7 @@ function liveTick() {
   if (!s.ready) return; // judaav ban raha hai — setup ki apni ghadi (15 sec) sambhalti hai
   if (s.convo) {
     // Naina ke jawab ke baad 10 sec khamoshi = baat khatam (judaav khula rehta hai, agli baar turant)
-    if (!s.speaking && now - s.lastActivity > LIVE_IDLE_MS) liveEndConvo(s);
+    if (!s.speaking && !s.searching && now - s.lastActivity > LIVE_IDLE_MS) liveEndConvo(s);
     return;
   }
   if (!liveWarmOk()) { liveClose(s, "idle"); return; }

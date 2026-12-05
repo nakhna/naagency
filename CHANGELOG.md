@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 15 — 2026-12-05 (Khabrein muft sroton se — Google Search grounding is key par muft nahi)
+- Jaanch mein mila: Gemini ki "Google Search" suvidha is (muft) key par band hai — har maang par 429, aur Live baat mein jodne se baat-cheet hi toot jaati. v14 ka wo hissa hataya (Live baat pehle jaisi chalti hai)
+- **Khabrein ab muft sroton se**: Google News (RSS) + economic calendar (aaj ke bade aankde: US/UK/Euro, samay aur anumaan); Gemini ka likhit model inhi khabron se Hindi headlines banata hai — **apne se koi khabar ya aankda nahi banata**
+- **Baat ke beech khoj**: Naina zaroorat par khud "khabar_dhundo" chalati hai (awaaz aur likh kar dono) → server Google News se taaza khabrein deta hai → Naina unhi se, source ke saath, batati hai
+- Beech wali jaanch (har 10 min, app khuli ho tab): sirf nayi khabron par hi Gemini se poochha jaata hai — muft had bachti hai
+- Likhit Gemini ki muft had ek model par khatam ho to agle model par (gemini-3.6-flash → 3.5-flash → flash-lite …)
+- Backup AI (Workers AI) ko saaf hidayat: taaza bhav/khabar/aankda kabhi apne se nahi banana (pehle usne sone ka bhav bana diya tha)
+
 ## Version 14 — 2026-12-05 (Khabrein + Search)
 - **Din mein pehli baar app khulne par aaj ki headlines (Hindi)** — Desh-duniya (current affairs), Sona (gold), Dollar, Pound, Euro, aur aaj ke bade aankde (US/UK/Euro: CPI, NFP, GDP, PMI, byaaj dar — aaya ho to asli aankda + anumaan, aana ho to samay)
   - Har device par din mein ek baar (phone aur laptop dono); baat-cheet log mein bhi likhi aati hai
