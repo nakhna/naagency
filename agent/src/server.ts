@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 3
+// Version 4
 //
 // Ek "Hub" = ek user ka poora system (us ke saare VPS, accounts, apps).
 // Hub ka naam = Hub Code (password ki tarah). Har hub ka apna alag database hota hai.
@@ -9,9 +9,9 @@
 import { Agent, routeAgentRequest, type Connection, type ConnectionContext, type WSMessage } from "agents";
 import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
-import { DEFAULT_LANG, LANGS, decide, detectTextLang, normalizeSpeechLang, type LangState } from "./lang";
+import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 3;
+const VERSION = 4;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -650,7 +650,7 @@ export class MonitorHub extends Agent<Env> {
         await this.chat(String(m.text || "").slice(0, 4000), null, false);
         break;
       case "voice":
-        await this.voice(c, String(m.audio || ""));
+        await this.voice(c, String(m.audio || ""), !!m.wake);
         break;
     }
   }
@@ -680,8 +680,12 @@ export class MonitorHub extends Agent<Env> {
     return { locked: DEFAULT_LANG, pending: null };
   }
 
-  /** Bol kar poochha: awaaz -> Whisper (bhasha khud pehchaanta hai) -> chat */
-  private async voice(c: Connection, audioB64: string) {
+  /**
+   * Bol kar poochha: awaaz -> Whisper (bhasha khud pehchaanta hai) -> chat.
+   * wake = yeh baat "Naina" naam sun kar bheji gayi (naam hata kar baaki baat ka jawab).
+   * Baat ke silsile wali baat (bina naam) mein bhi naam ho to hata diya jaata hai.
+   */
+  private async voice(c: Connection, audioB64: string, wake: boolean) {
     if (!audioB64 || audioB64.length > 12_000_000) {
       this.send(c, { t: "voice_error", text: "Recording khaali ya bahut lambi hai" });
       return;
@@ -706,12 +710,27 @@ export class MonitorHub extends Agent<Env> {
       this.send(c, { t: "voice_error", text: `Awaaz samajh nahi aayi: ${(e as Error).message.slice(0, 120)}` });
       return;
     }
-    if (!text) {
+    if (!text || isJunkTranscript(text)) {
       this.all({ t: "thinking", on: false });
-      this.send(c, { t: "voice_error", text: "Kuch sunai nahi diya, phir se bolo" });
+      // Khud se sunne wale mode mein shor/khamoshi ko chupchaap chhod do; button se bola ho to batao
+      this.send(c, wake ? { t: "voice_ignored" } : { t: "voice_error", text: "Kuch sunai nahi diya, phir se bolo", quiet: true });
       return;
     }
-    await this.chat(text, lang, true);
+    const { rest, hadName } = stripWake(text);
+    if (wake && !hadName) {
+      // Phone ne "Naina" suna tha, par Whisper ko naam nahi mila — kisi aur ki baat thi, chup raho
+      this.all({ t: "thinking", on: false });
+      this.send(c, { t: "voice_ignored" });
+      return;
+    }
+    if (!rest || isJunkTranscript(rest)) {
+      // Sirf "Naina" bola — usi bhasha mein "Ji, boliye" (jo bhasha lock hai)
+      this.all({ t: "thinking", on: false });
+      const L = LANGS[this.langState().locked] || LANGS[DEFAULT_LANG];
+      this.send(c, { t: "listen_prompt", text: L.listen, lang: L.code });
+      return;
+    }
+    await this.chat(rest, lang, true);
   }
 
   /** detected: awaaz se pehchaani bhasha (likhe text mein null — tab lipi/shabdon se pehchaan) */

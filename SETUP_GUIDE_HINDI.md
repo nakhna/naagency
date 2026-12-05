@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 3)
+# Naina — Setup Guide (Version 4)
 
 Yeh system teen hisson mein hai:
 
@@ -76,7 +76,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v3.apk` aur `Naina_Reporter_v3.exe`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v4.apk` aur `Naina_Reporter_v4.exe`) milenge. Download karo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
 5. App kholo → Server ka pata daalo → Hub Code daalo.
 6. **Notification** ki ijazat do, aur battery wale sawal par **"Allow"** do. Warna phone app ko band kar sakta hai.
@@ -91,7 +91,11 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 - **Alerts:** notification, alerts ki list aur bolne wale alert **English** mein, ladki ki awaaz mein.
 - **Baat-cheet:** shuruaat **Hindi** se. Client kisi aur bhasha mein bole/likhe (Punjabi, Kannada, Tamil, Telugu, Marathi, Gujarati, Bengali, Malayalam, Odia, English) to Naina **usi bhasha mein poochhti hai** "kya aap … mein baat karenge?". Haan kahe to wahi bhasha lock, Nahi kahe to purani chalti hai.
 - Jawab **likh kar bhi aur bol kar bhi** aata hai, poora ek hi bhasha mein. Meeting mode mein sirf likha hua.
-- Bol kar poochhne ke liye 🎤 dabao, bolo, phir ⏹ dabao (30 second tak).
+- **"Naina" bolkar baat (app khuli ho tab):** "Naina, aaj ka hisaab batao". Baat chalti rahe to bina naam bolo; Naina ke jawab ke baad 10 second chup rahe to phir "Naina" bolna hoga.
+- **🔇 Mute** (upar ka button): Naina sunna band, sirf alert aate hain. Dobara dabao to phir sunne lagti hai.
+- 🎤 button bhi hai: dabao aur bina naam bolo.
+- Android par pehli baar app "Naina" pehchaanne ka chhota model (~40 MB) khud download karti hai, aur mic ki ijazat maangti hai — client ko sirf "Allow" dabana hai.
+- Windows par "Awaaz chalu karo" ek baar dabane ke baad Naina sunne lagti hai (Edge ya Chrome mein).
 - Phone mein kisi bhasha ki awaaz na ho to app download wali screen khud khol degi — ek baar "Install" dabana hai.
 
 ## Step 6 — Settings (app ke andar)

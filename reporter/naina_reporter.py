@@ -1,5 +1,5 @@
 # Naina Reporter — VPS par chalne wali Windows app
-# Version 3
+# Version 4
 #
 # Kya karti hai:
 #   * VPS par chal rahe saare MT5 terminal dhoondhti hai
@@ -22,7 +22,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 3
+VERSION = 4
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")

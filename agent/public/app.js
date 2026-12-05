@@ -1,9 +1,9 @@
-// Naina app — Version 3
+// Naina app — Version 4
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 3;
+const APP_VERSION = 4;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -37,8 +37,9 @@ function start() {
   $("hubCode").textContent = S.hub;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
   renderMode();
+  setListenUi(LS.on ? (isAndroid ? "loading" : "off") : "off", !isAndroid && LS.on ? 'Upar "Awaaz chalu karo" dabao, phir Naina sunne lagegi.' : "");
   connect();
-  if (!isAndroid && S.mode === "voice") $("unlock").hidden = false;
+  if (!isAndroid && (S.mode === "voice" || LS.on)) $("unlock").hidden = false;
 }
 $("hubNew").onclick = () => { $("hubIn").value = randomHub(); toast("Naya code bana — ise likh kar sambhal lo, phir 'Is code se kholo' dabao"); };
 $("hubJoin").onclick = () => {
@@ -93,10 +94,17 @@ function onMsg(m) {
     case "trades": renderTrades(m.day, m.rows); break;
     case "chat":
       S.chat.push(m); renderChat();
-      if (m.role === "assistant" && m.speak) speak(m.text, (LANG_BCP[m.lang] || "hi-IN"));
+      if (m.role === "assistant") {
+        // Bola jaayega to bolna khatam hone par 10 sec ki ghadi; nahi bola (meeting mode) to abhi se
+        if (m.speak && S.mode === "voice") speak(m.text, (LANG_BCP[m.lang] || "hi-IN")); else listenReplyDone();
+      }
       break;
     case "chat_lang": S.chatLang = m.lang; renderChatLang(); break;
-    case "voice_error": toast(m.text); break;
+    case "voice_error": if (!m.quiet || !LS.convo) toast(m.text); listenReplyDone(); break;
+    case "voice_ignored": listenReplyDone(); break;
+    case "listen_prompt":
+      if (S.mode === "voice") speak(m.text, LANG_BCP[m.lang] || "hi-IN"); else { toast(m.text); listenReplyDone(); }
+      break;
     case "chat_cleared": S.chat = []; renderChat(); break;
     case "thinking": $("thinking").hidden = !m.on; break;
   }
@@ -148,10 +156,13 @@ function speak(text, bcp47 = "en-IN", force = false) {
   const v = manual || pickVoice(bcp47);
   if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bcp47;
   u.rate = Number(store.get("rate", "1"));
+  u.onstart = () => { LS.speaking = true; };
+  u.onend = u.onerror = () => { if (!speechSynthesis.speaking) { LS.speaking = false; LS.speakTail = Date.now() + 400; listenReplyDone(); } };
   try { speechSynthesis.speak(u); } catch { /* */ }
 }
 $("unlockBtn").onclick = () => {
   S.voiceUnlocked = true; $("unlock").hidden = true;
+  startListening();
   speak("Voice alerts are on.", "en-IN", true);
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
 };
@@ -169,7 +180,7 @@ function setMode(m) {
   S.mode = m;
   if (isAndroid) safe(() => bridge.setMode(m)); else store.set("mode", m);
   if (m !== "voice" && "speechSynthesis" in window) speechSynthesis.cancel();
-  if (!isAndroid) $("unlock").hidden = !(m === "voice" && !S.voiceUnlocked);
+  if (!isAndroid) $("unlock").hidden = S.voiceUnlocked || !(m === "voice" || LS.on);
   renderMode();
   toast(m === "voice" ? "Awaaz + notification chalu" : "Meeting mode: sirf notification, awaaz band");
 }
@@ -378,7 +389,140 @@ function stopRec() {
   let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
   if (sendWs({ t: "voice", audio: btoa(bin) })) toast("Sun liya, samajh rahi hoon…");
 }
-$("micBtn").onclick = () => { if (recState) stopRec(); else startRec(); };
+$("micBtn").onclick = () => {
+  if (recState) { stopRec(); return; }
+  // "Naina" wala sunna chal raha ho to bina naam baat shuru kar do (agli baat apne aap jaayegi)
+  if (isAndroid ? safe(() => bridge.forceConvo()) : listenForceConvo()) { toast("Boliye, sun rahi hoon…"); return; }
+  startRec();
+};
+
+// ---------- "Naina" naam se sunna (sirf jab app khuli ho) ----------
+// Qaide: naam sunte hi baat shuru; baat chalti rahe to har baat ka jawab; Naina ke jawab ke baad
+// 10 second khamoshi = phir naam bolna padega. Mute = mic bilkul band, sirf alert.
+const WAKE_RE = /(naina|nayna|nena|नैना|नयना|नायना|नेना)/i;
+const LS = {
+  on: isAndroid ? !!safe(() => bridge.getListening()) : store.get("listen", "1") === "1",
+  state: "off", info: "", running: false, convo: false, convoUntil: 0, awaiting: false, awaitingSince: 0,
+  speaking: false, speakTail: 0, lastWake: 0,
+  stream: null, ctx: null, src: null, proc: null, recog: null, acc: [], accLen: 0, frameLen: 0,
+  floor: 0.006, inSpeech: false, loudRun: 0, quietRun: 0, speechFrames: 0, preroll: [], utt: [], uttStart: 0,
+};
+function setListenUi(state, info) {
+  LS.state = state; LS.info = info || "";
+  const label = !LS.on ? "🔇 Mute" : state === "convo" ? "💬 Sun rahi" : state === "idle" ? "👂 Naina" : state === "loading" ? "⏳" : state === "error" ? "⚠️" : "👂 …";
+  $("listenBtn").textContent = label;
+  const txt = !LS.on ? "Mute: Naina sun nahi rahi, sirf alert aayenge." :
+    state === "idle" ? 'Naina sun rahi hai — "Naina" bol kar baat shuru karo.' :
+    state === "convo" ? "Baat chal rahi hai — bina naam bolo. 10 second chup rahe to phir naam bolna hoga." :
+    LS.info || "";
+  if ($("listenInfo")) $("listenInfo").textContent = txt;
+}
+window.onAndroidListenState = (state, info) => { LS.convo = state === "convo"; setListenUi(state, info); };
+window.onAndroidUtterance = (b64, wake) => { sendWs({ t: "voice", audio: b64, wake: !!wake }); };
+function listenReplyDone() {
+  if (isAndroid) { safe(() => bridge.replyDone()); return; }
+  if (LS.convo) { LS.awaiting = false; LS.convoUntil = Date.now() + 10000; setListenUi("convo"); }
+}
+function listenForceConvo() {
+  if (!LS.running) return false;
+  LS.convo = true; LS.awaiting = false; LS.convoUntil = Date.now() + 10000; setListenUi("convo");
+  return true;
+}
+$("listenBtn").onclick = () => {
+  LS.on = !LS.on;
+  if (isAndroid) safe(() => bridge.setListening(LS.on));
+  else { store.set("listen", LS.on ? "1" : "0"); if (LS.on) startListening(); else stopListening(); }
+  setListenUi(LS.on ? (isAndroid ? "loading" : LS.state) : "off");
+  toast(LS.on ? 'Naina sun rahi hai — "Naina" bolo' : "Mute: sirf alert aayenge");
+};
+
+async function startListening() {
+  if (isAndroid || LS.running || !LS.on || document.hidden || !S.hub) return;
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R) { setListenUi("error", 'Is browser mein "Naina" naam se sunna nahi chalta — Edge ya Chrome use karo. 🎤 button chalega.'); return; }
+  if (!S.voiceUnlocked) { setListenUi("off", 'Upar "Awaaz chalu karo" dabao, phir Naina sunne lagegi.'); return; }
+  try { LS.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch { setListenUi("error", "Mic ki ijazat nahi mili"); return; }
+  LS.ctx = new (window.AudioContext || window.webkitAudioContext)();
+  LS.src = LS.ctx.createMediaStreamSource(LS.stream);
+  LS.proc = LS.ctx.createScriptProcessor(4096, 1, 1);
+  LS.frameLen = Math.round(LS.ctx.sampleRate / 10); // 100 ms
+  LS.proc.onaudioprocess = (e) => onAudio(e.inputBuffer.getChannelData(0));
+  LS.src.connect(LS.proc); LS.proc.connect(LS.ctx.destination);
+  // Naam ki pehchaan: browser ki apni speech recognition (Hindi), sirf "Naina" dhoondhne ke liye
+  const rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = "hi-IN";
+  rec.onresult = (ev) => { for (let i = ev.resultIndex; i < ev.results.length; i++) if (WAKE_RE.test(ev.results[i][0].transcript)) LS.lastWake = Date.now(); };
+  rec.onerror = (ev) => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { LS.recog = null; setListenUi("error", "Naam pehchaanne ki ijazat nahi mili"); } };
+  rec.onend = () => { if (LS.running && LS.recog === rec) setTimeout(() => { try { rec.start(); } catch { /* */ } }, 300); };
+  LS.recog = rec;
+  try { rec.start(); } catch { /* */ }
+  LS.running = true; LS.convo = false; LS.awaiting = false;
+  setListenUi("idle");
+}
+function stopListening() {
+  LS.running = false;
+  const rec = LS.recog; LS.recog = null;
+  try { rec && rec.stop(); } catch { /* */ }
+  try { LS.proc && LS.proc.disconnect(); LS.src && LS.src.disconnect(); LS.stream && LS.stream.getTracks().forEach((t) => t.stop()); LS.ctx && LS.ctx.close(); } catch { /* */ }
+  LS.stream = LS.ctx = LS.src = LS.proc = null; LS.acc = []; LS.accLen = 0; LS.inSpeech = false; LS.utt = []; LS.preroll = [];
+  LS.convo = false; LS.awaiting = false;
+  setListenUi("off");
+}
+function onAudio(data) {
+  if (!LS.running) return;
+  LS.acc.push(new Float32Array(data)); LS.accLen += data.length;
+  while (LS.accLen >= LS.frameLen) {
+    // 100 ms ka ek frame banao
+    const f = new Float32Array(LS.frameLen); let o = 0;
+    while (o < LS.frameLen) {
+      const a = LS.acc[0], take = Math.min(a.length, LS.frameLen - o);
+      f.set(a.subarray(0, take), o); o += take;
+      if (take === a.length) LS.acc.shift(); else LS.acc[0] = a.subarray(take);
+    }
+    LS.accLen -= LS.frameLen;
+    onFrame(f);
+  }
+}
+function onFrame(f) {
+  const now = Date.now();
+  if (LS.convo && !LS.awaiting && now > LS.convoUntil) { LS.convo = false; setListenUi("idle"); }
+  if (LS.convo && LS.awaiting && now - LS.awaitingSince > 30000) { LS.awaiting = false; LS.convoUntil = now + 10000; }
+  // Naina khud bol rahi ho ya jawab ka intezaar ho — mat suno
+  if (LS.speaking || now < LS.speakTail || LS.awaiting || ("speechSynthesis" in window && speechSynthesis.speaking) || recState) {
+    LS.inSpeech = false; LS.utt = []; LS.preroll = []; LS.loudRun = 0; return;
+  }
+  let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
+  const rms = Math.sqrt(sum / f.length);
+  const thr = Math.max(LS.floor * 2.5, 0.01);
+  const loud = rms > thr;
+  if (!LS.inSpeech && !loud) LS.floor = LS.floor * 0.95 + rms * 0.05;
+  if (!LS.inSpeech) {
+    LS.preroll.push(f); if (LS.preroll.length > 5) LS.preroll.shift();
+    LS.loudRun = loud ? LS.loudRun + 1 : 0;
+    if (LS.loudRun >= 2) { LS.inSpeech = true; LS.quietRun = 0; LS.speechFrames = LS.loudRun; LS.utt = LS.preroll.slice(); LS.preroll = []; LS.uttStart = now - 500; }
+    return;
+  }
+  LS.utt.push(f);
+  if (loud) { LS.speechFrames++; LS.quietRun = 0; } else LS.quietRun++;
+  if (LS.quietRun < 8 && LS.utt.length < 200) return; // 0.8 s chup ya 20 s lambi = baat poori
+  LS.inSpeech = false; LS.loudRun = 0;
+  const frames = LS.utt; LS.utt = [];
+  if (LS.speechFrames < 4) return;
+  const rate = LS.ctx ? LS.ctx.sampleRate : 48000, start = LS.uttStart;
+  const send = (wake) => {
+    const wav = toWav16k(frames, rate);
+    let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
+    LS.awaiting = true; LS.awaitingSince = Date.now();
+    sendWs({ t: "voice", audio: btoa(bin), wake });
+  };
+  if (LS.convo) { send(false); return; }
+  // Naam ki pehchaan thodi der se aati hai — 1.2 sec ruk kar dekho is baat mein "Naina" tha ya nahi
+  setTimeout(() => {
+    if (!LS.running || LS.convo) return;
+    if (LS.lastWake >= start - 1500) { LS.convo = true; setListenUi("convo"); send(true); }
+  }, 1200);
+}
+document.addEventListener("visibilitychange", () => { if (isAndroid) return; if (document.hidden) stopListening(); else startListening(); });
 
 // ---------- Settings ----------
 function renderSettings() {

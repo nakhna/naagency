@@ -1,4 +1,4 @@
-// Naina Android — Version 3
+// Naina Android — Version 4
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pendingMic: PermissionRequest? = null
+    private var engine: VoiceEngine? = null
+    private var resumed = false
 
     companion object {
         private const val REQ_FILE = 10
@@ -48,12 +50,54 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { s -> ttsReady = s == TextToSpeech.SUCCESS }
+        tts = TextToSpeech(this) { s ->
+            ttsReady = s == TextToSpeech.SUCCESS
+            // Naina bol rahi ho tab mic na sune; bolna khatam = 10 second ki ghadi chalu
+            tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) { engine?.onSpeaking(true) }
+                override fun onDone(id: String?) { if (tts?.isSpeaking != true) engine?.onSpeaking(false) }
+                @Deprecated("old") override fun onError(id: String?) { engine?.onSpeaking(false) }
+            })
+        }
+        engine = VoiceEngine(this, object : VoiceEngine.Callback {
+            override fun onUtterance(wav: ByteArray, wake: Boolean) {
+                val b64 = android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP)
+                runOnUiThread { web?.evaluateJavascript("window.onAndroidUtterance && window.onAndroidUtterance('$b64', $wake)", null) }
+            }
+            override fun onState(state: String, info: String) {
+                runOnUiThread {
+                    web?.evaluateJavascript("window.onAndroidListenState && window.onAndroidListenState(${JSONObject.quote(state)}, ${JSONObject.quote(info)})", null)
+                }
+            }
+        })
         if (Prefs.server(this).isBlank()) showServerSetup() else showWeb()
         askNotificationPermission()
     }
 
+    // "Naina" naam se sunna sirf jab app saamne khuli ho (battery)
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        startListeningIfAllowed()
+    }
+
+    override fun onPause() {
+        resumed = false
+        engine?.stop()
+        super.onPause()
+    }
+
+    private fun startListeningIfAllowed() {
+        if (!resumed || web == null || !Prefs.listen(this)) return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            return
+        }
+        engine?.start()
+    }
+
     override fun onDestroy() {
+        engine?.stop()
         AlertService.onModeChanged = null
         tts?.shutdown()
         web?.destroy()
@@ -143,6 +187,7 @@ class MainActivity : Activity() {
         setContentView(w)
         w.loadUrl(Prefs.server(this) + "/")
         AlertService.start(this)
+        startListeningIfAllowed()
     }
 
     override fun onBackPressed() {
@@ -172,12 +217,13 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_NOTIF) askBatteryOnce()
         if (requestCode == REQ_MIC) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
             val req = pendingMic
             pendingMic = null
             if (req != null) {
-                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                else req.deny()
+                if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else req.deny()
             }
+            if (granted) startListeningIfAllowed()
         }
     }
 
@@ -215,6 +261,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun resetServer() {
             val ctx = this@MainActivity
             AlertService.stop(ctx)
+            engine?.stop()
             Prefs.setServer(ctx, "")
             runOnUiThread { web?.destroy(); web = null; showServerSetup() }
         }
@@ -234,7 +281,23 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface fun stopSpeaking() {
-            runOnUiThread { tts?.stop() }
+            runOnUiThread { tts?.stop(); engine?.onSpeaking(false) }
+        }
+
+        /** Mute button: false = mic bilkul band (sirf alert), true = "Naina" naam se sunna */
+        @JavascriptInterface fun setListening(on: Boolean) {
+            Prefs.setListen(this@MainActivity, on)
+            runOnUiThread { if (on) startListeningIfAllowed() else engine?.stop() }
+        }
+
+        @JavascriptInterface fun getListening(): Boolean = Prefs.listen(this@MainActivity)
+
+        /** 🎤 button: sunne wala engine chal raha ho to bina naam baat shuru. false = engine band (tab page khud record kare) */
+        @JavascriptInterface fun forceConvo(): Boolean = engine?.forceConvo() ?: false
+
+        /** Jawab dikh gaya (bola nahi gaya, jaise meeting mode) ya baat bekaar thi — 10 second ki ghadi chalu */
+        @JavascriptInterface fun replyDone() {
+            engine?.replyDone()
         }
 
         /** .set file Downloads mein save (MT5 .set ke liye Windows line endings) */

@@ -1,5 +1,20 @@
 # Naina — Changelog
 
+## Version 4 — 2026-12-05 ("Naina" naam se baat + Mute)
+- **"Naina" bolkar baat shuru** (sirf jab app khuli ho — phone aur Windows dono). Button dabane ki zaroorat nahi
+  - Baat chalti rahe to har baat ka jawab, naam ki zaroorat nahi
+  - Naina ke jawab ke baad **10 second khamoshi** = baat khatam, phir naam bolna padega
+  - Bina naam wali baat (jab baat nahi chal rahi) par chup — kisi aur se baat ho rahi ho to beech mein nahi bolti
+  - Sirf "Naina" bola to usi bhasha mein "Ji, boliye" (jaise "ਜੀ, ਦੱਸੋ"), phir agli baat sunti hai
+  - Naina khud bol rahi ho (ya alert bol raha ho) tab mic apni hi awaaz nahi sunta
+- **Mute button (🔇)** upar: dabate hi mic bilkul band, sirf alert aate hain. Dobara dabao to phir "Naina" sunne lagti hai
+- **Battery:** sunna sirf app saamne khuli ho tab; app band/background mein jaate hi mic band. Mic pehle sirf awaaz ka zor dekhta hai — koi bole tabhi naam dhoondha jaata hai
+- **Android:** naam phone par hi pehchaana jaata hai (Vosk, offline, Apache 2.0) — sirf "Naina" wali baat hi internet par jaati hai. Pehli baar ~40 MB apne aap download (client ko kuch nahi karna)
+- **Windows/browser:** naam Edge/Chrome ki apni speech pehchaan se
+- 🎤 button bhi chalta hai: dabao aur bina naam bolo
+- Agent: naam hata kar baaki baat ka jawab; phone ne naam suna par Whisper ko naam nahi mila to chup; Whisper ke bekaar jumle ("Thank you." jaise) chhode jaate hain
+- APK sirf aaj ke phones (arm64 / armv7) ke liye, taake chhoti rahe
+
 ## Version 3 — 2026-12-05 (bhasha + ladki ki awaaz)
 - **Alerts English mein:** notification, alerts ki list, aur bolne wale alert sab English mein (jaise "Warning! Gold: error 10040, broker order and position limit reached"). Error ke matlab bhi English mein
 - **Ladki ki awaaz apne aap:** browser/Windows mein naam se ladki ki awaaz chunti hai (jaise Swara, Neerja, Vaani, Sapna); Android mein phone ki ladki ki awaaz (ladke ki awaaz kabhi nahi). Bhasha ki awaaz phone mein na ho to download wali screen apne aap khulti hai

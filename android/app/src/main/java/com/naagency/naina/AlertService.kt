@@ -1,4 +1,4 @@
-// Naina Android — Version 3
+// Naina Android — Version 4
 package com.naagency.naina
 
 import android.app.Notification
@@ -80,6 +80,12 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val t = tts ?: return
+            // Alert bolte waqt "Naina" wala mic apni hi awaaz na sune
+            t.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                override fun onStart(id: String?) { VoiceEngine.alertSpeakingUntil = Long.MAX_VALUE }
+                override fun onDone(id: String?) { VoiceEngine.alertSpeakingUntil = System.currentTimeMillis() + 400 }
+                @Deprecated("old") override fun onError(id: String?) { VoiceEngine.alertSpeakingUntil = 0 }
+            })
             // Alerts English mein, ladki ki awaaz (Indian English)
             if (!VoicePick.apply(t, "en-IN") && !VoicePick.apply(t, "en-GB") && !VoicePick.apply(t, "en-US")) {
                 VoicePick.askInstallOnce(this, "en-IN")

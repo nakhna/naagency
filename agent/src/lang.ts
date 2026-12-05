@@ -1,5 +1,5 @@
 // Naina — baat-cheet ki bhasha: pehchaan, lock aur poochh kar switch
-// Version 3
+// Version 4
 //
 // Qaida (user ka tay kiya hua):
 //  * Shuruaat Hindi se. Ek baar jo bhasha lock hui, Naina usi mein baat karti hai.
@@ -13,35 +13,36 @@ export interface LangInfo {
   native: string; // apni lipi mein naam
   bcp47: string; // awaaz ke liye, jaise "hi-IN"
   ask: string; // "kya aap <bhasha> mein baat karenge?" — usi bhasha mein
+  listen: string; // sirf "Naina" bola to: "Ji, boliye" — usi bhasha mein
   yes: string[];
   no: string[];
 }
 
 export const LANGS: Record<string, LangInfo> = {
-  hi: { code: "hi", name: "Hindi", native: "हिन्दी", bcp47: "hi-IN", ask: "क्या आप हिंदी में बात करेंगे?",
+  hi: { code: "hi", name: "Hindi", native: "हिन्दी", bcp47: "hi-IN", ask: "क्या आप हिंदी में बात करेंगे?", listen: "जी, बोलिए।",
     yes: ["हाँ", "हां", "हा", "जी", "जी हाँ", "हाँ जी", "ठीक", "ठीक है", "बिल्कुल", "haan", "han", "ha", "haa", "ji", "haanji", "theek", "thik", "bilkul", "yes", "ok", "okay"],
     no: ["नहीं", "नही", "ना", "जी नहीं", "nahi", "nahin", "nai", "na", "no"] },
-  pa: { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", bcp47: "pa-IN", ask: "ਕੀ ਤੁਸੀਂ ਪੰਜਾਬੀ ਵਿੱਚ ਗੱਲ ਕਰੋਗੇ?",
+  pa: { code: "pa", name: "Punjabi", native: "ਪੰਜਾਬੀ", bcp47: "pa-IN", ask: "ਕੀ ਤੁਸੀਂ ਪੰਜਾਬੀ ਵਿੱਚ ਗੱਲ ਕਰੋਗੇ?", listen: "ਜੀ, ਦੱਸੋ।",
     yes: ["ਹਾਂ", "ਹਾਂਜੀ", "ਹਾਂ ਜੀ", "ਜੀ", "ਠੀਕ", "ਠੀਕ ਹੈ", "haanji", "haan", "ji", "yes", "ok"],
     no: ["ਨਹੀਂ", "ਨਹੀ", "ਨਾ", "nahi", "na", "no"] },
-  kn: { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", bcp47: "kn-IN", ask: "ನೀವು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡುತ್ತೀರಾ?",
+  kn: { code: "kn", name: "Kannada", native: "ಕನ್ನಡ", bcp47: "kn-IN", ask: "ನೀವು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡುತ್ತೀರಾ?", listen: "ಹೇಳಿ, ಕೇಳುತ್ತಿದ್ದೇನೆ।",
     yes: ["ಹೌದು", "ಹೂಂ", "ಹು", "ಸರಿ", "ಆಯ್ತು", "haudu", "hoon", "sari", "aytu", "yes", "ok"],
     no: ["ಇಲ್ಲ", "ಬೇಡ", "illa", "beda", "no"] },
-  ta: { code: "ta", name: "Tamil", native: "தமிழ்", bcp47: "ta-IN", ask: "நீங்கள் தமிழில் பேசுவீர்களா?",
+  ta: { code: "ta", name: "Tamil", native: "தமிழ்", bcp47: "ta-IN", ask: "நீங்கள் தமிழில் பேசுவீர்களா?", listen: "சொல்லுங்கள்.",
     yes: ["ஆம்", "ஆமா", "சரி", "aam", "aama", "sari", "yes", "ok"], no: ["இல்லை", "வேண்டாம்", "illai", "vendam", "no"] },
-  te: { code: "te", name: "Telugu", native: "తెలుగు", bcp47: "te-IN", ask: "మీరు తెలుగులో మాట్లాడతారా?",
+  te: { code: "te", name: "Telugu", native: "తెలుగు", bcp47: "te-IN", ask: "మీరు తెలుగులో మాట్లాడతారా?", listen: "చెప్పండి.",
     yes: ["అవును", "సరే", "ఔను", "avunu", "sare", "yes", "ok"], no: ["కాదు", "వద్దు", "లేదు", "kaadu", "vaddu", "no"] },
-  mr: { code: "mr", name: "Marathi", native: "मराठी", bcp47: "mr-IN", ask: "तुम्ही मराठीत बोलणार का?",
+  mr: { code: "mr", name: "Marathi", native: "मराठी", bcp47: "mr-IN", ask: "तुम्ही मराठीत बोलणार का?", listen: "बोला, ऐकते आहे.",
     yes: ["हो", "होय", "हो ना", "ठीक", "ho", "hoy", "yes", "ok"], no: ["नाही", "नको", "nahi", "nako", "no"] },
-  gu: { code: "gu", name: "Gujarati", native: "ગુજરાતી", bcp47: "gu-IN", ask: "શું તમે ગુજરાતીમાં વાત કરશો?",
+  gu: { code: "gu", name: "Gujarati", native: "ગુજરાતી", bcp47: "gu-IN", ask: "શું તમે ગુજરાતીમાં વાત કરશો?", listen: "બોલો, સાંભળું છું.",
     yes: ["હા", "હાં", "હાજી", "ha", "haji", "yes", "ok"], no: ["ના", "નહીં", "na", "no"] },
-  bn: { code: "bn", name: "Bengali", native: "বাংলা", bcp47: "bn-IN", ask: "আপনি কি বাংলায় কথা বলবেন?",
+  bn: { code: "bn", name: "Bengali", native: "বাংলা", bcp47: "bn-IN", ask: "আপনি কি বাংলায় কথা বলবেন?", listen: "বলুন, শুনছি।",
     yes: ["হ্যাঁ", "হাঁ", "হ্যা", "ঠিক আছে", "hyan", "ha", "yes", "ok"], no: ["না", "না না", "na", "no"] },
-  ml: { code: "ml", name: "Malayalam", native: "മലയാളം", bcp47: "ml-IN", ask: "നിങ്ങൾ മലയാളത്തിൽ സംസാരിക്കുമോ?",
+  ml: { code: "ml", name: "Malayalam", native: "മലയാളം", bcp47: "ml-IN", ask: "നിങ്ങൾ മലയാളത്തിൽ സംസാരിക്കുമോ?", listen: "പറയൂ, കേൾക്കുന്നു.",
     yes: ["അതെ", "ശരി", "ഉവ്വ്", "athe", "shari", "yes", "ok"], no: ["ഇല്ല", "വേണ്ട", "illa", "venda", "no"] },
-  or: { code: "or", name: "Odia", native: "ଓଡ଼ିଆ", bcp47: "or-IN", ask: "ଆପଣ ଓଡ଼ିଆରେ କଥା ହେବେ କି?",
+  or: { code: "or", name: "Odia", native: "ଓଡ଼ିଆ", bcp47: "or-IN", ask: "ଆପଣ ଓଡ଼ିଆରେ କଥା ହେବେ କି?", listen: "କୁହନ୍ତୁ।",
     yes: ["ହଁ", "ହଁ ଜୀ", "ଠିକ", "han", "yes", "ok"], no: ["ନା", "ନାହିଁ", "na", "no"] },
-  en: { code: "en", name: "English", native: "English", bcp47: "en-IN", ask: "Would you like to talk in English?",
+  en: { code: "en", name: "English", native: "English", bcp47: "en-IN", ask: "Would you like to talk in English?", listen: "Yes, tell me.",
     yes: ["yes", "yeah", "yep", "sure", "ok", "okay", "of course", "haan"], no: ["no", "nope", "not now"] },
 };
 
@@ -178,4 +179,24 @@ export function decide(state: LangState, message: string, detected: string | nul
   const L = LANGS[detected];
   if (!L) return { kind: "answer", lang: st.locked, question: message, state: { locked: st.locked, pending: null } };
   return { kind: "ask", lang: detected, text: L.ask, state: { locked: st.locked, pending: { lang: detected, question: message } } };
+}
+
+/** "Naina" naam har lipi mein (Whisper kisi bhi lipi mein likh sakta hai) */
+const WAKE = /^[\s,.!?।"'-]*(?:(?:hi|hey|hello|ok|okay|हाय|हेलो|ओके)[\s,.!?।-]+)?(?:naina|nayna|nainaa|naena|nena|नैना|नयना|नायना|नेना|नैनाँ|ਨੈਣਾ|ਨੈਨਾ|ನೈನಾ|நைனா|నైనా|નૈના|নয়না|নৈনা|നൈന|ନୈନା|نینا|نائنا)(?:[\s,]*(?:ji|जी|ਜੀ))?[\s,.!?।"'-]*/i;
+const WAKE_ANY = /(naina|nayna|nainaa|naena|nena|नैना|नयना|नायना|नेना|ਨੈਣਾ|ਨੈਨਾ|ನೈನಾ|நைனா|నైనా|નૈના|নয়না|নৈনা|നൈന|ନୈନା|نینا)/i;
+
+/** Baat ke shuru se naam hatao. Naam beech mein ho to wahan se bhi. hadName = naam mila ya nahi */
+export function stripWake(text: string): { rest: string; hadName: boolean } {
+  const m = text.match(WAKE);
+  if (m) return { rest: text.slice(m[0].length).trim(), hadName: true };
+  if (WAKE_ANY.test(text)) return { rest: text.replace(WAKE_ANY, " ").replace(/\s+/g, " ").replace(/^[\s,.!?।]+/, "").trim(), hadName: true };
+  return { rest: text.trim(), hadName: false };
+}
+
+/** Whisper khamoshi ya shor par kabhi kabhi aise jumle bana deta hai — inhe baat mat maano */
+const JUNK = [/^thank(s| you)[.! ]*$/i, /thanks for watching/i, /subtitles? by/i, /^(you|bye)[.! ]*$/i, /^[.\s…,!?-]*$/, /^(music|applause)$/i, /^\[.*\]$/, /^शुक्रिया[।. ]*$/, /^धन्यवाद[।. ]*$/, /amara\.org/i];
+export function isJunkTranscript(text: string): boolean {
+  const t = text.trim();
+  if (t.length < 2) return true;
+  return JUNK.some((re) => re.test(t));
 }

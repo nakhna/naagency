@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<!-- Version 3 -->
+<!-- Version 4 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -33,6 +33,7 @@
     <div class="brand">Naina</div>
     <div class="top-r">
       <span id="conn" class="dot off" title="Agent se judaav"></span>
+      <button id="listenBtn" class="mode" aria-label="Naina naam se sunna / Mute"></button>
       <button id="modeBtn" class="mode" aria-label="Alert ka tareeqa"></button>
     </div>
   </header>
@@ -68,6 +69,7 @@
     <section id="tab-chat" class="tab chat" hidden>
       <div id="aiInfo" class="muted small"></div>
       <div id="chatLang" class="small"></div>
+      <div id="listenInfo" class="muted small"></div>
       <div id="msgs" class="msgs"></div>
       <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
       <form id="chatForm" class="chatbar">

@@ -1,0 +1,309 @@
+// Naina Android — Version 4
+package com.naagency.naina
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import org.json.JSONObject
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.ArrayDeque
+import java.util.concurrent.Executors
+import java.util.zip.ZipInputStream
+import kotlin.math.sqrt
+
+/**
+ * "Naina" naam sun kar baat shuru karna — SIRF jab app khuli ho.
+ *
+ * Qaide (user ke tay kiye hue):
+ *  - Naam ("Naina") sunte hi baat shuru. Baat chalti rahe to har baat ka jawab, naam ki zaroorat nahi.
+ *  - Naina ke jawab ke baad 10 second khamoshi ho jaaye to phir naam bolna padega.
+ *  - Mute = mic bilkul band, sirf alert.
+ *
+ * Battery bachane ke liye:
+ *  - App band/background mein ho to mic band (MainActivity onPause par stop).
+ *  - Mic ki awaaz pehle sirf "zor" (energy) se jaanchi jaati hai. Jab koi bol hi nahi raha, tab koi
+ *    pehchaan (Vosk) nahi chalti. Koi bole tabhi Vosk us baat mein "Naina" dhoondhta hai.
+ *  - Naam ki pehchaan phone par hi (offline Vosk model). Sirf "Naina" wali baat hi internet par jaati hai.
+ */
+class VoiceEngine(private val ctx: Context, private val cb: Callback) {
+
+    interface Callback {
+        fun onUtterance(wav: ByteArray, wake: Boolean) // agent ko bhejo
+        fun onState(state: String, info: String) // "off" | "loading" | "idle" | "convo" | "error"
+    }
+
+    companion object {
+        private const val RATE = 16000
+        private const val FRAME = 1600 // 100 ms
+        private const val CONVO_MS = 10_000L // 10 second khamoshi = baat khatam
+        private const val WAIT_REPLY_MS = 30_000L // jawab ka itna intezaar
+        private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip"
+        private val WAKE = Regex("नैना|नयना|नायना|नाइना|नैनाँ|नेना|naina|nayna", RegexOption.IGNORE_CASE)
+
+        /** AlertService alert bol raha ho to mic use na sune */
+        @Volatile var alertSpeakingUntil = 0L
+    }
+
+    private val io = Executors.newSingleThreadExecutor()
+    @Volatile private var running = false
+    @Volatile private var thread: Thread? = null
+    private var model: Model? = null
+
+    // Baat ka silsila
+    @Volatile private var convo = false
+    @Volatile private var convoUntil = 0L
+    @Volatile private var awaitingReply = false
+    @Volatile private var awaitingSince = 0L
+    @Volatile private var speakingUntil = 0L
+    private var lastState = ""
+
+    private val modelDir get() = File(ctx.filesDir, "vosk-hi")
+    private val modelReady get() = File(modelDir, "ok").exists()
+
+    // ---------- Bahar se ----------
+    fun start() {
+        if (running) return
+        running = true
+        io.execute {
+            try {
+                if (!modelReady) downloadModel()
+                if (model == null) {
+                    state("loading", "Naina ki taiyari ho rahi hai…")
+                    LibVosk.setLogLevel(LogLevel.WARNINGS)
+                    model = Model(File(modelDir, "model").absolutePath)
+                }
+                if (running) startMic()
+            } catch (e: Exception) {
+                if (!running) { state("off", ""); return@execute } // band kar diya gaya (mute/background)
+                running = false
+                state("error", "Naam se sunna abhi nahi chal paya (${e.message?.take(60)}). 🎤 button se bolo")
+            }
+        }
+    }
+
+    fun stop() {
+        running = false
+        val t = thread
+        thread = null
+        t?.interrupt()
+        try { t?.join(300) } catch (_: InterruptedException) {}
+        convo = false
+        awaitingReply = false
+        state("off", "")
+    }
+
+    /** Naina bolna shuru/khatam (MainActivity ka TTS) */
+    fun onSpeaking(on: Boolean) {
+        if (on) {
+            speakingUntil = Long.MAX_VALUE
+        } else {
+            speakingUntil = System.currentTimeMillis() + 400
+            replyDone()
+        }
+    }
+
+    /** 🎤 button dabaya: naam ke bina seedha baat shuru (agli baat sun kar bhejo). false = engine band hai */
+    fun forceConvo(): Boolean {
+        if (!running || thread == null) return false
+        convo = true
+        awaitingReply = false
+        convoUntil = System.currentTimeMillis() + CONVO_MS
+        state("convo", "")
+        return true
+    }
+
+    /** Jawab aa gaya (bola gaya ho ya sirf likha) ya baat bekaar thi — ab 10 second ki ghadi chalu */
+    fun replyDone() {
+        if (convo) {
+            awaitingReply = false
+            convoUntil = System.currentTimeMillis() + CONVO_MS
+            state("convo", "")
+        }
+    }
+
+    // ---------- Model (ek baar download, phone par hi chalta hai) ----------
+    private fun downloadModel() {
+        state("loading", "Naina ki awaaz pehchaan download ho rahi hai (sirf pehli baar, ~40 MB)…")
+        val zip = File(ctx.cacheDir, "vosk-hi.zip")
+        val conn = URL(MODEL_URL).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20_000
+        conn.readTimeout = 30_000
+        conn.inputStream.use { input ->
+            val total = conn.contentLengthLong
+            zip.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                var done = 0L
+                var lastPct = -1
+                while (true) {
+                    if (!running) throw InterruptedException("ruk gaya")
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    if (total > 0) {
+                        val pct = (done * 100 / total).toInt()
+                        if (pct != lastPct && pct % 5 == 0) {
+                            lastPct = pct
+                            state("loading", "Naina ki awaaz pehchaan download: $pct%")
+                        }
+                    }
+                }
+            }
+        }
+        state("loading", "Taiyar kar rahi hoon…")
+        modelDir.deleteRecursively()
+        val target = File(modelDir, "model")
+        target.mkdirs()
+        ZipInputStream(zip.inputStream()).use { zin ->
+            while (true) {
+                val e = zin.nextEntry ?: break
+                // Zip ke andar pehla folder (vosk-model-small-hi-0.22/) hata kar "model/" mein rakho
+                val rel = e.name.substringAfter('/', "")
+                if (rel.isEmpty()) continue
+                val f = File(target, rel)
+                if (!f.canonicalPath.startsWith(target.canonicalPath)) continue
+                if (e.isDirectory) f.mkdirs() else {
+                    f.parentFile?.mkdirs()
+                    f.outputStream().use { zin.copyTo(it) }
+                }
+            }
+        }
+        zip.delete()
+        File(modelDir, "ok").writeText("1")
+    }
+
+    // ---------- Mic ----------
+    @SuppressLint("MissingPermission")
+    private fun startMic() {
+        val t = Thread({ loop() }, "naina-mic")
+        thread = t
+        t.start()
+    }
+
+    private fun loop() {
+        val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        @SuppressLint("MissingPermission")
+        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME * 4))
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            state("error", "Mic nahi khula — 🎤 button se bolo")
+            running = false
+            return
+        }
+        val recognizer = Recognizer(model, RATE.toFloat())
+        val frame = ShortArray(FRAME)
+        val preroll = ArrayDeque<ShortArray>()
+        val utt = ArrayList<ShortArray>()
+        var inSpeech = false
+        var loudRun = 0
+        var quietRun = 0
+        var speechFrames = 0
+        var floor = 200.0
+        state("idle", "")
+        try {
+            rec.startRecording()
+            while (running && !Thread.currentThread().isInterrupted) {
+                val n = rec.read(frame, 0, FRAME)
+                if (n <= 0) continue
+                val now = System.currentTimeMillis()
+
+                // Baat ka silsila khatam? (10 second khamoshi)
+                if (convo && !awaitingReply && now > convoUntil) {
+                    convo = false
+                    state("idle", "")
+                }
+                if (convo && awaitingReply && now - awaitingSince > WAIT_REPLY_MS) {
+                    awaitingReply = false
+                    convoUntil = now + CONVO_MS
+                }
+
+                // Naina khud bol rahi ho, alert bol raha ho, ya jawab ka intezaar ho — mat suno
+                if (now < speakingUntil || now < alertSpeakingUntil || awaitingReply) {
+                    if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset() }
+                    preroll.clear(); loudRun = 0
+                    continue
+                }
+
+                val rms = rms(frame, n)
+                val thr = maxOf(floor * 2.5, 300.0)
+                val loud = rms > thr
+                if (!inSpeech && !loud) floor = floor * 0.95 + rms * 0.05
+
+                val copy = frame.copyOf(n)
+                if (!inSpeech) {
+                    preroll.addLast(copy)
+                    if (preroll.size > 5) preroll.removeFirst()
+                    loudRun = if (loud) loudRun + 1 else 0
+                    if (loudRun >= 2) {
+                        inSpeech = true; quietRun = 0; speechFrames = loudRun
+                        utt.clear(); utt.addAll(preroll); preroll.clear()
+                        if (!convo) for (f in utt) recognizer.acceptWaveForm(f, f.size)
+                    }
+                    continue
+                }
+                // Bolna chal raha hai
+                utt.add(copy)
+                if (!convo) recognizer.acceptWaveForm(copy, copy.size) // sirf naam dhoondhne ke liye
+                if (loud) { speechFrames++; quietRun = 0 } else quietRun++
+                val ended = quietRun >= 8 || utt.size >= 200 // 0.8 s chup ya 20 s lambi
+                if (!ended) continue
+
+                inSpeech = false; loudRun = 0
+                val enough = speechFrames >= 4
+                if (!convo) {
+                    val text = try { JSONObject(recognizer.finalResult).optString("text") } catch (_: Exception) { "" }
+                    recognizer.reset()
+                    if (enough && WAKE.containsMatchIn(text)) {
+                        convo = true
+                        awaitingReply = true; awaitingSince = System.currentTimeMillis()
+                        state("convo", "")
+                        cb.onUtterance(toWav(utt), true)
+                    }
+                } else if (enough) {
+                    awaitingReply = true; awaitingSince = System.currentTimeMillis()
+                    cb.onUtterance(toWav(utt), false)
+                }
+                utt.clear()
+            }
+        } catch (_: Exception) {
+        } finally {
+            try { rec.stop() } catch (_: Exception) {}
+            rec.release()
+            recognizer.close()
+        }
+    }
+
+    private fun rms(f: ShortArray, n: Int): Double {
+        var sum = 0.0
+        for (i in 0 until n) { val v = f[i].toDouble(); sum += v * v }
+        return sqrt(sum / n)
+    }
+
+    private fun toWav(frames: List<ShortArray>): ByteArray {
+        val samples = frames.sumOf { it.size }
+        val bb = ByteBuffer.allocate(44 + samples * 2).order(ByteOrder.LITTLE_ENDIAN)
+        bb.put("RIFF".toByteArray()); bb.putInt(36 + samples * 2); bb.put("WAVE".toByteArray())
+        bb.put("fmt ".toByteArray()); bb.putInt(16); bb.putShort(1); bb.putShort(1)
+        bb.putInt(RATE); bb.putInt(RATE * 2); bb.putShort(2); bb.putShort(16)
+        bb.put("data".toByteArray()); bb.putInt(samples * 2)
+        for (f in frames) for (s in f) bb.putShort(s)
+        return bb.array()
+    }
+
+    private fun state(s: String, info: String) {
+        val key = "$s|$info"
+        if (key == lastState) return
+        lastState = key
+        cb.onState(s, info)
+    }
+}
