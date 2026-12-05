@@ -1,4 +1,4 @@
-// Naina — trade data ki gehri samajh (Version 26)
+// Naina — trade data ki gehri samajh (Version 27)
 // "Cycle" = ek EA (account + magic + symbol) ki ek poori baari: jab koi trade khuli na ho aur pehli trade khule,
 // tab se le kar jab us EA ki saari trades band ho jaayein (phir se khaali) tak. Misal: PPLE ne 10:02 par pehli Buy kholi,
 // ladder mein 7 trades aur khuli, 11:40 par sab band — yeh ek cycle; 11:55 par nayi pehli trade = agli cycle.
@@ -26,6 +26,9 @@ export interface Cycle {
   status: "munafa" | "nuksaan" | "barabar" | "chal rahi";
   partial: boolean;         // shuru ka data nahi tha (Reporter beech mein laga) — ginti adhoori ho sakti hai
   closeNote: string;        // aakhri band hone wali trades ka comment (jaise tp / sl / EA ka likha)
+  openNow: number;          // chal rahi cycle: abhi kitni trades khuli
+  openLots: number;         // chal rahi cycle: abhi kitne lot khule
+  jaanch?: string[];        // is cycle ki alag jaanch (apne EA/pair ki baaki cycles se tulna)
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -48,6 +51,7 @@ export function computeCycles(deals: DealRow[], dayOf: (ts: number) => string, e
       start: d.ts, end: null, startDay: dayOf(d.ts), endDay: null, minutes: 0,
       entries: 0, buys: 0, sells: 0, exits: 0, firstLot: d.volume, biggestLot: 0, totalLots: 0, maxOpen: 0, maxOpenLots: 0,
       lowPrice: Infinity, highPrice: -Infinity, levels: 0, pnl: 0, costs: 0, maxDrawdown: null, status: "chal rahi", partial, closeNote: "",
+      openNow: 0, openLots: 0,
     });
     const prices = new Set<number>();
     const finish = (c: Cycle, endTs: number | null) => {
@@ -57,6 +61,7 @@ export function computeCycles(deals: DealRow[], dayOf: (ts: number) => string, e
       if (!isFinite(c.lowPrice)) { c.lowPrice = 0; c.highPrice = 0; }
       c.pnl = r2(c.pnl); c.costs = r2(c.costs); c.totalLots = r2(c.totalLots); c.maxOpenLots = r2(c.maxOpenLots);
       c.status = endTs === null ? "chal rahi" : c.pnl > 0.004 ? "munafa" : c.pnl < -0.004 ? "nuksaan" : "barabar";
+      if (endTs === null) { c.openNow = open.size; let l = 0; for (const v of open.values()) l += v.vol; c.openLots = r2(l); }
       c.closeNote = [...new Set(closeNotes.filter(Boolean))].slice(0, 3).join(", ");
       closeNotes = [];
       out.push(c); // maxDrawdown baad mein (sirf jo cycles jawab mein jaayengi) — server floats se bharta hai
@@ -138,4 +143,73 @@ export function tradeStats(ds: DealRow[], eaName: (magic: number) => string) {
     sabseBadiJeet: top(false), sabseBadiHaar: top(true),
     aakhriTrades: [...ds].sort((a, b) => b.ts - a.ts).slice(0, 15).map((d) => ({ ts: d.ts, account: d.account, ea: eaName(d.magic), symbol: d.symbol, side: d.side, entry: d.entry, lot: d.volume, price: d.price, pnl: r2(money(d)), comment: d.comment })),
   };
+}
+
+/** Ek EA + pair (+ account) ka group — report mein alag alag dikhane ke liye */
+export function cycleGroups(cs: Cycle[]) {
+  const m = new Map<string, Cycle[]>();
+  for (const c of cs) { const k = `${c.account} · ${c.symbol} · ${c.ea}`; let a = m.get(k); if (!a) m.set(k, a = []); a.push(c); }
+  return [...m.entries()].map(([key, a]) => {
+    const done = a.filter((c) => c.end !== null);
+    const dd = a.map((c) => c.maxDrawdown).filter((x): x is number => x !== null);
+    return {
+      key, account: a[0].account, symbol: a[0].symbol, ea: a[0].ea, magic: a[0].magic,
+      cycles: a.length, poori: done.length, chalRahi: a.length - done.length,
+      munafa: done.filter((c) => c.status === "munafa").length, nuksaan: done.filter((c) => c.status === "nuksaan").length,
+      pnl: r2(a.reduce((x, c) => x + c.pnl, 0)), kharcha: r2(a.reduce((x, c) => x + c.costs, 0)),
+      ausatMinute: done.length ? Math.round(done.reduce((x, c) => x + c.minutes, 0) / done.length) : 0,
+      ausatTrades: done.length ? r2(done.reduce((x, c) => x + c.entries, 0) / done.length) : 0,
+      ausatPnl: done.length ? r2(done.reduce((x, c) => x + c.pnl, 0) / done.length) : 0,
+      sabseGehraDD: dd.length ? Math.min(...dd) : null,
+      sabseBadaMunafa: done.some((c) => c.pnl > 0) ? Math.max(...done.map((c) => c.pnl)) : null, // koi munafe wali na ho to null
+      sabseBadaNuksaan: done.some((c) => c.pnl < 0) ? Math.min(...done.map((c) => c.pnl)) : null,
+      jeetDar: done.length ? Math.round((done.filter((c) => c.status === "munafa").length / done.length) * 100) : 0,
+    };
+  });
+}
+
+const hm = (min: number) => min >= 60 ? `${Math.floor(min / 60)} ghante ${min % 60} min` : `${min} min`;
+/** Har cycle ki alag jaanch — apne hi group (account + pair + EA) ki baaki cycles se tulna kar ke, saaf Hinglish mein */
+export function examineCycles(cs: Cycle[]): void {
+  const groups = new Map<string, Cycle[]>();
+  for (const c of cs) { const k = `${c.account}|${c.symbol}|${c.magic}`; let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(c); }
+  for (const a of groups.values()) {
+    const done = a.filter((c) => c.end !== null);
+    const n = done.length;
+    // "Aam taur par" = beech wala (median) — ek-do anokhi cycle se tulna bigde nahi
+    const med = (xs: number[]) => { if (!xs.length) return 0; const v = [...xs].sort((x, y) => x - y), h = v.length >> 1; return v.length % 2 ? v[h] : (v[h - 1] + v[h]) / 2; };
+    const avgE = med(done.map((c) => c.entries));
+    const avgM = med(done.map((c) => c.minutes));
+    const ratio = (c: Cycle) => c.firstLot > 0 ? c.biggestLot / c.firstLot : 1;
+    const medRatio = med(a.map(ratio));
+    const dds = a.map((c) => c.maxDrawdown).filter((x): x is number => x !== null && x < 0);
+    const avgDD = dds.length ? dds.reduce((x, y) => x + y, 0) / dds.length : 0;
+    const minDD = dds.length ? Math.min(...dds) : 0;
+    const maxE = Math.max(...a.map((c) => c.entries));
+    const best = n ? Math.max(...done.map((c) => c.pnl)) : 0, worst = n ? Math.min(...done.map((c) => c.pnl)) : 0;
+    for (const c of a) {
+      const j: string[] = [];
+      if (c.end === null) j.push(`abhi chal rahi — ${c.openNow} trade khuli (${c.openLots} lot), ${hm(c.minutes)} se`);
+      else if (c.status === "munafa") j.push(`munafe mein band: ${c.pnl}${c.closeNote ? ` (${c.closeNote})` : ""}`);
+      else if (c.status === "nuksaan") j.push(`nuksaan mein band: ${c.pnl}${c.closeNote ? ` (${c.closeNote})` : ""}`);
+      else j.push("barabar par band");
+      if (n >= 3) {
+        if (c.entries >= avgE * 1.5 && c.entries - avgE >= 2) j.push(`aam se zyada step: ${c.entries} (aam taur par ${r2(avgE)})`);
+        if (c.end !== null && c.minutes >= avgM * 1.5 && c.minutes - avgM >= 15) j.push(`lambi chali: ${hm(c.minutes)} (aam taur par ${hm(Math.round(avgM))})`);
+        else if (c.end !== null && c.minutes <= avgM * 0.5 && avgM >= 10) j.push(`jaldi poori hui: ${hm(c.minutes)} (aam taur par ${hm(Math.round(avgM))})`);
+        if (c.end !== null && c.pnl === best && best > 0) j.push("is daayre ki sabse badi kamai wali cycle");
+        if (c.end !== null && c.pnl === worst && worst < 0) j.push("is daayre ka sabse bada nuksaan");
+      }
+      if (a.length >= 2 && c.entries === maxE && c.entries > 1 && !(n >= 3 && c.entries >= avgE * 1.5 && c.entries - avgE >= 2)) j.push("is daayre mein sabse zyada step");
+      if (c.maxDrawdown !== null && c.maxDrawdown < 0) {
+        if (dds.length >= 2 && c.maxDrawdown === minDD) j.push(`sabse gehra drawdown: ${c.maxDrawdown}`);
+        else if (dds.length >= 3 && c.maxDrawdown <= avgDD * 1.5) j.push(`aam se gehra drawdown: ${c.maxDrawdown} (ausat ${r2(avgDD)})`);
+      }
+      if (ratio(c) >= 4 && (a.length < 3 || ratio(c) >= medRatio * 2)) j.push(`lot ${r2(ratio(c))} guna tak badha (${c.firstLot} → ${c.biggestLot})${a.length >= 3 ? ` — aam taur par ${r2(medRatio)} guna` : ""}`);
+      const gross = c.pnl - c.costs;
+      if (c.end !== null && gross > 0 && c.costs < 0 && -c.costs >= gross * 0.3) j.push(`kharche (commission/swap) ne kamai ka ${Math.round((-c.costs / gross) * 100)}% khaya`);
+      if (c.partial) j.push("shuru ka data nahi tha (Reporter baad mein laga) — aankde adhoore");
+      c.jaanch = j;
+    }
+  }
 }

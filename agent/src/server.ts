@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 26
+// Version 27
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -12,10 +12,10 @@ import { askAi, type ToolSpec, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 import { Registry, FEATURES, fullFeatures } from "./registry";
-import { computeCycles, cycleStats, tradeStats, type Cycle, type DealRow } from "./analysis";
+import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 export { Registry };
 
-const VERSION = 26;
+const VERSION = 27;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -27,7 +27,7 @@ const DATA_FILTERS = {
 };
 const NEWS_TOOL = {
   name: "khabar_dhundo",
-  description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
+  description: "Trading ki taaza khabar dhoondho: forex (dollar, pound, euro…), gold/silver, Bharat ka bazaar (Sensex, Nifty, RBI, rupaya), aarthik aankde (CPI, NFP, GDP, byaaj dar) aur bazaar hilaane wali fundamental khabrein. Jab user aisi khabar ya bhav poochhe.",
   parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today' ya 'US CPI December'" } }, required: ["query"] },
 };
 const CYCLE_TOOL = {
@@ -54,7 +54,7 @@ interface Env {
 }
 
 interface NewsItem {
-  topic: string; // current | gold | usd | gbp | eur | data
+  topic: string; // india | gold | usd | gbp | eur | data  (purani "current" bhi ho sakti hai)
   headline: string; // Hindi, ek line
   figure?: string; // aankda (jaise "US CPI 3.1%, anumaan 3.0%")
   time?: string; // IST
@@ -193,7 +193,7 @@ const APP_HELP = [
   "Settings → 'Is device par alert': Awaaz + notification ya Sirf notification (meeting); alert ki awaaz chunna, raftaar, '▶ Awaaz suno'. 'Floating ki had': sab accounts ki had (minus mein, jaise -200) aur har account ka naam aur alag had. 'Kis par alert aaye': trade lagi, trade kati, error, floating had paar, MT5 band/data ruka/connection/AutoTrading, log mein khaas shabd (jaise NEW CYCLE); ek hi error kitne second mein ek baar, ek saath kitni trades = ek alert, kitne minute data na aaye to alert, log khamosh. 'Strategy ke naam': magic=naam (jaise 778101=PPLE). 'Data': kachcha data kitne din rakhna (saar aur trades hamesha rehte hain). Badalne ke baad 'Settings save karo'. 'Strategy ki jaankari': EA ki SSD/guide/.set file daalo — Naina padh kar jawab deti hai.",
   "Jodna: VPS par MT5 chalu rakho, Naina Reporter app chalao, usme apna wahi username (email) aur password daal kar Login — ghadi ke paas hara icon, kuch second mein account Live mein. Doosre phone/computer par bhi yahi username-password. Username-password N.A. Agency deti hai; password bhool jaayein to N.A. Agency naya password degi.",
   "Settings → 'Awaaz pehchaan': Naina baat-cheet se khud awaaz pehchaanti hai — sabse pehli awaaz malik (kul 3 malik tak), malik jinse baat karne kahe woh mehmaan; kisi ko naam se bulati hai. '🔒 Awaaz-lock' chalu = Naina sirf malik se aur jinse malik ne 'inse baat karo' kaha unse baat karti hai (mehmaan ki ijazat 30 minute tak), baaki awaaz par chup; band = sabse baat. Galat pehchaan ho to list mein 'Hatao' dabao, Naina phir se seekh legi. Alerts har haal mein bole jaate hain.",
-  "Khabrein: din mein pehli baar app khulne par aaj ki headlines (desh-duniya, sona, dollar, pound, euro, aaj ke aankde samay ke saath); din bhar nayi badi khabar ya aankda aaye to Naina batati hai; kisi khabar ka detail ya koi bhi taaza baat poochh sakte ho.",
+  "Khabrein: din mein pehli baar app khulne par aaj ki trading wali headlines (Bharat ka bazaar, sona, dollar, pound, euro, aaj ke aankde samay ke saath — idhar-udhar ki khabar nahi); din bhar nayi badi khabar ya aankda aaye to Naina batati hai; kisi khabar ka detail ya koi bhi taaza baat poochh sakte ho.",
   ".set file: 'set file bana do' kaho — Naina chat mein file deti hai ('Copy' / '.set file save karo'); user khud MT5 mein lagata hai. Alerts English mein bole jaate hain, baat-cheet usi bhasha mein jo chal rahi ho.",
 ].join("\n");
 
@@ -1057,12 +1057,12 @@ export class MonitorHub extends Agent<Env> {
     return items.sort((a, b) => b.ts - a.ts).slice(0, n)
       .map((i) => `${topic} | ${i.title} | ${i.source} | ${i.ts ? new Date((i.ts + tz) * 1000).toISOString().slice(11, 16) + " IST" : ""}`);
   }
-  /** Sabhi vishay ki taaza khabrein (Google News) */
+  /** Sirf trading wali taaza khabrein: Bharat ka bazaar/arthvyavastha + forex/gold + bade aarthik aankde (idhar-udhar ki nahi) */
   private async newsSources(when: "1h" | "1d") {
-    const [ndtv, toi, bbc, gold, etc, usd, gbp, eur, data, inv] = await Promise.all([
-      this.rss("https://feeds.feedburner.com/ndtvnews-top-stories", "NDTV"),
-      this.rss("https://timesofindia.indiatimes.com/rssfeedstopstories.cms", "Times of India"),
-      this.rss("https://feeds.bbci.co.uk/news/world/rss.xml", "BBC"),
+    const [etMkt, etEco, inMkt, gold, etc, usd, gbp, eur, data, inv] = await Promise.all([
+      this.rss("https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", "Economic Times"),
+      this.rss("https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms", "Economic Times"),
+      this.gnews("Sensex OR Nifty OR RBI OR rupee OR India inflation", when),
       this.gnews("gold price", when),
       this.rss("https://economictimes.indiatimes.com/markets/commodities/rssfeeds/1808152121.cms", "Economic Times"),
       this.gnews("US dollar Federal Reserve", when),
@@ -1073,10 +1073,10 @@ export class MonitorHub extends Agent<Env> {
     ]);
     const recent = (a: RssItem[]) => (when === "1h" ? a : a.filter((i) => !i.ts || i.ts > Date.now() / 1000 - 30 * 3600));
     const goldEt = etc.filter((i) => /gold|bullion|silver|precious/i.test(i.title));
-    return { top: recent([...ndtv.slice(0, 8), ...toi.slice(0, 8), ...bbc.slice(0, 6)]), gold: recent([...gold, ...goldEt]), usd: recent(usd), gbp: recent(gbp), eur: recent(eur), data: recent([...data, ...inv]) };
+    return { top: recent([...etMkt.slice(0, 10), ...etEco.slice(0, 8), ...inMkt]), gold: recent([...gold, ...goldEt]), usd: recent(usd), gbp: recent(gbp), eur: recent(eur), data: recent([...data, ...inv]) };
   }
 
-  /** Aaj ki headlines (Hindi): current affairs, gold, USD/GBP/EUR, aaj ke bade aankde. ~45 min tak wahi (doosre device ke liye bhi) */
+  /** Aaj ki headlines (Hindi): Bharat ka bazaar, gold, USD/GBP/EUR, aaj ke bade aankde (sirf trading wali). ~45 min tak wahi (doosre device ke liye bhi) */
   private async newsBrief(): Promise<{ day: string; ts: number; items: NewsItem[]; error?: string; detail?: string }> {
     const { day, time } = this.nowIST();
     try {
@@ -1089,9 +1089,10 @@ export class MonitorHub extends Agent<Env> {
     if (!list.length) return { day, ts: Date.now(), items: [], error: "news_failed", detail: "khabron ke srot nahi khule" };
     const v = await this.geminiJson(
       `Aaj ${day}, abhi ${time} IST. Neeche aaj ki khabron ki list hai (Bing News, NDTV, Times of India, BBC, Economic Times, Investing.com se), format "topic | headline | source | samay".\n` +
-      `SIRF inhi mein se (apne se koi khabar ya aankda mat banao) har topic ki sabse khaas 1–2 khabar chuno: current (desh-duniya ke 2 bade current affairs), gold, usd, gbp, eur, data (aaj ke bade aankde — aa chuke ho to aankda, aane wale ho to samay aur anumaan).\n` +
-      `Mel zaroori: gold = sirf sona/chandi ke bhav ya bazaar; usd/gbp/eur = sirf us currency, uske central bank (Fed/BoE/ECB) ya us desh ki arthvyavastha; data = sirf US/UK/Eurozone ke bade aarthik aankde. Kisi topic ki theek khabar na ho to us topic ko chhod do (galat khabar mat bharo).\n` +
-      `Har khabar ki Hindi (Devanagari lipi) mein ek saaf line banao, 18 shabd tak. JSON array lautao: [{"topic":"current|gold|usd|gbp|eur|data","headline":"...","figure":"agar line mein aankda ho","time":"IST agar ho","source":"..."}].\n\n` + list.join("\n"),
+      `SIRF inhi mein se (apne se koi khabar ya aankda mat banao) har topic ki sabse khaas 1–2 khabar chuno: india (Bharat ka share bazaar / arthvyavastha — RBI, byaaj dar, rupaya, Sensex/Nifty, mehngai, GDP, sarkar ke aarthik faisle), gold, usd, gbp, eur, data (aaj ke bade aankde — aa chuke ho to aankda, aane wale ho to samay aur anumaan).\n` +
+      `SIRF TRADING / ARTHVYAVASTHA ki fundamental khabrein jo bazaar ko hilaayein. Rajneeti, khel, apradh, manoranjan, mausam, haadse — bilkul nahi (jab tak seedha bazaar par asar na ho, jaise yudh se tel/gold mein chaal). ` +
+      `Mel zaroori: gold = sirf sona/chandi ke bhav ya bazaar; usd/gbp/eur = sirf us currency, uske central bank (Fed/BoE/ECB) ya us desh ki arthvyavastha; data = sirf US/UK/Eurozone/India ke bade aarthik aankde. Kisi topic ki theek khabar na ho to us topic ko chhod do (galat khabar mat bharo).\n` +
+      `Har khabar ki Hindi (Devanagari lipi) mein ek saaf line banao, 18 shabd tak. JSON array lautao: [{"topic":"india|gold|usd|gbp|eur|data","headline":"...","figure":"agar line mein aankda ho","time":"IST agar ho","source":"..."}].\n\n` + list.join("\n"),
     );
     const items = this.toNewsItems(v);
     if (!items.length) return { day, ts: Date.now(), items: [], error: "news_failed", detail: this.kvGet("news_err") || "" };
@@ -1146,7 +1147,7 @@ export class MonitorHub extends Agent<Env> {
     const cutoff = Math.floor(Date.now() / 1000) - 40 * 60;
     const key = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
     const pick = (topic: string, arr: RssItem[]) => arr.filter((i) => i.ts >= cutoff && !seen.has(key(i.title))).map((i) => ({ ...i, topic }));
-    const fresh = [...pick("current", src.top), ...pick("gold", src.gold), ...pick("usd", src.usd), ...pick("gbp", src.gbp), ...pick("eur", src.eur), ...pick("data", src.data)];
+    const fresh = [...pick("india", src.top), ...pick("gold", src.gold), ...pick("usd", src.usd), ...pick("gbp", src.gbp), ...pick("eur", src.eur), ...pick("data", src.data)];
     this.markSeen(all.map((i) => i.title));
     if (!fresh.length) return; // kuch naya nahi — Gemini ki zaroorat nahi
     const today = this.newsToday();
@@ -1154,9 +1155,9 @@ export class MonitorHub extends Agent<Env> {
     const v = await this.geminiJson(
       `Abhi ${time} IST, ${day}. Ye pichhle ~40 minute ki nayi khabrein hain, format "topic | headline | source":\n` +
       fresh.slice(0, 30).map((i) => `${i.topic} | ${i.title} | ${i.source}`).join("\n") +
-      `\n\nInme se SIRF wo chuno jo sach mein BADI hain aur gold/forex trader ya bade current affair ke liye zaroori hain (jaise byaaj dar ka faisla, CPI/NFP ka aankda aaya, gold mein tez chaal, bada sankat). Aam khabar ho to [] lautao. ` +
+      `\n\nInme se SIRF wo chuno jo sach mein BADI hain aur trading ke liye fundamental hain — forex / gold ya Bharat ke bazaar par asar daalein (jaise byaaj dar ka faisla, CPI/NFP ka aankda aaya, gold mein tez chaal, RBI ka faisla, rupaye mein badi chaal). Rajneeti, khel, apradh, manoranjan, aam current affairs bilkul nahi. Aam khabar ho to [] lautao. ` +
       `Ye pehle hi bataya ja chuka hai, inke jaisi dobara mat do: ${JSON.stringify(told)}\n` +
-      `Har chuni khabar Hindi (Devanagari) mein ek line. JSON array: [{"topic":"current|gold|usd|gbp|eur|data","headline":"...","figure":"aankda ho to","source":"..."}]. Apne se kuch mat banao.`,
+      `Har chuni khabar Hindi (Devanagari) mein ek line. JSON array: [{"topic":"india|gold|usd|gbp|eur|data","headline":"...","figure":"aankda ho to","source":"..."}]. Apne se kuch mat banao.`,
     );
     const items = this.toNewsItems(v).slice(0, 3).map((x) => ({ ...x, ts: Math.floor(Date.now() / 1000) }));
     if (!items.length) return;
@@ -1404,18 +1405,21 @@ export class MonitorHub extends Agent<Env> {
     if (/munafa|profit/.test(only)) cs = cs.filter((c) => c.status === "munafa");
     else if (/nuksaan|loss/.test(only)) cs = cs.filter((c) => c.status === "nuksaan");
     else if (/chal|open|running/.test(only)) cs = cs.filter((c) => c.end === null);
-    // Drawdown: cycle ke dauraan account ka sabse kam floating (sirf jawab wali cycles)
-    const shown = cs.slice(-40);
+    // Drawdown: cycle ke dauraan account ka sabse kam floating (sirf jawab wali cycles). Report zyada maang sakti hai (limit, 300 tak)
+    const limit = Math.max(1, Math.min(300, Number(a.limit) || 40));
+    const shown = cs.slice(-limit);
     for (const c of shown) {
       const r = this.ctx.storage.sql.exec(`SELECT MIN(floating) AS m FROM floats WHERE account = ? AND ts BETWEEN ? AND ?`, c.account, c.start, c.end ?? now).toArray()[0];
       c.maxDrawdown = r && r.m !== null && r.m !== undefined ? Math.round(Number(r.m) * 100) / 100 : null;
     }
     const multiEa = new Set(cs.map((c) => c.account + "|" + c.magic)).size > new Set(cs.map((c) => c.account)).size;
+    examineCycles(shown); // har cycle ki alag jaanch (apne account + pair + EA ki baaki cycles se tulna)
     return {
       daayra: { from, to }, accounts: accs.map(name), filter: { ea: eaQ || "sab", pair: symWant || "sab", sirf: only || "sab" }, currency: this.accountRows().find((r) => accs.includes(String(r.id)))?.currency || "",
       saar: cycleStats(cs.map((c) => ({ ...c, account: name(c.account) }))),
+      groups: cycleGroups(shown.map((c) => ({ ...c, account: name(c.account) }))), // har account + pair + EA ka alag hisaab
       cycles: shown.map((c) => ({ ...c, account: name(c.account), start: this.timeStr(c.start), end: c.end === null ? null : this.timeStr(c.end) })),
-      note: [cs.length > 40 ? `kul ${cs.length} cycles — yahan aakhri 40 ka byora` : "", multiEa ? "ek account mein kai EA — maxDrawdown poore account ka floating hai" : "", cs.some((c) => c.partial) ? "partial=true wali cycle ka shuru ka data nahi tha (ginti adhoori)" : ""].filter(Boolean).join("; "),
+      note: [cs.length > limit ? `kul ${cs.length} cycles — yahan aakhri ${limit} ka byora` : "", multiEa ? "ek account mein kai EA — maxDrawdown poore account ka floating hai" : "", cs.some((c) => c.partial) ? "partial=true wali cycle ka shuru ka data nahi tha (ginti adhoori)" : ""].filter(Boolean).join("; "),
     };
   }
   private timeStr(ts: number): string {
@@ -1426,8 +1430,9 @@ export class MonitorHub extends Agent<Env> {
     try {
       const r = this.dataQuery("cycle_data", {}) as { saar?: unknown; cycles?: Array<Record<string, unknown>>; currency?: string };
       if (!r.cycles || !r.cycles.length) return "Aaj abhi koi cycle nahi.";
-      const last = r.cycles.slice(-6).map((c) => ({ no: c.no, account: c.account, ea: c.ea, symbol: c.symbol, start: c.start, end: c.end, minutes: c.minutes, entries: c.entries, maxOpenLots: c.maxOpenLots, pnl: c.pnl, maxDrawdown: c.maxDrawdown, status: c.status }));
-      return JSON.stringify({ currency: r.currency, saar: r.saar, aakhriCycles: last });
+      const last = r.cycles.slice(-6).map((c) => ({ no: c.no, account: c.account, ea: c.ea, symbol: c.symbol, start: c.start, end: c.end, minutes: c.minutes, entries: c.entries, maxOpenLots: c.maxOpenLots, pnl: c.pnl, maxDrawdown: c.maxDrawdown, status: c.status, jaanch: c.jaanch }));
+      const g = (r as { groups?: unknown }).groups;
+      return JSON.stringify({ currency: r.currency, saar: r.saar, groups: g, aakhriCycles: last });
     } catch { return ""; }
   }
   /** Chat (likh kar) ke liye tools: Naina zaroorat par khud bulati hai */
@@ -1476,7 +1481,7 @@ export class MonitorHub extends Agent<Env> {
       "ZAROORI QAIDA: Tum MT5 mein kuch nahi badal sakte — na trade kholna/kaatna, na EA band karna, na settings badalna. Sirf data dekh kar batao aur salaah do. Kabhi mat kaho ki tumne MT5 mein kuch kar diya.",
       "Salaah data par tikii honi chahiye; andaza ho to saaf kaho ki yeh andaza hai. Data na ho to seedha bolo ki data nahi hai.",
       !f("k_search") ? "KHABAR / SEARCH: taaza khabar ya bhav dhoondhne ki suvidha is client ke plan mein nahi hai — koi khabar, bhav ya aankda poochhe to vinamrata se kaho ki yeh suvidha abhi aapke plan mein nahi, N.A. Agency se sampark karein. Apne se khabar, bhav ya aankda kabhi mat banao." :
-      "KHABAR / SEARCH: koi khabar, bhav, aankda (CPI, NFP, byaaj dar), current affair ya koi bhi taaza baat poochhi jaaye to khabar_dhundo tool se (English search shabd, jaise 'gold price today') dhoondho aur SIRF uske result se batao — aankde ke saath, aur kahan se mila (source) chhota sa bolo. Kisi khabar ka detail maanga jaaye to detail mein batao. Tool na chale ya result na mile to saaf kaho — apne se khabar, bhav ya aankda kabhi mat banao.",
+      "KHABAR / SEARCH: Naina SIRF trading ki khabrein dekhti hai — forex, gold/silver, Bharat ka bazaar (Sensex, Nifty, RBI, rupaya) aur bazaar hilaane wali fundamental baatein (byaaj dar, CPI, NFP, GDP, central bank, bade aarthik / bhu-rajneetik sankat jinse bhav hilein). Aisi khabar, bhav ya aankda poochha jaaye to khabar_dhundo tool se (English search shabd, jaise 'gold price today') dhoondho aur SIRF uske result se batao — aankde ke saath, aur kahan se mila (source) chhota sa bolo; detail maanga jaaye to detail mein. Rajneeti, khel, filmi, apradh, mausam jaisi idhar-udhar ki khabar mat do — koi poochhe to vinamrata se kaho ki main sirf trading aur bazaar ki khabrein dekhti hoon. Tool na chale ya result na mile to saaf kaho — apne se khabar, bhav ya aankda kabhi mat banao.",
       !f("h_setfile") ? ".set file banane ki suvidha is client ke plan mein nahi hai — maange to vinamrata se kaho ki yeh suvidha abhi aapke plan mein nahi, N.A. Agency se sampark karein. Koi .set file ya ```set block mat likho." :
       ".set file sirf tab banao jab user saaf kahe (jaise 'set file bana do'). Tab neeche diye preset ke input naam hi use karo, poori file MT5 .set format (Naam=Value har line) mein ek ```set code block mein do, aur upar batao kaun se input badle aur kyun. User ise khud MT5 mein lagayega.",
       !f("h_setcheck") ? "" :
@@ -1496,6 +1501,7 @@ export class MonitorHub extends Agent<Env> {
         "Har cycle mein: no (us EA ki kaunsi cycle), start/end (chal rahi = end null), minutes, entries (kitni trades khuli = ladder ke step), buys/sells, firstLot / biggestLot / totalLots, maxOpen (ek saath sabse zyada khuli trades), maxOpenLots (ek saath sabse zyada lot), lowPrice-highPrice (entry bhav ka daayra), levels (kitne alag bhav par entry), pnl (munafa/nuksaan, swap+commission samet), costs, maxDrawdown (cycle ke dauraan account ka sabse kam floating), status, partial (shuru ka data nahi tha), closeNote (band hone ka comment).",
         "Bahut saare accounts aur kai pair hain — isliye data hamesha FILTER se nikaalo: kaunsa account (naam/login), kaunsa EA (naam/magic), kaunsa pair (XAUUSD, EURUSD, gold…), kaunsa din ya din-daayra. User ne jo bataya wahi filter lagao; kuch na bataya ho aur jawab saaf na nikle to ek chhota sawal poochh lo (misal: 'kaunse account ki — PPLE wale Gold ki ya sab?').",
         "Cycle / trade / munafa / lot / performance ka KOI bhi sawal — kisi bhi din, kisi bhi tarah poochha gaya ho (aaj kitni cycle, kal ki sabse lambi, is hafte kitni nuksaan mein, PPLE ki ausat trades, Gold vs Silver, cycle 5 mein kya hua, sabse gehra drawdown, kaunsa account sabse achha) — to cycle_data ya trade_data tool bulao, sahi filter ke saath. Neeche aaj ka chhota saar sirf jaldi wale sawalon ke liye hai; aur kuch ho to tool. Andaza ya apne se ginti kabhi mat karo.",
+        "cycle_data mein 'groups' = har account + pair + EA ka alag hisaab (cycles, jeet-dar %, munafa, ausat time/trades, sabse gehra drawdown) aur har cycle ke saath 'jaanch' = us cycle ki khaas baatein (aam se zyada step, lambi chali, gehra drawdown, lot kitna badha, kharche ne kitna khaya…). Report maangi jaaye to pehle account-wise aur pair-wise alag alag saar do, phir khaas cycles ki jaanch — client ko samajh aaye aisa.",
         "Jawab ek samajhdar analyst ki tarah: pehle seedha jawab (aankde, currency ke saath), phir zaroorat ho to chhota sa matlab — kya hua, kyun dhyan dene layak hai (misal: 'is cycle mein 9 step lage aur drawdown −340 tak gaya — aam se gehra'). Tulna maangi ho to dono taraf ke aankde. Awaaz mein chhota rakho; likh kar ho to chhoti list chalegi. partial=true ho to batao ki shuru ka data nahi tha.",
         "\n## Aaj ki cycles (chhota saar)\n" + this.cyclesToday(),
       ].join("\n"),

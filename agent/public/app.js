@@ -1,9 +1,9 @@
-// Naina app — Version 26
+// Naina app — Version 27
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -34,6 +34,7 @@ function applyFeatures(changed) {
   const col = (id, on) => { const el = $(id) && $(id).closest(".rcol"); if (el) el.hidden = !on; };
   col("sideAcc", F("live")); col("hudToday", F("report")); col("hudAlerts", F("alertlist"));
   $("repTrades").hidden = !F("trades");
+  $("repCycles").hidden = !(F("report") || F("trades"));
   // Baat-cheet: likhne ki jagah (n_text), 🎤 / Mute / Mic (n_voice)
   $("chatIn").hidden = !F("n_text"); $("sendBtn").hidden = !F("n_text");
   for (const id of ["micBtn", "listenBtn", "micToggle", "listenInfo"]) $(id).hidden = !F("n_voice");
@@ -192,7 +193,7 @@ function onMsg(m) {
 
 // ---------- Khabrein (Hindi): din mein pehli baar khulne par headlines; beech mein nayi badi khabar / aankda ----------
 const NEWS = { asked: false, brief: null, pending: "" };
-const NEWS_TOPIC = { current: "Desh-duniya", gold: "Sona", usd: "Dollar", gbp: "Pound", eur: "Euro", data: "Aankde" };
+const NEWS_TOPIC = { india: "Bharat bazaar", current: "Bazaar", gold: "Sona", usd: "Dollar", gbp: "Pound", eur: "Euro", data: "Aankde" };
 function newsLine(n) { return `${NEWS_TOPIC[n.topic] || "Khabar"}: ${n.headline}${n.figure ? " (" + n.figure + ")" : ""}${n.time && !n.figure ? " — " + n.time : ""}`; }
 function newsAsAlert(n) { return { id: "n" + n.ts + Math.random().toString(36).slice(2, 5), ts: n.ts, account: "", kind: "news", text: newsLine(n) }; }
 /** Is device par aaj pehli baar khula? Tab headlines maango */
@@ -439,7 +440,7 @@ function liveOpen() {
       // Khabar / bhav / aankde: Naina khud "khabar_dhundo" bulati hai — server Google News se dhoondh kar deta hai
       ...liveTools([...DATA_TOOLS, {
         name: "khabar_dhundo", need: "k_search",
-        description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
+        description: "Trading ki taaza khabar dhoondho: forex (dollar, pound, euro…), gold/silver, Bharat ka bazaar (Sensex, Nifty, RBI, rupaya), aarthik aankde (CPI, NFP, GDP, byaaj dar) aur bazaar hilaane wali fundamental khabrein. Jab user aisi khabar ya bhav poochhe.",
         parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today'" } }, required: ["query"] },
       }, {
         // Awaaz pehchaan: naam + awaaz yaad rakhna (malik / mehmaan)
@@ -1147,7 +1148,8 @@ $("unlockBtn").onclick = () => {
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
 };
 // Page par pehla click/tap hi kaafi: alag se "Awaaz chalu karo" dabane ki zaroorat nahi
-document.addEventListener("pointerdown", () => { if (!isAndroid && S.tok && !S.voiceUnlocked && (S.mode === "voice" || LS.on)) unlockAudio(); }, true);
+// "click" par (pointerdown par nahi): banner hatne se page khisakta tha aur pehla click galat jagah lagta tha — ab jo dabaya wahi chalta hai
+document.addEventListener("click", () => { if (!isAndroid && S.tok && !S.voiceUnlocked && (S.mode === "voice" || LS.on)) unlockAudio(); }, true);
 $("voiceSel").onchange = () => store.set("alertVoice", $("voiceSel").value);
 $("rate").value = store.get("rate", "1"); $("rateV").textContent = Number($("rate").value).toFixed(1);
 $("rate").oninput = () => { store.set("rate", $("rate").value); $("rateV").textContent = Number($("rate").value).toFixed(1); };
@@ -1275,8 +1277,8 @@ function renderDays() {
   $("repDay").innerHTML = days.map((d) => `<option value="${esc(d)}">${d === t ? "Aaj (" + esc(d) + ")" : esc(d)}</option>`).join("");
   if (cur && days.includes(cur)) $("repDay").value = cur;
 }
-function requestReport() { if (!F("report")) return; $("tradeBody").hidden = true; $("repBody").hidden = false; $("repBody").innerHTML = '<p class="muted">Report aa rahi hai…</p>'; sendWs({ t: "get_report", day: $("repDay").value || todayStr() }); }
-$("repDay").onchange = requestReport;
+function requestReport() { if (!F("report")) return; $("tradeBody").hidden = true; $("cycBody").hidden = true; $("repBody").hidden = false; $("repBody").innerHTML = '<p class="muted">Report aa rahi hai…</p>'; sendWs({ t: "get_report", day: $("repDay").value || todayStr() }); }
+$("repDay").onchange = () => { if (!$("cycBody").hidden) cycLoad(); else requestReport(); };
 $("repTrades").onclick = () => { sendWs({ t: "get_trades", day: $("repDay").value || todayStr() }); };
 function renderReport(day, items) {
   if (!items.length) { $("repBody").innerHTML = `<p class="empty">${esc(day)} ka koi data nahi.</p>`; return; }
@@ -1298,8 +1300,77 @@ function renderReport(day, items) {
     </div>`;
   }).join("");
 }
+// ---------- Cycles ki jaanch: har account + pair + EA ka alag hisaab, har cycle ki alag jaanch (client ko report) ----------
+const CYC = { last: null, pairs: [] };
+function cycOpen() {
+  $("repBody").hidden = true; $("tradeBody").hidden = true; $("cycBody").hidden = false;
+  const accs = [...S.accounts.values()];
+  const cur = $("cycAcc").value;
+  $("cycAcc").innerHTML = '<option value="">Saare accounts</option>' + accs.map((a) => `<option value="${esc(a.login)}">${esc(a.name)}</option>`).join("");
+  if (cur) $("cycAcc").value = cur;
+  cycLoad();
+}
+function cycDays() {
+  const day = $("repDay").value || todayStr(), r = $("cycRange").value;
+  if (r === "day") return { from: day, to: day };
+  const d = new Date(todayStr() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - (Number(r) - 1));
+  return { from: d.toISOString().slice(0, 10), to: todayStr() };
+}
+async function cycLoad() {
+  $("cycOut").innerHTML = '<p class="muted">Cycles nikal rahi hoon…</p>';
+  const args = { ...cycDays(), account: $("cycAcc").value, pair: $("cycPair").value, limit: 300 };
+  const r = await dataQueryReq("cycle_data", args);
+  CYC.last = r; renderCycles(r);
+}
+const hmTxt = (min) => min >= 60 ? `${Math.floor(min / 60)}g ${min % 60}m` : `${min}m`;
+function renderCycles(r) {
+  if (!r || r.error) { $("cycOut").innerHTML = `<p class="empty">${esc((r && r.error) || "Data nahi mila")}</p>`; return; }
+  const cur = r.currency || "";
+  // Pair ki list (pehli baar saare pair dikhte hain)
+  if (!$("cycPair").value) {
+    const pairs = [...new Set((r.groups || []).map((g) => g.symbol))].sort();
+    if (pairs.join() !== CYC.pairs.join()) { CYC.pairs = pairs; $("cycPair").innerHTML = '<option value="">Saare pair</option>' + pairs.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join(""); }
+  }
+  const sa = r.saar || {};
+  const head = `<div class="sum"><h3>${esc(r.daayra.from === r.daayra.to ? r.daayra.from : r.daayra.from + " → " + r.daayra.to)} · ${sa.cycles || 0} cycles</h3>
+    <div class="kv">
+      <div><small>Poori / chal rahi</small><b>${sa.poori || 0} / ${sa.chalRahi || 0}</b></div>
+      <div><small>Munafa / nuksaan</small><b><span class="pos">${sa.munafa || 0}</span> / <span class="neg">${sa.nuksaan || 0}</span></b></div>
+      <div><small>Kul munafa</small><b class="${(sa.kulPnl || 0) < 0 ? "neg" : "pos"}">${money(sa.kulPnl || 0, cur)}</b></div>
+      <div><small>Ausat time</small><b>${hmTxt(sa.ausatMinute || 0)}</b></div>
+      <div><small>Ausat trades / cycle</small><b>${esc(sa.ausatTrades || 0)}</b></div>
+      <div><small>Kharcha (comm./swap)</small><b class="neg">${money(sa.kulKharcha || 0, cur)}</b></div>
+    </div>${r.note ? `<p class="muted small">${esc(r.note)}</p>` : ""}</div>`;
+  const byGroup = new Map();
+  for (const c of r.cycles || []) { const k = `${c.account} · ${c.symbol} · ${c.ea}`; if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(c); }
+  const groups = (r.groups || []).map((g) => {
+    const cs = (byGroup.get(g.key) || []).slice().reverse(); // naye pehle
+    const rows = cs.map((c) => `<div class="cyc ${c.status === "nuksaan" ? "bad" : c.status === "munafa" ? "good" : "run"}">
+      <div class="cyc-h"><b>Cycle #${c.no}</b><span>${esc(c.start)} → ${c.end ? esc(c.end.slice(11)) : "chal rahi"}</span><b class="${c.pnl < 0 ? "neg" : "pos"}">${money(c.pnl, cur)}</b></div>
+      <div class="cyc-m">${c.entries} trades (${c.buys}B/${c.sells}S) · ${hmTxt(c.minutes)} · lot ${esc(c.firstLot)}→${esc(c.biggestLot)} · ek saath ${esc(c.maxOpenLots)} lot${c.maxDrawdown !== null ? ` · drawdown ${money(c.maxDrawdown)}` : ""} · bhav ${esc(c.lowPrice)}–${esc(c.highPrice)}</div>
+      ${(c.jaanch || []).length ? `<ul class="cyc-j">${c.jaanch.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    </div>`).join("");
+    return `<details class="sum cycg" open><summary><b>${esc(g.account)} · ${esc(g.symbol)}</b> <span class="tag">${esc(g.ea)}</span>
+      <span class="muted small">${g.cycles} cycles · jeet ${g.jeetDar}% · <span class="${g.pnl < 0 ? "neg" : "pos"}">${money(g.pnl, cur)}</span></span></summary>
+      <div class="kv">
+        <div><small>Munafa / nuksaan / chal rahi</small><b>${g.munafa} / ${g.nuksaan} / ${g.chalRahi}</b></div>
+        <div><small>Ausat munafa / cycle</small><b class="${g.ausatPnl < 0 ? "neg" : "pos"}">${money(g.ausatPnl, cur)}</b></div>
+        <div><small>Ausat time · trades</small><b>${hmTxt(g.ausatMinute)} · ${esc(g.ausatTrades)}</b></div>
+        <div><small>Sabse badi kamai</small><b class="pos">${g.sabseBadaMunafa === null ? "—" : money(g.sabseBadaMunafa, cur)}</b></div>
+        <div><small>Sabse bada nuksaan</small><b class="neg">${g.sabseBadaNuksaan === null ? "—" : money(g.sabseBadaNuksaan, cur)}</b></div>
+        <div><small>Sabse gehra drawdown</small><b class="neg">${g.sabseGehraDD === null ? "—" : money(g.sabseGehraDD)}</b></div>
+      </div>
+      ${rows || '<p class="muted small">Is daayre mein iski koi cycle nahi.</p>'}
+    </details>`;
+  }).join("");
+  $("cycOut").innerHTML = head + (groups || '<p class="empty">Is daayre mein koi cycle nahi.</p>');
+}
+$("repCycles").onclick = cycOpen;
+$("cycBack").onclick = () => { $("cycBody").hidden = true; $("repBody").hidden = false; };
+$("cycRange").onchange = cycLoad; $("cycAcc").onchange = () => { $("cycPair").value = ""; cycLoad(); }; $("cycPair").onchange = cycLoad;
+
 function renderTrades(day, rows) {
-  $("tradeBody").hidden = false; $("repBody").hidden = true;
+  $("tradeBody").hidden = false; $("repBody").hidden = true; $("cycBody").hidden = true;
   const name = (id) => S.accounts.get(id)?.name || id;
   $("tradeBody").innerHTML = `<div class="bar"><button id="backRep">← Report par wapas</button></div>
     <p class="muted small">${esc(day)} · ${rows.length} deals</p>

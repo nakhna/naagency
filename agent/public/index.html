@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=26">
+<link rel="stylesheet" href="/app.css?v=27">
 </head>
 <body>
-<!-- Version 26 -->
+<!-- Version 27 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -111,9 +111,18 @@
 
     <!-- 3. Report -->
     <section id="tab-report" class="tab" hidden>
-      <div class="bar"><select id="repDay"></select><button id="repTrades">Trades ki list</button></div>
+      <div class="bar"><select id="repDay"></select><button id="repTrades">Trades ki list</button><button id="repCycles">Cycles ki jaanch</button></div>
       <div id="repBody"></div>
       <div id="tradeBody" hidden></div>
+      <div id="cycBody" hidden>
+        <div class="bar">
+          <button id="cycBack">← Report par wapas</button>
+          <select id="cycRange"><option value="day">Upar chuna din</option><option value="7">Pichhle 7 din</option><option value="30">Pichhle 30 din</option></select>
+          <select id="cycAcc"></select>
+          <select id="cycPair"></select>
+        </div>
+        <div id="cycOut"></div>
+      </div>
     </section>
 
 
@@ -228,6 +237,6 @@
   <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=26"></script>
+<script src="/app.js?v=27"></script>
 </body>
 </html>

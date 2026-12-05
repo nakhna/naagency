@@ -1,5 +1,16 @@
 # Naina — Changelog
 
+## Version 27 — 2026-12-06 (Cycles ki jaanch — client ke liye report; khabrein sirf trading ki)
+- **Report → "Cycles ki jaanch"** (naya button): har **account + pair + EA ka alag hisaab** aur har **cycle ki alag jaanch**
+  - Upar: daayra (upar chuna din / pichhle 7 din / pichhle 30 din), account aur pair chunne ka filter
+  - Har account + pair + EA ka kaard: kitni cycles, jeet-dar %, munafa / nuksaan / chal rahi, ausat munafa, ausat time aur trades, sabse badi kamai / nuksaan, sabse gehra drawdown
+  - Har cycle: kab se kab, kitni trades (Buy/Sell), kitni der, lot kahan se kahan tak, ek saath kitne lot, drawdown, bhav ka daayra, munafa — aur **jaanch** jaise "aam se zyada step: 9 (aam taur par 3)", "lambi chali: 3 ghante 10 min", "sabse gehra drawdown", "lot 256 guna tak badha", "kharche ne kamai ka 40% khaya", "abhi chal rahi — 17 trade khuli"
+  - Tulna "aam taur par" (beech wale aankde) se — ek-do anokhi cycle se baaki ki jaanch nahi bigadti
+- Naina ko bhi yahi group-wise hisaab aur har cycle ki jaanch milti hai — "report do" kaho to pehle account / pair wise saar, phir khaas cycles
+- **Khabrein sirf trading ki**: Bharat ka bazaar (Sensex, Nifty, RBI, rupaya, mehngai), forex (dollar, pound, euro), gold/silver aur bade aarthik aankde — wahi fundamental baatein jo bazaar hilaayein. Rajneeti, khel, filmi, apradh, mausam jaisi idhar-udhar ki khabar nahi (subah ki headlines, din ki badi khabar aur poochhne par dhoondhna — teeno mein)
+- Windows/browser: pehla click galat jagah lagne ki gadbad theek (awaaz chalu karne wala banner hatne se page khisakta tha)
+- Sirf server + web badla — naya APK nahi chahiye
+
 ## Version 26 — 2026-12-06 (Naina ko cycle aur trade data ki gehri samajh)
 - **Cycle ki pehchaan**: ek EA (account + magic + pair) ki ek poori baari — pehli trade khulne se saari band hone tak. Misal: PPLE ne 10:02 par Gold mein pehli Buy kholi, 7 aur trades khuli, 11:40 par sab band = ek cycle
   - Har cycle ka hisaab: kab shuru/khatam, kitni der, kitni trades (ladder ke step), buy/sell, pehla/sabse bada/kul lot, ek saath sabse zyada khuli trades aur lot, entry bhav ka daayra, munafa/nuksaan (swap + commission samet), cycle ke dauraan sabse gehra floating, band hone ka comment; chal rahi cycle bhi
