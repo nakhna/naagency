@@ -25,7 +25,8 @@ function isQuotaOrUnavailable(status: number, body: string): boolean {
   return /RESOURCE_EXHAUSTED|quota|rate limit/i.test(body);
 }
 
-async function askGemini(env: AiEnv, system: string, history: ChatTurn[], search = true): Promise<AiAnswer> {
+// Google Search (grounding) is key par muft mein nahi milta (429) — isliye band; khabrein apne muft sroton se aati hain
+async function askGemini(env: AiEnv, system: string, history: ChatTurn[], search = false): Promise<AiAnswer> {
   const model = env.GEMINI_MODEL || "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
