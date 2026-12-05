@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 13 — 2026-12-05 (Laptop par dheemi awaaz ki asli wajah theek)
+- Wajah mili: page par "Awaaz chalu karo" dabaya nahi gaya tha — isliye "Naina" wala sunna aur tez seedhi baat band thi, aur 🎤 button purane dheeme tareeqe (awaaz → likhna → jawab → bolna, 7+ sec) se chal raha tha
+- **🎤 button ab seedhi tez baat (Gemini Live) shuru karta hai** — awaaz/mic band ho to khud chalu karke; jawab ~1 sec mein, saath saath likha hua
+- **Page par pehla click/tap hi kaafi** — awaaz apne aap chalu, judaav pehle se taiyaar; "Awaaz chalu karo" alag se dabane ki zaroorat nahi
+- Jis browser mein "Naina" naam pehchaanna nahi chalta, wahan bhi mic khulta hai — 🎤 se seedhi baat
+- Mute mein 🎤 pehle jaisa (ek baar record karke bhejna)
+
 ## Version 12 — 2026-12-05 (Mark-LVI Jarvis se seekh)
 - "Chup hue" ki ghadi 0.55 sec (pehle 0.6), shuru ki gaddi 150 ms — bilkul aapke Mark-LVI Jarvis jaisi setting
 - Server: app jaanch ke liye jaani-maani Live models mein se chun sakti hai (gemini-3.8-live / gemini-3.1-flash-live-preview / gemini-2.5-flash-native-audio) — naap mein 3.8-live sabse tez nikla (chup hone ke ~1.4 sec baad awaaz, 0.55 sec khamoshi ki ghadi samet), wahi chalta rahega

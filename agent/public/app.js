@@ -1,9 +1,9 @@
-// Naina app — Version 12
+// Naina app — Version 13
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -552,13 +552,20 @@ function splitForSpeech(text) {
   }
   return out.length ? out : [text];
 }
-$("unlockBtn").onclick = () => {
+/** Browser awaaz/mic sirf kisi click ke baad chalne deta hai — ek baar chalu karo */
+function unlockAudio() {
+  if (S.voiceUnlocked) return;
   S.voiceUnlocked = true; $("unlock").hidden = true;
   gemAudioCtx();
   startListening();
+}
+$("unlockBtn").onclick = () => {
+  unlockAudio();
   speak("Voice alerts are on.", "en-IN", true);
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
 };
+// Page par pehla click/tap hi kaafi: alag se "Awaaz chalu karo" dabane ki zaroorat nahi
+document.addEventListener("pointerdown", () => { if (!isAndroid && S.hub && !S.voiceUnlocked && (S.mode === "voice" || LS.on)) unlockAudio(); }, true);
 $("voiceSel").onchange = () => store.set("alertVoice", $("voiceSel").value);
 $("rate").value = store.get("rate", "1"); $("rateV").textContent = Number($("rate").value).toFixed(1);
 $("rate").oninput = () => { store.set("rate", $("rate").value); $("rateV").textContent = Number($("rate").value).toFixed(1); };
@@ -802,14 +809,16 @@ function stopRec() {
   let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
   if (sendWs({ t: "voice", audio: btoa(bin) })) toast("Sun liya, samajh rahi hoon…");
 }
-$("micBtn").onclick = () => {
+$("micBtn").onclick = async () => {
   if (recState) { stopRec(); return; }
   if (liveConvo()) { toast("Baat chal rahi hai — boliye"); return; }
+  // Browser: awaaz chalu nahi thi to abhi chalu karo aur mic kholo — taaki 🎤 se bhi seedhi (tez) baat ho
+  if (!isAndroid) { unlockAudio(); if (LS.on && !LS.running) await startListening(); }
   // Sunna chal raha ho aur Gemini Live mile to bina naam seedhi baat shuru
   if (liveAvailable() && (isAndroid ? safe(() => bridge.setLive(true)) : LS.running)) {
     LS.convo = true; if (!isAndroid) setListenUi("convo");
     liveBegin([], () => { if (isAndroid) safe(() => bridge.liveFallback(false)); else listenForceConvo(); });
-    toast("Boliye, sun rahi hoon…"); return;
+    hudUpdate(); toast("Boliye, sun rahi hoon…"); return;
   }
   // "Naina" wala sunna chal raha ho to bina naam baat shuru kar do (agli baat apne aap jaayegi)
   if (isAndroid ? safe(() => bridge.forceConvo()) : listenForceConvo()) { toast("Boliye, sun rahi hoon…"); return; }
@@ -874,8 +883,7 @@ $("listenBtn").onclick = () => {
 async function startListening() {
   if (isAndroid || LS.running || !LS.on || document.hidden || !S.hub) return;
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R) { setListenUi("error", 'Is browser mein "Naina" naam se sunna nahi chalta — Edge ya Chrome use karo. 🎤 button chalega.'); return; }
-  if (!S.voiceUnlocked) { setListenUi("off", 'Upar "Awaaz chalu karo" dabao, phir Naina sunne lagegi.'); return; }
+  if (!S.voiceUnlocked) { setListenUi("off", 'Upar "Awaaz chalu karo" dabao (ya page par kahin bhi click karo), phir Naina sunne lagegi.'); return; }
   try { LS.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
   catch { setListenUi("error", "Mic ki ijazat nahi mili"); return; }
   LS.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -885,6 +893,11 @@ async function startListening() {
   LS.proc.onaudioprocess = (e) => onAudio(e.inputBuffer.getChannelData(0));
   LS.src.connect(LS.proc); LS.proc.connect(LS.ctx.destination);
   // Naam ki pehchaan: browser ki apni speech recognition (Hindi), sirf "Naina" dhoondhne ke liye
+  if (!R) { // naam pehchaanne ki suvidha is browser mein nahi — mic khula hai, 🎤 se seedhi baat chalegi
+    LS.running = true; LS.convo = false; LS.awaiting = false;
+    setListenUi("off", 'Is browser mein "Naina" naam se sunna nahi chalta — 🎤 dabakar baat karo (Edge/Chrome mein naam bhi chalta hai).');
+    return;
+  }
   const rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = "hi-IN";
   rec.onresult = (ev) => {
     for (let i = ev.resultIndex; i < ev.results.length; i++) if (WAKE_RE.test(ev.results[i][0].transcript)) {
@@ -973,7 +986,7 @@ function onFrame(f) {
     LS.convo = true; setListenUi("convo");
     if (liveAvailable()) {
       const initial = LS.recent.filter((x) => x.t >= start - 200).map((x) => f32ToPcm16B64(x.f, rate));
-      liveBegin(initial, () => send(true));
+      liveBegin(initial, () => send(true)); hudUpdate();
     } else send(true);
   };
   if (LS.lastWake >= start - 1500) { begin(); return; } // naam pehle hi pehchaan liya — bina ruke
