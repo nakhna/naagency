@@ -31,4 +31,4 @@
 - Background service: screen band ho tab bhi alert (Hindi TTS + notification)
 - Notification se seedha Meeting mode / Awaaz chalu
 - Phone restart ke baad apne aap chalu
-- APK GitHub Actions se banta hai (`.github/workflows/build.yml`)
+- APK GitHub Actions se banta hai (`.github/workflows/build.yml`), branch `pple-monitor-build` par push hote hi; bani hui APK + EXE branch `pple-monitor-apps` mein rakhi jaati hain
