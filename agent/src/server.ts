@@ -135,6 +135,8 @@ interface Alert {
 
 type Row = Record<string, string | number | null>;
 
+// Likhit (text) Gemini models — ek ki muft had khatam ho to agla (har model ki had alag)
+const TEXT_LADDER = ["gemini-3.6-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
 const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 /** Awaaz se ".set file" maangna (Hindi/English/Hinglish) */
 const SETFILE_RE = /(set\s*-?\s*file|सेट\s*फ\u093C?ाइल|\.set\b)/i;
@@ -670,6 +672,23 @@ export class MonitorHub extends Agent<Env> {
       case "live_token":
         this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
         break;
+      case "ai_probe": { // jaanch: kaun se Gemini text model abhi chal rahe hain (search ke saath / bina)
+        const out: Record<string, string> = {};
+        for (const model of [this.env.GEMINI_MODEL || "gemini-3.6-flash", ...TEXT_LADDER]) {
+          for (const search of [false, true]) {
+            try {
+              const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+                method: "POST",
+                headers: { "content-type": "application/json", "x-goog-api-key": this.env.GEMINI_API_KEY || "" },
+                body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with: ok" }] }], ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: 20 } }),
+              });
+              out[`${model}${search ? " +search" : ""}`] = r.ok ? "OK" : `${r.status} ${(await r.text()).match(/"message":\s*"([^"]{0,90})/)?.[1] || ""}`;
+            } catch (e) { out[model] = String(e).slice(0, 60); }
+          }
+        }
+        this.send(c, { t: "ai_probe", out });
+        break;
+      }
       case "news_brief": {
         const b = await this.newsBrief();
         this.send(c, { t: "news_brief", ...b });
