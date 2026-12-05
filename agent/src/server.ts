@@ -711,6 +711,15 @@ export class MonitorHub extends Agent<Env> {
         this.send(c, { t: "rss_probe", out });
         break;
       }
+      case "fetch_snip": { // jaanch: kisi page mein ek shabd ke aas-paas ka hissa
+        try {
+          const r = await fetch(String(m.url), { headers: { "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36" } });
+          const x = await r.text();
+          const i = x.indexOf(String(m.find || ""));
+          this.send(c, { t: "fetch_snip", status: r.status, len: x.length, at: i, snip: i >= 0 ? x.slice(Math.max(0, i - 200), i + Number(m.n || 1500)) : x.slice(0, 500) });
+        } catch (e) { this.send(c, { t: "fetch_snip", err: String(e) }); }
+        break;
+      }
       case "news_search": { // Naina (Gemini Live) ne baat ke beech khabar dhoondhne ko kaha
         const items = await this.newsSearch(String(m.query || ""));
         this.send(c, { t: "news_search", id: m.id, items });
