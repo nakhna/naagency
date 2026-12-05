@@ -1,9 +1,9 @@
-// Naina app — Version 5
+// Naina app — Version 6
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 5;
+const APP_VERSION = 6;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -102,6 +102,11 @@ function onMsg(m) {
     case "chat_lang": S.chatLang = m.lang; renderChatLang(); break;
     case "voice_error": if (!m.quiet || !LS.convo) toast(m.text); listenReplyDone(); break;
     case "voice_ignored": listenReplyDone(); break;
+    case "live_token": {
+      const p = GEM.pending.get(m.id);
+      if (p) { GEM.pending.delete(m.id); if (m.error) p.rej(new Error(m.error)); else p.res(m); }
+      break;
+    }
     case "listen_prompt":
       if (S.mode === "voice") speak(m.text, LANG_BCP[m.lang] || "hi-IN"); else { toast(m.text); listenReplyDone(); }
       break;
@@ -145,10 +150,102 @@ function loadVoices() {
   $("noHindi").hidden = femaleHindi || S.voices.length === 0;
 }
 if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 900); }
+// ---------- Saaf awaaz: Gemini Live (Jarvis wala tareeqa) ----------
+// Text Gemini ko jaata hai, Gemini insaan jaisi ladki ki awaaz mein bolkar audio bhejta hai, app chalati hai.
+// Gemini na chale (key nahi / roz ki had khatam / net) to apne aap device ki awaaz.
+const GEM = { failUntil: 0, ctx: null, queue: Promise.resolve(), pending: new Map(), seq: 0, current: null, busy: 0 };
+const LANG_NAME = { "hi-IN": "Hindi", "pa-IN": "Punjabi", "kn-IN": "Kannada", "ta-IN": "Tamil", "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "ml-IN": "Malayalam", "or-IN": "Odia", "en-IN": "Indian English" };
+function gemAudioCtx() {
+  if (!GEM.ctx) { try { GEM.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
+  if (GEM.ctx.state === "suspended") GEM.ctx.resume().catch(() => {});
+  return GEM.ctx;
+}
+function liveToken() {
+  return new Promise((res, rej) => {
+    const id = ++GEM.seq;
+    GEM.pending.set(id, { res, rej });
+    if (!S.ws || S.ws.readyState !== 1) { GEM.pending.delete(id); rej(new Error("offline")); return; }
+    S.ws.send(JSON.stringify({ t: "live_token", id }));
+    setTimeout(() => { if (GEM.pending.has(id)) { GEM.pending.delete(id); rej(new Error("timeout")); } }, 10000);
+  });
+}
+function geminiSay(text, langName) {
+  return liveToken().then((tk) => new Promise((resolve, reject) => {
+    const ctx = gemAudioCtx();
+    if (!ctx) { reject(new Error("no audio")); return; }
+    const ws = new WebSocket("wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=" + encodeURIComponent(tk.token));
+    const sources = new Set();
+    let next = 0, done = false, gotAudio = false, turnDone = false;
+    const finish = (ok, err) => {
+      if (done) return; done = true; clearTimeout(timer); GEM.current = null;
+      try { ws.close(); } catch { /* */ }
+      if (ok) resolve(true); else reject(err || new Error("gemini"));
+    };
+    const maybeEnd = () => { if (turnDone && sources.size === 0) finish(gotAudio, new Error("no audio")); };
+    const timer = setTimeout(() => finish(gotAudio, new Error("timeout")), 90000);
+    GEM.current = { stop: () => { sources.forEach((x) => { try { x.stop(); } catch { /* */ } }); finish(true); } };
+    ws.onopen = () => ws.send(JSON.stringify({ setup: {
+      model: "models/" + tk.model,
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voice || "Kore" } } } },
+      systemInstruction: { parts: [{ text: "You are a text-to-speech voice for Naina, a warm Indian female assistant. Speak the user-provided text exactly as written, naturally and clearly, at a moderate pace" + (langName ? ", with native " + langName + " pronunciation" : "") + ". Do not add, remove, translate, or answer anything." }] },
+    } }));
+    ws.onmessage = async (e) => {
+      let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch { return; }
+      if (m.error) { finish(false, new Error(m.error.message || "gemini")); return; }
+      if (m.setupComplete) { ws.send(JSON.stringify({ realtimeInput: { text: "Read this text aloud exactly as written, without adding anything:\n" + text } })); return; }
+      const sc = m.serverContent; if (!sc) return;
+      for (const part of (sc.modelTurn && sc.modelTurn.parts) || []) {
+        const d = part && part.inlineData && part.inlineData.data;
+        if (typeof d !== "string") continue;
+        const bin = atob(d), n = Math.floor(bin.length / 2);
+        if (!n) continue;
+        const buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+        for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+        const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+        const at = Math.max(ctx.currentTime + 0.03, next); next = at + buf.duration;
+        sources.add(src); gotAudio = true;
+        src.onended = () => { sources.delete(src); maybeEnd(); };
+        src.start(at);
+      }
+      if (sc.turnComplete) { turnDone = true; maybeEnd(); }
+    };
+    ws.onerror = () => { if (!gotAudio) finish(false, new Error("ws")); };
+    ws.onclose = () => { if (gotAudio) { turnDone = true; maybeEnd(); } else finish(false, new Error("closed")); };
+  }));
+}
+function setSpeaking(on) {
+  if (isAndroid) { safe(() => bridge.setSpeaking(on)); return; }
+  LS.speaking = on;
+  if (!on) { LS.speakTail = Date.now() + 400; listenReplyDone(); }
+}
+function stopSpeaking() {
+  if (GEM.current) GEM.current.stop();
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (isAndroid) safe(() => bridge.stopSpeaking());
+}
+
 /** Bolo: bcp47 = kis bhasha mein (alerts "en-IN", baat-cheet usi bhasha mein) */
 function speak(text, bcp47 = "en-IN", force = false) {
   const clean = String(text).replace(/```[\s\S]*?```/g, " ").replace(/[*#|_`>]/g, " ").trim();
   if (!clean || (S.mode !== "voice" && !force)) return;
+  if (S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) {
+    GEM.busy++;
+    GEM.queue = GEM.queue.then(async () => {
+      setSpeaking(true);
+      try { await geminiSay(clean, LANG_NAME[bcp47]); setSpeaking(false); }
+      catch (e) {
+        // Gemini nahi chala: thodi der device ki awaaz (had khatam ho to 10 min, warna 1 min)
+        GEM.failUntil = Date.now() + (/quota|429|RESOURCE/i.test(String(e && e.message)) ? 600000 : 60000);
+        setSpeaking(false);
+        deviceSpeak(clean, bcp47);
+      } finally { GEM.busy--; }
+    }).catch(() => {});
+    return;
+  }
+  deviceSpeak(clean, bcp47);
+}
+/** Device ki apni awaaz (Gemini na ho tab) */
+function deviceSpeak(clean, bcp47) {
   if (isAndroid) { safe(() => bridge.speak(clean, bcp47)); return; }
   if (!("speechSynthesis" in window) || !S.voiceUnlocked) return;
   const manual = bcp47 === "en-IN" ? S.voices.find((x) => x.name === $("voiceSel").value) : null;
@@ -183,6 +280,7 @@ function splitForSpeech(text) {
 }
 $("unlockBtn").onclick = () => {
   S.voiceUnlocked = true; $("unlock").hidden = true;
+  gemAudioCtx();
   startListening();
   speak("Voice alerts are on.", "en-IN", true);
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
@@ -192,6 +290,7 @@ $("rate").value = store.get("rate", "1"); $("rateV").textContent = Number($("rat
 $("rate").oninput = () => { store.set("rate", $("rate").value); $("rateV").textContent = Number($("rate").value).toFixed(1); };
 $("testVoice").onclick = () => {
   if (!isAndroid) { S.voiceUnlocked = true; $("unlock").hidden = true; }
+  gemAudioCtx();
   speak("Gold account: Sell S3 opened, lot 0.04. Floating is minus 85 dollars.", "en-IN", true);
   speak("नमस्ते, मैं नैना हूँ, आपके ट्रेड की आँख।", "hi-IN", true);
 };
@@ -200,7 +299,7 @@ $("testVoice").onclick = () => {
 function setMode(m) {
   S.mode = m;
   if (isAndroid) safe(() => bridge.setMode(m)); else store.set("mode", m);
-  if (m !== "voice" && "speechSynthesis" in window) speechSynthesis.cancel();
+  if (m !== "voice") stopSpeaking();
   if (!isAndroid) $("unlock").hidden = S.voiceUnlocked || !(m === "voice" || LS.on);
   renderMode();
   toast(m === "voice" ? "Awaaz + notification chalu" : "Meeting mode: sirf notification, awaaz band");
@@ -334,7 +433,7 @@ function renderTrades(day, rows) {
 function renderChat() {
   renderChatLang();
   const ai = S.ai || {};
-  $("aiInfo").textContent = ai.gemini ? "AI: Gemini (free khatam hone par Workers AI)" : ai.workers ? "AI: Workers AI (Gemini key nahi lagi)" : "";
+  $("aiInfo").textContent = ai.gemini ? "AI aur awaaz: Gemini (free khatam hone par Workers AI + device ki awaaz)" : ai.workers ? "AI: Workers AI (Gemini key nahi lagi — awaaz device ki)" : "";
   $("msgs").innerHTML = S.chat.map((m, i) => {
     const parts = String(m.text).split(/```(?:set|ini)?\n?([\s\S]*?)```/g);
     const body = parts.map((p, j) => j % 2 ? `<pre>${esc(p.trim())}</pre><div class="setbtns"><button data-copyset="${i}:${j}">Copy</button><button data-saveset="${i}:${j}">.set file save karo</button></div>` : esc(p)).join("");
@@ -384,8 +483,7 @@ async function startRec() {
   src.connect(proc); proc.connect(ctx.destination);
   recState = { stream, ctx, src, proc, chunks, rate: ctx.sampleRate, timer: setTimeout(stopRec, 30000) };
   $("micBtn").classList.add("rec"); $("micBtn").textContent = "⏹";
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
-  if (isAndroid) safe(() => bridge.stopSpeaking());
+  stopSpeaking();
 }
 function toWav16k(chunks, rate) {
   let len = 0; for (const c of chunks) len += c.length;

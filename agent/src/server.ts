@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 5
+// Version 6
 //
 // Ek "Hub" = ek user ka poora system (us ke saare VPS, accounts, apps).
 // Hub ka naam = Hub Code (password ki tarah). Har hub ka apna alag database hota hai.
@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 5;
+const VERSION = 6;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -19,6 +19,8 @@ interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   WORKERS_AI_MODEL?: string;
+  GEMINI_LIVE_MODEL?: string; // saaf awaaz ke liye (Jarvis jaisa), jaise "gemini-3.8-live"
+  GEMINI_VOICE?: string; // Gemini ki ladki ki awaaz, jaise "Kore"
   ASSETS?: Fetcher;
 }
 
@@ -652,6 +654,9 @@ export class MonitorHub extends Agent<Env> {
       case "voice":
         await this.voice(c, String(m.audio || ""), !!m.wake);
         break;
+      case "live_token":
+        this.send(c, { ...(await this.liveToken()), t: "live_token", id: m.id });
+        break;
     }
   }
 
@@ -667,6 +672,43 @@ export class MonitorHub extends Agent<Env> {
       if (data && (saved || data.hasData)) out.push({ ...data, name: this.accName(id, s), live: !saved });
     }
     return out;
+  }
+
+  // ---------- Saaf awaaz: Gemini Live (Jarvis wala tareeqa) ----------
+  /**
+   * App ko ek baar chalne wala chhota token (ephemeral token) do, taake app seedha Gemini Live se
+   * awaaz banwa sake. Asli Gemini key server par hi rehti hai, app tak kabhi nahi jaati.
+   */
+  private async liveToken(): Promise<Record<string, unknown>> {
+    const key = this.env.GEMINI_API_KEY;
+    if (!key) return { error: "no_key" };
+    // Galti se bahut zyada na maange: har ghante 600 tak
+    const hourKey = `live:${new Date().toISOString().slice(0, 13)}`;
+    const used = Number(this.kvGet(hourKey) || 0);
+    if (used >= 600) return { error: "quota" };
+    this.kvSet(hourKey, String(used + 1));
+    const model = this.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
+    const now = Date.now();
+    try {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          uses: 1,
+          expireTime: new Date(now + 30 * 60_000).toISOString(),
+          newSessionExpireTime: new Date(now + 60_000).toISOString(),
+          liveConnectConstraints: { model: `models/${model}`, config: { responseModalities: ["AUDIO"] } },
+        }),
+      });
+      const d = (await r.json().catch(() => ({}))) as { name?: string; error?: { status?: string } };
+      if (!r.ok || !d.name) {
+        const st = d.error?.status || "";
+        return { error: r.status === 429 || st === "RESOURCE_EXHAUSTED" ? "quota" : r.status === 401 || r.status === 403 ? "key" : "failed" };
+      }
+      return { token: d.name, model, voice: this.env.GEMINI_VOICE || "Kore" };
+    } catch {
+      return { error: "failed" };
+    }
   }
 
   // ---------- AI baat-cheet ----------

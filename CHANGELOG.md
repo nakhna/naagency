@@ -1,5 +1,14 @@
 # Naina — Changelog
 
+## Version 6 — 2026-12-05 (Jarvis jaisi saaf awaaz: Gemini Live)
+- **Saaf, insaan jaisi ladki ki awaaz** — Jarvis wala tareeqa: text Gemini Live ko jaata hai, Gemini bolkar audio bhejta hai, app chalati hai. Windows, browser aur Android (app khuli ho tab) sab mein ek jaisi; device ki awaaz ki zaroorat nahi
+  - Baat-cheet ke jawab, "Ji, boliye", aur alerts (app khuli ho tab) — sab Gemini awaaz mein, usi bhasha ke uchcharan ke saath
+  - Gemini ki awaaz: "Kore" (ladki) — `GEMINI_VOICE` se badal sakte hain
+  - Gemini na chale (key nahi / roz ki muft had khatam / net) to apne aap device ki awaaz (had khatam par 10 min, baaki par 1 min baad phir Gemini try)
+  - Asli Gemini key sirf server par; app ko har baar ek baar chalne wala chhota token milta hai
+- Android: app khud bol rahi ho to mic apni awaaz nahi sunta (setSpeaking)
+- Android: screen band hone par aane wale alert pehle jaise phone ki awaaz mein (background mein Gemini nahi chal sakta)
+
 ## Version 5 — 2026-12-05 (lambi baat saaf)
 - Lamba jawab ab chhote tukdon (vakya-vakya) mein bola jaata hai — Chrome/Edge lambi line beech mein kaat dete the, ab poora aur saaf sunai deta hai (website ke Jarvis demo jaisa)
 - Agent Cloudflare par live: `https://naina-trade.nakhan1523.workers.dev` (branch `naina-build` se apne aap deploy)

@@ -1,4 +1,4 @@
-# Naina v5 — GitHub par apne aap Android APK aur Windows EXE banata hai
+# Naina v6 — GitHub par apne aap Android APK aur Windows EXE banata hai
 # Branch "naina-build" par push hote hi chalta hai (ya Actions -> "Build Naina" -> Run workflow).
 # Bani hui files branch "naina-apps" mein rakhi jaati hain (aur Artifacts mein bhi).
 name: Build Naina
@@ -56,8 +56,8 @@ jobs:
           path: out
       - name: Apps branch mein daalo
         run: |
-          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v5.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.exe pub/Naina_Reporter_v5.exe
+          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v6.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.exe pub/Naina_Reporter_v6.exe
           cd pub && git init -q && git checkout -q -b naina-apps
           git config user.name "github-actions" && git config user.email "actions@github.com"
-          git add -A && git commit -qm "Naina v5 apps (${GITHUB_SHA::7})"
+          git add -A && git commit -qm "Naina v6 apps (${GITHUB_SHA::7})"
           git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" naina-apps

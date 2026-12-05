@@ -1,5 +1,5 @@
 // Naina — baat-cheet ki bhasha: pehchaan, lock aur poochh kar switch
-// Version 5
+// Version 6
 //
 // Qaida (user ka tay kiya hua):
 //  * Shuruaat Hindi se. Ek baar jo bhasha lock hui, Naina usi mein baat karti hai.

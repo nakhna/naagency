@@ -1,4 +1,4 @@
-// Naina Android — Version 5
+// Naina Android — Version 6
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -278,6 +278,11 @@ class MainActivity : Activity() {
                 }
                 t.speak(text, TextToSpeech.QUEUE_ADD, null, "c${System.currentTimeMillis()}")
             }
+        }
+
+        /** Page khud (Gemini ki saaf awaaz) bol raha hai: tab mic apni hi awaaz na sune, khatam par 10 sec ghadi */
+        @JavascriptInterface fun setSpeaking(on: Boolean) {
+            engine?.onSpeaking(on)
         }
 
         @JavascriptInterface fun stopSpeaking() {

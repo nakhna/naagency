@@ -1,5 +1,5 @@
 // Naina — error pehchaan aur matlab
-// Version 5
+// Version 6
 
 /** MT5 trade server retcodes ka matlab (English, kyunki alerts English mein). 10008/10009/10010 kamyabi hain, error nahi. */
 export const RETCODE_EN: Record<string, string> = {
