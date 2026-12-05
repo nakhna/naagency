@@ -1,9 +1,9 @@
-// Naina app — Version 11
+// Naina app — Version 12
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -317,8 +317,8 @@ function liveOpen() {
       model: "models/" + tk.model,
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voice || "Kore" } } } },
       systemInstruction: { parts: [{ text: tk.system || "Tum Naina ho, trader ki sahayika." }] },
-      // Aap ~0.6 sec chup hue = aapki baat poori (END_SENSITIVITY_HIGH = khamoshi jaldi pakdo), Naina turant jawab deti hai
-      realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 600, prefixPaddingMs: 200 } },
+      // Aap ~0.55 sec chup hue = aapki baat poori (END_SENSITIVITY_HIGH = khamoshi jaldi pakdo) — aapke Mark-LVI Jarvis jaisi setting
+      realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 550, prefixPaddingMs: 150 } },
       inputAudioTranscription: {}, outputAudioTranscription: {},
     } }));
     ws.onmessage = async (e) => {

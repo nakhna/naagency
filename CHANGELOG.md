@@ -1,5 +1,9 @@
 # Naina — Changelog
 
+## Version 12 — 2026-12-05 (Mark-LVI Jarvis se seekh)
+- "Chup hue" ki ghadi 0.55 sec (pehle 0.6), shuru ki gaddi 150 ms — bilkul aapke Mark-LVI Jarvis jaisi setting
+- Server: app jaanch ke liye jaani-maani Live models mein se chun sakti hai (gemini-3.8-live / gemini-3.1-flash-live-preview / gemini-2.5-flash-native-audio) — naap mein 3.8-live sabse tez nikla (chup hone ke ~1.4 sec baad awaaz, 0.55 sec khamoshi ki ghadi samet), wahi chalta rahega
+
 ## Version 11 — 2026-12-05 (Tezi: judaav hamesha taiyaar — Jarvis jaisa)
 - **Gemini ka baat-cheet wala judaav pehle se khula** rehta hai jab app saamne ho aur Mute na ho — "Naina" bolte hi naya judaav banane ke 3–4 sec bach gaye; jawab ~1 sec mein (jaanch: aapke chup hone ke 1.1 sec baad awaaz)
   - Baat khatam (10 sec khamoshi) hone par bhi judaav khula rehta hai — agli baar bhi turant; ~8 min baad apne aap naya
