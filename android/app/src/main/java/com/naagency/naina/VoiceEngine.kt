@@ -1,4 +1,4 @@
-// Naina Android — Version 8
+// Naina Android — Version 17
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -42,6 +42,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         fun onState(state: String, info: String) // "off" | "loading" | "idle" | "convo" | "error"
         fun onLiveAudio(pcm: ByteArray, loud: Boolean) // seedhi baat (Gemini Live): har 100 ms ki awaaz page ko
         fun onWakeEarly() // bolte bolte hi "Naina" suna — page Gemini se judaav pehle se bana le
+        fun onBargeIn() // Naina bol rahi thi aur user beech mein bola — page Naina ko chup karaye
     }
 
     companion object {
@@ -68,6 +69,8 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     @Volatile private var awaitingSince = 0L
     @Volatile private var speakingUntil = 0L
     @Volatile private var liveMode = false // seedhi baat chal rahi hai: awaaz seedhe page (Gemini Live) ko
+    @Volatile private var bargeAt = 0L // user ne beech mein bol kar Naina ko kab roka
+    @Volatile private var echoFloor = 0.0 // Naina ki apni awaaz ki goonj mic mein kitni aati hai
     private var lastState = ""
 
     private val modelDir get() = File(ctx.filesDir, "vosk-hi")
@@ -141,8 +144,10 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     fun onSpeaking(on: Boolean) {
         if (on) {
             speakingUntil = Long.MAX_VALUE
+            echoFloor = 0.0
         } else {
-            speakingUntil = System.currentTimeMillis() + 400
+            // Abhi abhi user ne beech mein bol kar roka ho to uski awaaz turant aage jaaye (400 ms ki rok nahi)
+            speakingUntil = if (System.currentTimeMillis() - bargeAt < 1500) 0L else System.currentTimeMillis() + 400
             replyDone()
         }
     }
@@ -245,6 +250,8 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         var speechFrames = 0
         var floor = 200.0
         var earlyWake = false
+        var bargeRun = 0
+        val bargeBuf = ArrayDeque<ShortArray>()
         state("idle", "")
         try {
             rec.startRecording()
@@ -267,8 +274,22 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 if (now < speakingUntil || now < alertSpeakingUntil || awaitingReply) {
                     if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset() }
                     preroll.clear(); loudRun = 0
+                    // Seedhi baat mein Naina bol rahi hai: user beech mein bola (goonj se kaafi zor, ~0.3 sec) to use chup karao
+                    if (liveMode && now < speakingUntil && !awaitingReply) {
+                        val r = rms(frame, n)
+                        bargeBuf.addLast(frame.copyOf(n)); if (bargeBuf.size > 6) bargeBuf.removeFirst()
+                        if (echoFloor <= 0.0) echoFloor = maxOf(r, 150.0) else if (r < echoFloor * 2) echoFloor = echoFloor * 0.9 + r * 0.1
+                        bargeRun = if (r > maxOf(echoFloor * 3, 1100.0)) bargeRun + 1 else 0
+                        if (bargeRun >= 3) {
+                            bargeRun = 0; bargeAt = now; speakingUntil = 0
+                            cb.onBargeIn()
+                            for (b in bargeBuf) cb.onLiveAudio(pcmBytes(b, b.size), true) // user ki baat shuru se
+                            bargeBuf.clear()
+                        }
+                    }
                     continue
                 }
+                bargeRun = 0; bargeBuf.clear()
 
                 val rms = rms(frame, n)
                 val thr = maxOf(floor * 2.5, 300.0)

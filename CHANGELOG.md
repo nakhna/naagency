@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 17 — 2026-12-05 (Apne system ki jaankar Naina, swagat, beech mein bolo to chup)
+- **Naina apne app ki jaankar**: tabs, baat karne ka tareeqa, Mute/Meeting, saari Settings (floating had, kis par alert, magic naam, data, strategy files), naya VPS jodna, khabrein, .set file — client ko istemaal aur settings samjhati hai
+  - **Gopniyata**: coding, source code, path, server/AI/service ke naam, andar ki banawat — kabhi nahi batati; poochhne par: "Yeh jaankari hamari agency N.A. Agency ke paas hai — main istemaal aur settings mein madad kar sakti hoon"
+  - Settings ya MT5 khud nahi badalti — sirf tareeqa batati hai; .set file bana sakti hai
+  - **.set file ki jaankh**: data ke aadhaar par settings mein takraav/galti batati hai (misal: shuru ka lot max lot se bada, lot balance ke hisaab se bahut bada, floating had equity ke paas, log ki error kisi setting se judi)
+- **App khulte hi swagat**: Naina apna naam aur kaam 1–2 vakya mein batati hai (har baar kholne par; ~5 min se kam mein dobara nahi); swagat ke baad baat bina "Naina" bole shuru kar sakte ho; din ki pehli khabrein swagat ke baad
+- **Beech mein bolo to Naina chup**: Naina bol rahi ho (jawab, swagat, alert ya khabar) aur aap bol pado to woh turant chup hokar aapki baat sunti hai — aapki baat shuru se Gemini tak jaati hai; alert bolte waqt bole to seedhi baat shuru
+  - Naina ki apni awaaz ki goonj se galti se na ruke, isliye "aapki awaaz" tabhi maani jaati hai jab goonj se kaafi zor ki ho (~0.3 sec)
+- Android: naya APK chahiye (beech mein bolna + wapas aane par swagat)
+
 ## Version 16 — 2026-12-05 (Aankde: samay + asli number, client ko kuch nahi karna)
 - **Economic calendar** (Myfxbook — server khud padhta hai, MT5 mein kuch nahi lagta): US / UK / Euro (Germany, France samet) ke madhyam aur bade aankde
   - Subah ki headlines mein aaj ke aankde samay aur anumaan ke saath (misal: "US CPI — 7:00 PM IST, anumaan 3.0%")

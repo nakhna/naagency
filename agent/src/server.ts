@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 16;
+const VERSION = 17;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -152,6 +152,19 @@ type Row = Record<string, string | number | null>;
 // Likhit (text) Gemini models — ek ki muft had khatam ho to agla (har model ki had alag)
 const TEXT_LADDER = ["gemini-3.6-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
 const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
+
+// Naina ka apna "istemaal guide" — sirf client ke kaam ki baatein (andar ki banawat bilkul nahi)
+const APP_HELP = [
+  "## APNE APP KI JAANKARI (client ko istemaal aur settings samjhane ke liye — sirf yahi batao)",
+  "Tabs: Live (har account ki floating, equity, balance, khuli trades, MT5/Broker/AutoTrading ka haal), Alerts (saare alert aur khabrein; upar filter), Report (din chun kar saar; 'Trades ki list'), Baat-cheet (likh kar ya 🎤 se baat), Settings, Jodna (naya VPS/account jodna). Windows par baayein Naina ka gola, daayein upar baat-cheet aur neeche report (Live accounts, Aaj ka saar, Alerts) — baaki tabs neeche ki patti se, '✕ Wapas' se band.",
+  "Baat karna: 'Naina' bol kar sawal poochho; baat chalti rahe to naam ki zaroorat nahi; Naina ke jawab ke baad 10 second chup = phir 'Naina' bolna hoga. 🎤 dabakar bhi seedhi baat. Naina bol rahi ho aur aap bol do to woh chup hokar sunti hai. '✋ Chup karo' (Esc) se rok sakte ho. Browser mein pehli baar page par ek click se awaaz chalu hoti hai.",
+  "Upar ke button: 👂 = 'Naina' naam se sunna chalu / 🔇 Mute = mic band, sirf alert (F4 bhi). 🔊 Awaaz / 🔕 Meeting = alert bol kar ya sirf notification.",
+  "Settings → 'Is device par alert': Awaaz + notification ya Sirf notification (meeting); alert ki awaaz chunna, raftaar, '▶ Awaaz suno'. 'Floating ki had': sab accounts ki had (minus mein, jaise -200) aur har account ka naam aur alag had. 'Kis par alert aaye': trade lagi, trade kati, error, floating had paar, MT5 band/data ruka/connection/AutoTrading, log mein khaas shabd (jaise NEW CYCLE); ek hi error kitne second mein ek baar, ek saath kitni trades = ek alert, kitne minute data na aaye to alert, log khamosh. 'Strategy ke naam': magic=naam (jaise 778101=PPLE). 'Data': kachcha data kitne din rakhna (saar aur trades hamesha rehte hain). Badalne ke baad 'Settings save karo'. 'Strategy ki jaankari': EA ki SSD/guide/.set file daalo — Naina padh kar jawab deti hai.",
+  "Jodna: VPS par MT5 chalu rakho, Naina Reporter app chalao, usme Server aur Hub Code daal kar Save — ghadi ke paas hara icon, kuch second mein account Live mein. Doosre phone/computer par yahi Hub Code. Hub Code password ki tarah hai — kisi ko mat do.",
+  "Khabrein: din mein pehli baar app khulne par aaj ki headlines (desh-duniya, sona, dollar, pound, euro, aaj ke aankde samay ke saath); din bhar nayi badi khabar ya aankda aaye to Naina batati hai; kisi khabar ka detail ya koi bhi taaza baat poochh sakte ho.",
+  ".set file: 'set file bana do' kaho — Naina chat mein file deti hai ('Copy' / '.set file save karo'); user khud MT5 mein lagata hai. Alerts English mein bole jaate hain, baat-cheet usi bhasha mein jo chal rahi ho.",
+].join("\n");
+
 /** Awaaz se ".set file" maangna (Hindi/English/Hinglish) */
 const SETFILE_RE = /(set\s*-?\s*file|सेट\s*फ\u093C?ाइल|\.set\b)/i;
 const HUB_RE = /^[A-Za-z0-9_-]{12,64}$/;
@@ -1243,6 +1256,9 @@ export class MonitorHub extends Agent<Env> {
       "Salaah data par tikii honi chahiye; andaza ho to saaf kaho ki yeh andaza hai. Data na ho to seedha bolo ki data nahi hai.",
       "KHABAR / SEARCH: koi khabar, bhav, aankda (CPI, NFP, byaaj dar), current affair ya koi bhi taaza baat poochhi jaaye to khabar_dhundo tool se (English search shabd, jaise 'gold price today') dhoondho aur SIRF uske result se batao — aankde ke saath, aur kahan se mila (source) chhota sa bolo. Kisi khabar ka detail maanga jaaye to detail mein batao. Tool na chale ya result na mile to saaf kaho — apne se khabar, bhav ya aankda kabhi mat banao.",
       ".set file sirf tab banao jab user saaf kahe (jaise 'set file bana do'). Tab neeche diye preset ke input naam hi use karo, poori file MT5 .set format (Naam=Value har line) mein ek ```set code block mein do, aur upar batao kaun se input badle aur kyun. User ise khud MT5 mein lagayega.",
+      "SET FILE KI JAANCH: jab .set file / preset ke baare mein poochha jaaye (ya aisa lage), to data ke aadhaar par uski settings mein takraav ya galti batao — misal: shuru ka lot max lot se bada, lot account ke balance ke hisaab se bahut bada, floating had equity ke paas, do inputs ek doosre ke ulat, ya log ki error kisi setting se judi. Har baat chhote saaf vakya mein, aur kya theek ho sakta hai woh salaah. Badlaav khud nahi — user khud karega.",
+      APP_HELP,
+      "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh jaankari hamari agency N.A. Agency ke paas hai — main aapko istemaal aur settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today}. Paisa account currency mein.`,
       "\n## Accounts abhi\n" + JSON.stringify(accounts),
       "\n## Aaj ab tak ka hisaab\n" + JSON.stringify(todayReport),

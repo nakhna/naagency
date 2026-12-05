@@ -1,4 +1,4 @@
-// Naina Android — Version 8
+// Naina Android — Version 17
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -41,6 +41,7 @@ class MainActivity : Activity() {
     private var pendingMic: PermissionRequest? = null
     private var engine: VoiceEngine? = null
     private var resumed = false
+    private var pausedAt = 0L
 
     companion object {
         private const val REQ_FILE = 10
@@ -68,6 +69,9 @@ class MainActivity : Activity() {
                 val b64 = android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP)
                 runOnUiThread { web?.evaluateJavascript("window.onAndroidMic && window.onAndroidMic('$b64', $loud)", null) }
             }
+            override fun onBargeIn() {
+                runOnUiThread { web?.evaluateJavascript("window.onAndroidBargeIn && window.onAndroidBargeIn()", null) }
+            }
             override fun onWakeEarly() {
                 runOnUiThread { web?.evaluateJavascript("window.onAndroidWakeEarly && window.onAndroidWakeEarly()", null) }
             }
@@ -86,10 +90,14 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         startListeningIfAllowed()
+        // App wapas saamne aaya: ~5 min se zyada door raha ho to page phir swagat kare
+        val away = if (pausedAt > 0) System.currentTimeMillis() - pausedAt else 0L
+        web?.evaluateJavascript("window.onAndroidResume && window.onAndroidResume($away)", null)
     }
 
     override fun onPause() {
         resumed = false
+        pausedAt = System.currentTimeMillis()
         engine?.stop()
         super.onPause()
     }
