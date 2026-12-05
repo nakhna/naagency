@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 20
+// Version 21
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -14,7 +14,7 @@ import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normaliz
 import { Registry, FEATURES, fullFeatures } from "./registry";
 export { Registry };
 
-const VERSION = 20;
+const VERSION = 21;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -332,7 +332,9 @@ export class MonitorHub extends Agent<Env> {
     }
     // Pehli baar admin banate waqt pehchaan: is hub par asli data hai? (sirf andar se)
     if (request.method === "POST" && url.pathname.endsWith("/owner-check")) {
-      const n = Number(this.sql<{ n: number }>`SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM trades) AS n`[0]?.n || 0);
+      // Asli istemaal ka koi bhi nishaan: account, trade, baat-cheet, alert, file ya saar (Reporter na laga ho tab bhi baat-cheet hoti hai)
+      const n = Number(this.sql<{ n: number }>`SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM trades) + (SELECT COUNT(*) FROM chat)
+        + (SELECT COUNT(*) FROM alerts) + (SELECT COUNT(*) FROM docs) + (SELECT COUNT(*) FROM summaries) + (SELECT COUNT(*) FROM presets) AS n`[0]?.n || 0);
       return Response.json({ has: n > 0 });
     }
     if (request.method === "POST" && url.pathname.endsWith("/ingest")) {

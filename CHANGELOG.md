@@ -1,5 +1,8 @@
 # Naina — Changelog
 
+## Version 21 — 2026-12-05 (Admin setup ki gadbad theek)
+- Pehli baar "Admin banao" mein purana Hub Code "nahi chala" aata tha jab VPS par Reporter abhi laga na ho (pehchaan sirf accounts/trades se hoti thi). Ab baat-cheet, alerts, strategy files, saar ya .set file — koi bhi purana istemaal ho to code maan liya jaata hai
+
 ## Version 20 — 2026-12-05 (Admin password bhool gaye: email par OTP)
 - Admin login par **"Password bhool gaye?"** → "OTP bhejo" → admin email par 6 ankon ka OTP (ek baar chalne wala code) → OTP + naya password → admin seedha khul jaata hai
   - OTP 10 minute tak; 5 baar galat = naya mangwao; 1 minute mein ek hi OTP, ghante mein 5 tak

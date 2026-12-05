@@ -1,4 +1,4 @@
-// Naina — Admin register (Version 20)
+// Naina — Admin register (Version 21)
 // Ek hi jagah: admin ka login, saare clients (naam, email = username, mobile, password, features ke tick),
 // aur login ke "token" (ek lambi gupt chaabi jo app/Reporter ek baar login ke baad yaad rakhta hai).
 // Client ko kabhi Hub Code ya server nahi dikhta — hub andar hi andar client se juda rehta hai.
@@ -134,7 +134,7 @@ export class Registry extends DurableObject<RegEnv> {
     if (this.kvGet("admin_hash")) return { ok: false, error: "Admin pehle se bana hua hai — login karo" };
     if (this.locked("setup")) return { ok: false, error: "Bahut galat koshish — 15 minute baad" };
     hubCode = String(hubCode || "").trim();
-    if (!HUB_RE.test(hubCode) || !(await this.hubHasData(hubCode))) { this.fail("setup"); return { ok: false, error: "Yeh Hub Code nahi chala — wahi purana code daalo jis par aapke accounts dikhte the" }; }
+    if (!HUB_RE.test(hubCode) || !(await this.hubHasData(hubCode))) { this.fail("setup"); return { ok: false, error: "Yeh Hub Code nahi chala — wahi purana code daalo jisse aap pehle app kholte the" }; }
     email = String(email || "").trim().toLowerCase();
     if (!EMAIL_RE.test(email)) return { ok: false, error: "Email sahi likho" };
     if (String(password || "").length < 8) return { ok: false, error: "Password kam se kam 8 akshar ka ho" };
