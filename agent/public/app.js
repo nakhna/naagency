@@ -1,9 +1,9 @@
-// Naina app — Version 9
+// Naina app — Version 10
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 9;
+const APP_VERSION = 10;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -37,6 +37,7 @@ function start() {
   $("hubCode").textContent = S.hub;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
   $("footVer").textContent = `NAINA v${APP_VERSION} · N.A. AGENCY`;
+  if (WIDE.matches && S.tab === "live") S.tab = "home"; // Windows: shuru mein gola + chat + report
   applyTabs();
   renderMode();
   setListenUi(LS.on ? (isAndroid ? "loading" : "off") : "off", !isAndroid && LS.on ? 'Upar "Awaaz chalu karo" dabao, phir Naina sunne lagegi.' : "");
@@ -84,15 +85,15 @@ function onMsg(m) {
     case "snapshot":
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
-      renderAll(); break;
+      renderAll(); hudToday(); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
     case "alert":
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
-      renderAlerts(); announce(m.alert); break;
+      renderAlerts(); announce(m.alert); hudTodaySoon(); break;
     case "settings": S.settings = m.settings; renderSettings(); renderLive(); break;
     case "docs": S.docs = m.docs; renderDocs(); break;
     case "summary": if (!S.days.includes(m.day)) { S.days.unshift(m.day); renderDays(); } break;
-    case "report": renderReport(m.day, m.items); break;
+    case "report": if (m.hud) renderHudToday(m.items); else renderReport(m.day, m.items); break;
     case "trades": renderTrades(m.day, m.rows); break;
     case "chat":
       S.chat.push(m);
@@ -508,16 +509,21 @@ $("modeSeg").onclick = (e) => { const b = e.target.closest("button"); if (b) set
 window.onAndroidModeChanged = (m) => { S.mode = m; renderMode(); }; // notification se badla to
 
 // ---------- Tabs ----------
-// Bada screen (Windows): baat-cheet daayein hamesha dikhti hai, isliye uska tab nahi; gola hamesha beech mein.
+// Bada screen (Windows): baayein aadhi screen Naina ka gola, daayein upar baat-cheet aur neeche report (hamesha).
+// Baaki tabs (Live, Alerts, Report, Settings, Jodna) daayein hisse ke upar khulte hain — "✕ Wapas" se band.
 // Phone: neeche tabs; gola sirf Live aur Baat-cheet par (jagah bachane ke liye).
 const WIDE = window.matchMedia("(min-width: 1100px)");
+const TAB_TITLE = { live: "▸ LIVE ACCOUNTS", alerts: "▸ ALERTS", report: "▸ REPORT", settings: "▸ SETTINGS", link: "▸ JODNA" };
 function applyTabs() {
-  if (WIDE.matches && S.tab === "chat") S.tab = "live";
+  if (WIDE.matches) { if (S.tab === "chat") S.tab = "home"; }
+  else if (S.tab === "home") S.tab = "live";
   for (const x of document.querySelectorAll(".tabs button")) x.classList.toggle("on", x.dataset.tab === S.tab);
   for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== "tab-" + S.tab && !(WIDE.matches && s.id === "tab-chat");
   $("core").hidden = !WIDE.matches && S.tab !== "live" && S.tab !== "chat";
-  document.querySelector("main").hidden = !WIDE.matches && S.tab === "chat"; // phone: khaali jagah na bache
+  document.querySelector("main").hidden = WIDE.matches ? S.tab === "home" : S.tab === "chat"; // phone: khaali jagah na bache
+  $("ovlTitle").textContent = TAB_TITLE[S.tab] || "";
 }
+$("ovlClose").onclick = () => { S.tab = "home"; applyTabs(); };
 WIDE.addEventListener ? WIDE.addEventListener("change", applyTabs) : WIDE.addListener(applyTabs);
 document.querySelector(".tabs").onclick = (e) => {
   const b = e.target.closest("button"); if (!b) return;
@@ -583,6 +589,7 @@ function renderLive() {
 }
 
 function renderAlerts() {
+  renderHudAlerts();
   const acc = $("alertAcc").value, kind = $("alertKind").value;
   const name = (id) => S.accounts.get(id)?.name || id;
   const list = S.alerts.filter((a) => (!acc || a.account === acc) && (!kind || a.kind === kind)).slice(0, 200);
@@ -1048,13 +1055,41 @@ function renderSys() {
   pill("sysVoice", liveConvo() ? "LIVE BAAT" : ai.gemini ? "GEMINI" : "DEVICE", liveConvo() ? "ok" : "");
   pill("sysLang", LANG_NATIVE[S.chatLang] || "हिन्दी", "");
 }
-WIDE.addEventListener ? WIDE.addEventListener("change", () => { renderSide(); renderChat(); }) : null;
+WIDE.addEventListener ? WIDE.addEventListener("change", () => { renderSide(); renderChat(); renderHudAlerts(); hudToday(); }) : null;
 $("stopBtn").onclick = () => stopSpeaking();
 $("micToggle").onclick = () => $("listenBtn").click();
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") stopSpeaking(); // Naina ko chup karao
   else if (e.key === "F4") { e.preventDefault(); $("listenBtn").click(); } // Mute / sunna chalu
 });
+
+// ---------- Windows: daayein neeche report — Live accounts (renderSide), Aaj ka saar, Alerts ----------
+let hudTodayT = 0;
+function hudToday() { if (WIDE.matches && S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "get_report", day: todayStr(), hud: true })); }
+function hudTodaySoon() { clearTimeout(hudTodayT); hudTodayT = setTimeout(hudToday, 1500); } // trade/alert ke baad taaza
+setInterval(hudToday, 30000);
+function renderHudToday(items) {
+  const name = (id) => S.accounts.get(id)?.name || id;
+  if (!items || !items.length) { $("hudToday").innerHTML = '<p class="muted small">Aaj abhi koi trade ya data nahi.</p>'; return; }
+  const sum = (k) => items.reduce((a, r) => a + Number(r[k] || 0), 0);
+  const realized = sum("realized"), maxF = Math.min(0, ...items.map((r) => Number(r.maxFloat || 0)));
+  const kw = sum("keywordHits"), errs = items.reduce((a, r) => a + Object.values(r.errorCounts || {}).reduce((x, y) => x + y, 0), 0);
+  $("hudToday").innerHTML = `<div class="today">
+      <div class="wide2"><small>REALIZED (AAJ)</small><b class="${realized < 0 ? "neg" : "pos"}">${money(realized)}</b></div>
+      <div><small>LAGI (B/S)</small><b>${sum("opens")} (${sum("opensBuy")}/${sum("opensSell")})</b></div>
+      <div><small>KATI</small><b>${sum("closes")}</b></div>
+      <div><small>MAX FLOATING</small><b class="neg">${money(maxF)}</b></div>
+      <div><small>ERRORS · SHABD</small><b>${errs} · ${kw}</b></div>
+    </div>
+    <div class="tacc">${items.map((r) => `<span>${esc(r.name || name(r.account))}: <b class="${r.realized < 0 ? "neg" : "pos"}">${money(r.realized)}</b> · lagi <b>${r.opens}</b> · kati <b>${r.closes}</b></span>`).join("")}</div>`;
+}
+function renderHudAlerts() {
+  if (!WIDE.matches) return;
+  const name = (id) => S.accounts.get(id)?.name || id;
+  const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  $("hudAlerts").innerHTML = S.alerts.slice(0, 20).map((a) => `<li class="${esc(a.kind)}"><span class="t">${hm(a.ts)} · ${esc(name(a.account))}</span>${esc(a.text)}</li>`).join("")
+    || '<li class="muted">Abhi koi alert nahi.</li>';
+}
 
 setInterval(() => { if (S.tab === "live" || WIDE.matches) renderLive(); }, 15000); // "kitni der pehle" taaza rakho
 if ("serviceWorker" in navigator && !isAndroid) navigator.serviceWorker.register("/sw.js").catch(() => {});

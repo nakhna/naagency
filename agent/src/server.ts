@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 9
+// Version 10
 //
 // Ek "Hub" = ek user ka poora system (us ke saare VPS, accounts, apps).
 // Hub ka naam = Hub Code (password ki tarah). Har hub ka apna alag database hota hai.
@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 9;
+const VERSION = 10;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -619,7 +619,7 @@ export class MonitorHub extends Agent<Env> {
         this.send(c, { t: "pong" });
         break;
       case "get_report":
-        this.send(c, { t: "report", day: m.day, items: this.report(String(m.day)) });
+        this.send(c, { t: "report", day: m.day, items: this.report(String(m.day)), hud: !!m.hud }); // hud = Windows ke report hisse ke liye
         break;
       case "get_trades": {
         const rows = this.sql<Row>`SELECT * FROM trades WHERE day = ${String(m.day)} ORDER BY ts DESC LIMIT 2000`;

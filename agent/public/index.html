@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=9">
+<link rel="stylesheet" href="/app.css?v=10">
 </head>
 <body>
-<!-- Version 9 -->
+<!-- Version 10 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -43,16 +43,6 @@
   </div>
 
   <div class="hudgrid">
-  <!-- Windows (bada screen): baayein accounts ka monitor -->
-  <aside class="side" id="side" aria-label="Accounts monitor">
-    <div class="panel-h">◆ Account monitor</div>
-    <div id="sideAcc"></div>
-    <div class="sys">
-      <div class="pill" id="sysAi">AI CORE<b>—</b></div>
-      <div class="pill" id="sysVoice">AWAAZ<b>—</b></div>
-      <div class="pill" id="sysLang">BHASHA<b>—</b></div>
-    </div>
-  </aside>
 
   <div class="center">
   <!-- Naina ka gola: rang = haal (sun rahi / bol rahi / soch rahi / mute) -->
@@ -65,9 +55,42 @@
     <div class="core-st"><i></i><b id="coreSt">STANDBY</b></div>
     <div class="core-sub" id="coreSub"></div>
     <div class="wave" id="wave" aria-hidden="true"></div>
+    <div class="sysrow">
+      <div class="pill" id="sysAi">AI CORE<b>—</b></div>
+      <div class="pill" id="sysVoice">AWAAZ<b>—</b></div>
+      <div class="pill" id="sysLang">BHASHA<b>—</b></div>
+    </div>
   </section>
+  </div>
+
+  <!-- Daayein: upar baat-cheet, neeche report (Windows); phone par tabs -->
+  <div class="right">
+    <section id="tab-chat" class="tab chat" hidden>
+      <div class="panel-h">▸ Baat-cheet log</div>
+      <div id="aiInfo" class="muted small"></div>
+      <div id="chatLang" class="small"></div>
+      <div id="listenInfo" class="muted small"></div>
+      <div id="msgs" class="msgs"></div>
+      <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
+      <form id="chatForm" class="chatbar">
+        <button type="button" id="micBtn" class="icon" aria-label="Bol kar poochho">🎤</button>
+        <textarea id="chatIn" rows="1" placeholder="Poochho…"></textarea>
+        <button class="pri" id="sendBtn">Bhejo</button>
+      </form>
+      <div class="bigbtns">
+        <button type="button" id="stopBtn" class="bb red">✋ CHUP KARO<kbd>Esc</kbd></button>
+        <button type="button" id="micToggle" class="bb green">🎙 MIC CHALU<kbd>F4</kbd></button>
+      </div>
+    </section>
+    <section id="hudRep" class="hudrep" aria-label="Report">
+      <div class="rcol"><div class="panel-h">◆ Live accounts</div><div id="sideAcc"></div></div>
+      <div class="rcol"><div class="panel-h">◆ Aaj ka saar</div><div id="hudToday"><p class="muted small">…</p></div></div>
+      <div class="rcol"><div class="panel-h">◆ Alerts</div><ul id="hudAlerts" class="mini"></ul></div>
+    </section>
+
 
   <main>
+    <div class="ovl-h"><b id="ovlTitle"></b><button type="button" id="ovlClose">✕ Wapas</button></div>
     <!-- 1. Live -->
     <section id="tab-live" class="tab">
       <div id="accChips" class="chips"></div>
@@ -184,27 +207,10 @@
   </main>
   </div>
 
-  <!-- Windows: daayein baat-cheet hamesha dikhti hai -->
-    <section id="tab-chat" class="tab chat" hidden>
-      <div class="panel-h">▸ Baat-cheet log</div>
-      <div id="aiInfo" class="muted small"></div>
-      <div id="chatLang" class="small"></div>
-      <div id="listenInfo" class="muted small"></div>
-      <div id="msgs" class="msgs"></div>
-      <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
-      <form id="chatForm" class="chatbar">
-        <button type="button" id="micBtn" class="icon" aria-label="Bol kar poochho">🎤</button>
-        <textarea id="chatIn" rows="1" placeholder="Poochho…"></textarea>
-        <button class="pri" id="sendBtn">Bhejo</button>
-      </form>
-      <div class="bigbtns">
-        <button type="button" id="stopBtn" class="bb red">✋ CHUP KARO<kbd>Esc</kbd></button>
-        <button type="button" id="micToggle" class="bb green">🎙 MIC CHALU<kbd>F4</kbd></button>
-      </div>
-    </section>
   </div>
 
   <nav class="tabs">
+    <button data-tab="home" class="wonly"><span>🌐</span>Naina</button>
     <button data-tab="live" class="on"><span>📈</span>Live</button>
     <button data-tab="alerts"><span>🔔</span>Alerts</button>
     <button data-tab="report"><span>📋</span>Report</button>
@@ -215,6 +221,6 @@
   <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=9"></script>
+<script src="/app.js?v=10"></script>
 </body>
 </html>

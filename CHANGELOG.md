@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 10 — 2026-12-05 (Windows: aadhi screen Naina, saath mein chat aur report)
+- **Windows/bada screen ka naya bantwara**: baayein **aadhi screen mein Naina ka gola**; daayein upar **baat-cheet**, daayein neeche **report** — teeno hamesha saath chalte hain
+- Report hisse mein teen cheezein ek saath, apne aap taaza:
+  - **Live accounts** — har account ki floating, equity, balance, trades, MT5/AutoTrading; kul floating
+  - **Aaj ka saar** — realized profit/loss, kitni trades lagi (Buy/Sell) aur kati, max floating, errors aur khaas shabd (jaise NEW CYCLE); har account ki ek line (har 30 sec aur har alert ke baad taaza)
+  - **Alerts** — sabse naye 20 alert, rang ke saath (laal = error/floating, peela = MT5, cyan = trade lagi, hara = trade kati)
+- AI CORE / AWAAZ / BHASHA ab gole ke neeche
+- Baaki tabs (Live, Alerts, Report, Settings, Jodna) daayein hisse ke upar khulte hain — gola dikhta rehta hai; "✕ Wapas" ya "Naina" tab se wapas
+- Phone par koi badlav nahi
+
 ## Version 9 — 2026-12-05 (Jarvis jaisa HUD interface)
 - **Naya rang-roop**: gehra neela-kaala HUD, chamakti cyan lines, kone wale frame, ghadi (Windows par)
 - **Naina ka gola (orb)** ghoomte gheron ke saath — rang se haal pata chalta hai: cyan = intezaar ("Naina" boliye), hara = sun rahi, chamakdaar cyan = bol rahi, peela = soch rahi, laal = mute

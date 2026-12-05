@@ -1,4 +1,4 @@
-/* Naina — Version 9 · HUD (Jarvis jaisa) interface */
+/* Naina — Version 10 · HUD (Jarvis jaisa) interface */
 :root{color-scheme:dark;
 --bg:#040a12;--bg2:#06111c;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--line2:#1b4a6b;
 --cy:#22d3ee;--cy2:#67e8f9;--acc:#22d3ee;--green:#34f5a0;--red:#ff3b5c;--amber:#fbbf24;--top:#030810;
@@ -50,31 +50,40 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid currentColor;border-
  background:linear-gradient(var(--cy),var(--cy)) top left/14px 1px no-repeat,linear-gradient(var(--cy),var(--cy)) top left/1px 14px no-repeat,
  linear-gradient(var(--cy),var(--cy)) bottom right/14px 1px no-repeat,linear-gradient(var(--cy),var(--cy)) bottom right/1px 14px no-repeat;opacity:.8}
 
-/* ---------- Layout: phone = ek column, Windows/bada screen = 3 column (Jarvis jaisa) ---------- */
+/* ---------- Layout: phone = ek column; Windows/bada screen = baayein aadhi screen gola, daayein upar chat + neeche report ---------- */
 .hudgrid{flex:1;width:100%}
-.side{display:none}
-.center{min-width:0}
+.center,.right{min-width:0}
 main{width:100%;max-width:980px;margin:0 auto;padding:12px max(3vw,12px) 100px}
-.foot{display:none}
+.foot,.hudrep,.ovl-h,.wonly{display:none}
+@media (max-width:1099px){
+  .hudrep,.ovl-h,.wonly{display:none!important}
+  .right{display:flex;flex-direction:column}
+  .right main{order:1}.right #tab-chat{order:2}
+}
 @media (min-width:1100px){
   #app{height:100vh;overflow:hidden}
-  .hudgrid{display:grid;grid-template-columns:270px minmax(0,1fr) minmax(380px,32vw);gap:12px;padding:12px;min-height:0;flex:1}
-  .side,.center,#tab-chat{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
-  .side{display:flex;flex-direction:column;gap:10px;background:rgba(6,17,28,.7);border:1px solid var(--line);border-radius:8px;padding:12px}
-  .center{display:flex;flex-direction:column;gap:12px}
-  main{max-width:none;padding:0;margin:0}
-  .tabs{position:static!important;border:1px solid var(--line);border-radius:8px;grid-template-columns:repeat(5,minmax(0,1fr))!important}
+  .hudgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;padding:12px;min-height:0;flex:1}
+  .center{display:flex;min-height:0}
+  .right{position:relative;display:grid;grid-template-rows:minmax(0,1.1fr) minmax(0,1fr);gap:12px;min-height:0}
+  .hudrep{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;min-height:0;background:rgba(6,17,28,.7);border:1px solid var(--line);border-radius:8px;padding:10px}
+  .rcol{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;padding-right:2px}
+  /* Baaki tabs (Live, Alerts, Report, Settings, Jodna) daayein hisse ke upar khulte hain; gola dikhta rehta hai */
+  main{position:absolute;inset:0;z-index:4;max-width:none;margin:0;padding:0 14px 14px;overflow:auto;background:rgba(4,10,18,.97);border:1px solid var(--line2);border-radius:8px;box-shadow:0 0 30px -10px rgba(34,211,238,.4)}
+  .ovl-h{display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:2;background:rgba(4,10,18,.98);padding:10px 0;margin-bottom:6px;border-bottom:1px solid var(--line2);font-family:var(--head);letter-spacing:.14em;color:var(--cy)}
+  .ovl-h button{min-height:36px}
+  .tabs{position:static!important;margin:0 12px;border:1px solid var(--line);border-radius:8px;grid-template-columns:repeat(6,minmax(0,1fr))!important}
   .tabs button[data-tab="chat"]{display:none!important}
+  .tabs .wonly{display:flex}
   .foot{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--soft);padding:4px 14px 8px;letter-spacing:.06em}
 }
 
 /* ---------- Naina ka gola (orb) ---------- */
 .core{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px 12px 14px;border:1px solid var(--line2);border-radius:8px;
  background:radial-gradient(closest-side,rgba(34,211,238,.10),transparent 75%),linear-gradient(180deg,#05111d,#040b14);overflow:hidden;margin:12px max(3vw,12px) 0}
-@media (min-width:1100px){.core{margin:0;min-height:430px}}
+@media (min-width:1100px){.core{margin:0;flex:1;min-height:0}}
 .core.st-convo{--hc:var(--green)}.core.st-speak{--hc:#7df9ff}.core.st-think{--hc:var(--amber)}.core.st-mute{--hc:var(--red)}.core.st-error{--hc:#ff8a3d}.core.st-off,.core.st-wait{--hc:#3d6a85}
 .orb-wrap{--sz:min(46vw,200px);position:relative;width:var(--sz);height:var(--sz);display:grid;place-items:center}
-@media (min-width:1100px){.orb-wrap{--sz:min(30vw,330px)}}
+@media (min-width:1100px){.orb-wrap{--sz:min(36vw,52vh)}}
 .ring{position:absolute;inset:0;border-radius:50%;border:1px solid color-mix(in srgb,var(--hc) 35%,transparent);transition:border-color .4s}
 .ring.r1{border:2px solid transparent;border-top-color:var(--hc);border-left-color:color-mix(in srgb,var(--hc) 60%,transparent);animation:spin 9s linear infinite;filter:drop-shadow(0 0 6px var(--hc))}
 .ring.r2{inset:7%;border-style:dashed;animation:spin 24s linear infinite reverse}
@@ -116,7 +125,7 @@ main{width:100%;max-width:980px;margin:0 auto;padding:12px max(3vw,12px) 100px}
 .mon .bar2 i{display:block;height:100%;background:var(--cy);box-shadow:0 0 6px var(--cy)}
 .mon .mg{display:grid;grid-template-columns:1fr 1fr;gap:2px 8px;font-size:11px;color:var(--soft)}
 .mon .mg span b{color:var(--ink);font-weight:400}
-.sys{display:grid;gap:8px;margin-top:auto}
+.sysrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(92%,460px);margin-top:12px}
 .pill{border:1px solid var(--line2);border-radius:6px;padding:7px;text-align:center;font-family:var(--mono);font-size:11px;letter-spacing:.12em;color:var(--soft);background:rgba(8,22,36,.85)}
 .pill b{display:block;color:var(--cy);font-weight:400;letter-spacing:.08em;font-size:12px}
 .pill.ok b{color:var(--green)}.pill.bad b{color:var(--red)}
@@ -176,6 +185,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .chat{display:flex;flex-direction:column;min-height:calc(100vh - 330px);padding:12px max(3vw,12px) 0}
 @media (min-width:1100px){
   #tab-chat{display:flex;flex-direction:column;min-height:0;height:100%;background:rgba(6,17,28,.7);border:1px solid var(--line);border-radius:8px;padding:12px;overflow:hidden}
+  #tab-chat .bigbtns{grid-template-columns:1fr 1fr}
   #tab-chat .msgs{overflow:auto;min-height:0;border:1px solid var(--line2);border-radius:6px;padding:10px;background:rgba(3,10,18,.6)}
   #tab-chat .chatbar{position:static;padding-bottom:0}
 }
@@ -223,3 +233,18 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .chatbar .pri,.chatbar .icon{flex:none}
 #aiInfo,#chatLang,#listenInfo{font-family:var(--mono);font-size:11px;letter-spacing:.03em;color:var(--soft)}
 @media (max-width:1099px){.bb kbd{display:none}}
+
+/* Report hissa (Windows): aaj ka saar + alerts */
+.mon + .mon{margin-top:8px}
+.today{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.today div{border:1px solid var(--line2);border-radius:6px;padding:7px 8px;background:rgba(8,22,36,.85);font-family:var(--mono)}
+.today small{display:block;font-size:10px;color:var(--soft);letter-spacing:.08em}
+.today b{font-weight:400;font-size:17px;font-variant-numeric:tabular-nums}
+.today .wide2{grid-column:1/-1}
+.tacc{font-family:var(--mono);font-size:11px;color:var(--soft);border-top:1px solid var(--line);margin-top:8px;padding-top:6px;display:grid;gap:3px}
+.tacc span b{color:var(--ink);font-weight:400}
+.mini{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.mini li{border:1px solid var(--line);border-left:3px solid var(--soft);border-radius:5px;padding:5px 8px;background:rgba(8,22,36,.85);font-size:13px;line-height:1.35}
+.mini li.error,.mini li.float{border-left-color:var(--red)}.mini li.mt5{border-left-color:var(--amber)}.mini li.open{border-left-color:var(--cy)}.mini li.close{border-left-color:var(--green)}
+.mini .t{display:block;font-family:var(--mono);font-size:10px;color:var(--soft);letter-spacing:.04em}
+@media (min-width:1100px){#aiInfo,#chatLang,#listenInfo{display:none}} /* Windows: yahi baatein gole ke neeche (AI CORE / AWAAZ / BHASHA) dikhti hain */
