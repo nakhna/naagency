@@ -3,6 +3,7 @@
 ## Version 7 — 2026-12-05 (Gemini key lagi + model sudhaar)
 - Gemini key server (Cloudflare) par lag gayi — ab baat-cheet Gemini se, Workers AI sirf zaroorat par
 - Baat-cheet ka model `gemini-2.5-flash` Google ne band kar diya tha → ab `gemini-3.6-flash`
+- Awaaz ka token: Google ka naya format (`bidiGenerateContentSetup`) — purana `liveConnectConstraints` Google ab nahi maanta tha, isliye saaf awaaz shuru hi nahi ho rahi thi
 - Awaaz ka token na mile to app ko Google ki asli wajah bhi milti hai (sirf code + chhota sandesh, key kabhi nahi) — galti pakadna aasaan
 
 ## Version 6 — 2026-12-05 (Jarvis jaisi saaf awaaz: Gemini Live)

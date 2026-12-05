@@ -697,7 +697,9 @@ export class MonitorHub extends Agent<Env> {
           uses: 1,
           expireTime: new Date(now + 30 * 60_000).toISOString(),
           newSessionExpireTime: new Date(now + 60_000).toISOString(),
-          liveConnectConstraints: { model: `models/${model}`, config: { responseModalities: ["AUDIO"] } },
+          // Google ka wire format (unki JS library jaisa): sirf model + AUDIO lock; awaaz/bhasha app bhejti hai
+          bidiGenerateContentSetup: { model: `models/${model}`, generationConfig: { responseModalities: ["AUDIO"] } },
+          fieldMask: "model,generationConfig.responseModalities",
         }),
       });
       const d = (await r.json().catch(() => ({}))) as { name?: string; error?: { status?: string; message?: string } };
