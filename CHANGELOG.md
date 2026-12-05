@@ -1,5 +1,14 @@
 # N.A. Agency Website — Changelog
 
+## Version 26 (2026-12-05) — Poori website me chalta background: sunehre zarre + awaaz ki lehrein
+- Har hisse ke peechhe dheere upar uthte sunehre zarre (kuchh bade dhundhle gole bhi) aur awaaz jaisi sunehri lehrein.
+- Sirf peechhe: likhai, card, button, photo, robot sab iske upar rehte hain; likhai ke aas-paas zarre/lehrein apne aap halke.
+  Page jaise kaale hisson ka rang hata kar peechhe ki canvas dikhti hai; ivory aur alag rang wale hisson me unke rang ke upar,
+  unki har cheez ke neeche ek parat lagti hai. Ivory hisson me zarre/lehrein kaanse rang ke.
+- Ungli ya mouse ke paas se zarre hat jaate hain. Website bolti hai (Suniye ya Jarvis) to zarre aur lehrein tez chamakte hain.
+- Halka: phone par kam zarre, dheema phone (lite) par aur kam, page chhupa ho to ruk jaata hai, "kam motion" setting par band,
+  print me nahi aata. Pehle jaisa sab kaam (bhasha, Suniye, Jarvis, robot, menu) waise hi.
+
 ## Version 25 (2026-12-04) — Photos wala thodi der ka folder hataya
 - Google Business Profile par 7 photos upload ho gayi (logo, cover aur 5 photos), isliye version 24 ka `/gbp/` folder
   aur `_headers` file hata di. Website ab bilkul version 23 jaisi hai (sirf version number badla).

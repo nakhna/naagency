@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="N.A. Agency">
 <meta property="og:title" content="N.A. Agency | Website, App aur Jarvis AI Assistant banwaiye">
 <meta property="og:description" content="Aapki dukaan ki apni tech team: website banwaiye, Android aur Windows app banwaiye, aur dukaan ke liye Hindi me bolne wala AI assistant Jarvis. Billing, stock, udhaar, GST bill, QR order aur Google profile — sab ek hi jagah. Free demo: +91 78601 99955.">
-<!-- N.A. Agency website · version 25 -->
+<!-- N.A. Agency website · version 26 -->
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"ProfessionalService","name":"N.A. Agency","url":"https://naagency.nakhan1523.workers.dev/","image":"https://naagency.nakhan1523.workers.dev/og.jpg","alternateName":"N.A. AGENCY Online Reputation Management","description":"Software company for shops: website design, Android and Windows app development, Hindi AI voice assistant (Jarvis), restaurant and grocery billing and stock software, Google Business Profile and online reputation management.","telephone":"+917860199955","address":{"@type":"PostalAddress","addressRegion":"Uttar Pradesh","addressCountry":"IN"},"areaServed":[{"@type":"State","name":"Uttar Pradesh"},{"@type":"Country","name":"India"}],"openingHours":"Mo-Sa 10:00-19:00","knowsLanguage":["en","hi","ur"],"hasOfferCatalog":{"@type":"OfferCatalog","name":"Services","itemListElement":[{"@type":"Offer","itemOffered":{"@type":"Service","name":"Website design and development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Android and Windows app development"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Jarvis — Hindi AI voice assistant"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Restaurant and grocery billing, stock and QR ordering software"}},{"@type":"Offer","itemOffered":{"@type":"Service","name":"Google Business Profile and online reputation management"}}]}}
 </script>
@@ -763,6 +763,15 @@ html.ur .jbub{font-family:"Noto Nastaliq Urdu",serif;font-size:13px;line-height:
 @keyframes grain{0%,100%{transform:translate(0,0)}17%{transform:translate(-3%,2%)}33%{transform:translate(2%,-3%)}50%{transform:translate(-3%,-1%)}67%{transform:translate(3%,3%)}83%{transform:translate(-1%,3%)}}
 html.lite .grain{display:none}
 @media(prefers-reduced-motion:reduce){.grain{display:none}}
+/* chalta background (zarre + lehrein): sirf peechhe — #amb page jaise kaale hisson ke peechhe, .amb-l apne rang wale hisson ke andar sabse neeche */
+#amb{position:fixed;left:0;top:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.amb-l{position:absolute;inset:0;z-index:-1;pointer-events:none;clip-path:inset(0)}
+.amb-l canvas{position:sticky;top:0;display:block;width:100%;height:100vh}
+html.amb-on .amb-host{isolation:isolate}
+html.amb-on .amb-clear{background-color:transparent!important}
+html:not(.amb-on) #amb,html:not(.amb-on) .amb-l{display:none}
+@media (prefers-reduced-motion:reduce){#amb,.amb-l{display:none}}
+@media print{#amb,.amb-l{display:none}}
 
 /* ---- Poori screen wala menu (Novu se): bade, number wale link ---- */
 .hmenu{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;justify-content:center;gap:0;padding:96px 28px 32px;border:0;border-radius:0;background:rgba(18,17,16,.96);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:none;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s;counter-reset:mi;overflow-y:auto}
@@ -2301,6 +2310,204 @@ RD=(()=>{
 setLang(LANG,false);
 
 }
+</script>
+<script>
+/* ==== Poori website ka chalta background (ambient) ====
+   Roop: 'zarre' (sunehre zarre upar uthte), 'lehar' (awaaz ki sunehri lehrein), 'mix' (zarre + lehrein saath),
+   'barf' (barf + thodi sunehri chamak).
+   Sirf PEECHHE chalta hai: kisi likhai, card, button, photo ya robot ke upar nahi aata.
+   - Jin hisson ka rang page jaisa hi hai (kaala), unka rang hata kar peechhe ki ek canvas (#amb, z-index -1) dikhti hai.
+   - Jin hisson ka apna rang hai (ivory / thoda alag kaala / gradient), unke andar sabse peechhe ek parat (.amb-l)
+     lagti hai: hisse ke rang ke upar, lekin uski har cheez ke neeche.
+   - Kaale hisson par sunehra/safed; halke (ivory) hisson par kaansa / neeli kinari wali barf, taaki har jagah dikhe.
+   - Scroll par gehraai, ungli/mouse ke paas se zarre hat jaate hain, website bolti hai to zarre/lehrein chamakte hain.
+   - Halka: phone par kam zarre, page chhupa ho to ruk jaata hai, "kam motion" wale phone par band. */
+(()=>{
+  const calm=matchMedia('(prefers-reduced-motion: reduce)'),root=document.documentElement;
+  const LITE=root.classList.contains('lite');
+  const gcv=document.createElement('canvas');gcv.id='amb';gcv.setAttribute('aria-hidden','true');
+  document.body.appendChild(gcv);
+  const gcx=gcv.getContext('2d');
+  let W=0,H=0,DPR=1,mode='off',ps=[],run=false,raf=0,last=0,acc=0,fr=0;
+  const hasP=()=>mode==='zarre'||mode==='barf'||mode==='mix',hasW=()=>mode==='lehar'||mode==='mix';
+  let lastSY=scrollY,px=-9999,py=-9999,pAge=9,voice=0,wph=0,slow=0,watch=0,heavy=0;
+
+  /* ---- hisson ki pehchaan ---- */
+  const rgb=c=>{const m=c.match(/[\d.]+/g);return m?m.map(Number):[0,0,0,0]};
+  const BODYBG=getComputedStyle(document.body).backgroundColor,hosts=[];
+  for(const s of document.querySelectorAll('body > section, body > footer')){
+    const cs=getComputedStyle(s),col=cs.backgroundColor,v=rgb(col),img=cs.backgroundImage!=='none';
+    if(!img&&(v.length>3&&v[3]===0))continue;                 /* pehle se paardarshi */
+    if(!img&&col===BODYBG){s.classList.add('amb-clear');continue} /* page jaisa kaala: rang hata do */
+    if(cs.position==='static')continue;                        /* (aisa koi nahi; suraksha ke liye) */
+    const lay=document.createElement('div'),c=document.createElement('canvas');
+    lay.className='amb-l';lay.setAttribute('aria-hidden','true');lay.appendChild(c);s.appendChild(lay);
+    s.classList.add('amb-host');
+    hosts.push({s,c,cx:c.getContext('2d'),light:(v[0]*.299+v[1]*.587+v[2]*.114)/255>.5,ok:false,w:0,h:0,r:null,cr:null,vis:false});
+  }
+
+  function spr(stops){const S=64,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d'),gr=g.createRadialGradient(S/2,S/2,0,S/2,S/2,S/2);for(const s of stops)gr.addColorStop(s[0],s[1]);g.fillStyle=gr;g.fillRect(0,0,S,S);return c}
+  const SP={
+    gD:spr([[0,'rgba(255,248,226,1)'],[.12,'rgba(246,231,196,.95)'],[.3,'rgba(214,182,124,.35)'],[1,'rgba(214,182,124,0)']]),
+    gL:spr([[0,'rgba(112,80,34,.95)'],[.2,'rgba(140,107,58,.75)'],[.5,'rgba(140,107,58,.16)'],[1,'rgba(140,107,58,0)']]),
+    bD:spr([[0,'rgba(246,231,196,.9)'],[.55,'rgba(214,182,124,.42)'],[1,'rgba(214,182,124,0)']]),
+    bL:spr([[0,'rgba(140,107,58,.55)'],[.6,'rgba(140,107,58,.22)'],[1,'rgba(140,107,58,0)']]),
+    sD:spr([[0,'rgba(255,255,255,1)'],[.45,'rgba(255,255,255,.9)'],[.7,'rgba(235,242,255,.35)'],[1,'rgba(235,242,255,0)']]),
+    sL:spr([[0,'rgba(255,255,255,1)'],[.42,'rgba(255,255,255,.96)'],[.6,'rgba(110,135,170,.55)'],[.8,'rgba(110,135,170,.12)'],[1,'rgba(110,135,170,0)']]),
+    wD:spr([[0,'rgba(255,255,255,.85)'],[.6,'rgba(240,246,255,.4)'],[1,'rgba(240,246,255,0)']]),
+    wL:spr([[0,'rgba(255,255,255,.9)'],[.55,'rgba(255,255,255,.7)'],[.75,'rgba(110,135,170,.25)'],[1,'rgba(110,135,170,0)']])
+  };
+
+  function count(){const a=W*H;let n=mode==='barf'?a/4000:a/4600;n=Math.max(40,Math.min(mode==='barf'?200:170,n));return Math.round((LITE?n*.55:n)*(1-slow*.25)*(mode==='mix'?.8:1))}
+  function make(p,anyY){
+    const z=Math.random(),r=Math.random();p.z=z;p.x=Math.random()*W;
+    p.y=anyY?Math.random()*H:(mode==='barf'?-30:H+30);
+    p.ph=Math.random()*6.283;p.f=.15+Math.random()*.35;p.tw=.6+Math.random()*1.4;p.ox=0;p.oy=0;p.k=0;
+    if(mode!=='barf'){
+      if(r<.12){p.k=2;p.s=16+Math.random()*18;p.v=4+Math.random()*5;p.sw=8}      /* bade dhundhle roshni ke gole */
+      else{p.r=.7+z*2.1;p.v=7+z*23;p.sw=5+z*10}
+    }else{
+      if(r<.08){p.k=2;p.s=14+Math.random()*12;p.v=45+Math.random()*35;p.sw=22}   /* paas ki badi dhundhli barf */
+      else if(r<.16){p.k=1;p.r=.9+z*2;p.v=16+z*40;p.sw=8+z*18}                   /* sunehri chamak */
+      else{p.r=1+z*2.6;p.v=18+z*52;p.sw=8+z*20}
+    }
+    return p;
+  }
+  function fill(){const n=count();if(ps.length>n)ps.length=n;while(ps.length<n)ps.push(make({},true))}
+  function grad(c,w,col){const g=c.createLinearGradient(0,0,w,0);g.addColorStop(0,`rgba(${col},0)`);g.addColorStop(.16,`rgba(${col},1)`);g.addColorStop(.84,`rgba(${col},1)`);g.addColorStop(1,`rgba(${col},0)`);return g}
+  function size(){
+    W=innerWidth;H=innerHeight;DPR=LITE?1:Math.min(devicePixelRatio||1,2);
+    gcv.width=Math.round(W*DPR);gcv.height=Math.round(H*DPR);gcx.setTransform(DPR,0,0,DPR,0,0);gcx.gD=grad(gcx,W,'214,182,124');
+    for(const h of hosts)h.ok=false;bAge=9;
+    if(hasP())fill();
+  }
+  /* parat ki canvas tabhi banti hai jab hissa screen ke paas ho; door jaate hi memory khaali */
+  function prep(h){
+    h.r=h.s.getBoundingClientRect();h.vis=h.r.bottom>0&&h.r.top<H;
+    const near=h.r.bottom>-H&&h.r.top<2*H;
+    if(near&&!h.ok){const w=h.c.clientWidth,hh=h.c.clientHeight;h.w=w;h.h=hh;h.c.width=Math.round(w*DPR);h.c.height=Math.round(hh*DPR);
+      h.cx.setTransform(DPR,0,0,DPR,0,0);h.cx.g=grad(h.cx,w,h.light?'140,107,58':'214,182,124');h.ok=true}
+    else if(!near&&h.ok){h.c.width=h.c.height=0;h.ok=false}
+    if(h.vis&&h.ok)h.cr=h.c.getBoundingClientRect();
+  }
+
+  function move(t,dt,dy){
+    const damp=Math.pow(.94,dt*60),wind=10*Math.sin(t*.07)+5*Math.sin(t*.19+1.3),near=pAge<.6,R=110,Z=mode!=='barf';
+    for(const p of ps){
+      const depth=p.k===2?.9:p.z;
+      p.y-=dy*(.18+.5*depth);
+      if(Z){p.y-=p.v*dt*(1+.7*voice);p.x+=Math.sin(t*p.f+p.ph)*p.sw*dt*.9}
+      else{p.y+=p.v*dt;p.x+=(wind*(.4+.6*depth)+Math.sin(t*p.f+p.ph)*p.sw*.9)*dt}
+      if(near){const ddx=p.x+p.ox-px,ddy=p.y+p.oy-py,d2=ddx*ddx+ddy*ddy;if(d2<R*R){const d=Math.sqrt(d2)||1,f=1-d/R;p.ox+=ddx/d*f*f*300*dt;p.oy+=ddy/d*f*f*300*dt}}
+      p.ox*=damp;p.oy*=damp;
+      p.X=p.x+p.ox;p.Y=p.y+p.oy;
+      if(p.Y<-40){if(Z)make(p,false);else p.y+=H+80;p.Y=p.y+p.oy}
+      else if(p.Y>H+40){if(!Z)make(p,false);else p.y-=H+80;p.Y=p.y+p.oy}
+      if(p.X<-40){p.x+=W+80;p.X=p.x+p.ox}else if(p.X>W+40){p.x-=W+80;p.X=p.x+p.ox}
+    }
+  }
+  function dot(c,p,X,Y,L,t){
+    const Z=mode!=='barf';let a,s,img;
+    if(p.k===2){
+      a=(Z?(L?.13:.17):(L?.22:.2))*(.75+.25*Math.sin(t*.8+p.ph))*(1+.6*voice);s=p.s*(1+.15*voice);
+      img=Z?(L?SP.bL:SP.bD):(L?SP.wL:SP.wD);
+    }else if(Z||p.k===1){
+      const tw=.4+.6*(.5+.5*Math.sin(t*p.tw*2+p.ph));
+      a=(.35+.6*p.z)*tw*(1+.8*voice)*(L?.9:1);
+      s=p.r*(L?5.5:8)*(1+.35*voice*Math.max(0,Math.sin(t*9+p.ph)));img=L?SP.gL:SP.gD;
+    }else{
+      a=(.38+.55*p.z)*(L?.92:1)*(1+.4*voice);s=p.r*(L?3.6:3.4);img=L?SP.sL:SP.sD;
+    }
+    c.globalAlpha=a>1?1:a;c.drawImage(img,X-s/2,Y-s/2,s,s);
+  }
+  /* likhai ke peechhe se zarre/lehrein halke pad jaate hain: har likhai ke aas-paas naram "safai" (destination-out) */
+  const TXT='h1,h2,h3,h4,h5,p,summary,label,blockquote,figcaption,dt,dd,small,li,button,a,.btn,.kick,input,textarea,select';
+  const SKIP='.hmenu,#ambpick,.langfl,.wafl,.rdfl,.rdtip,.jb,#trav,.amb-l';
+  let blocks=[],bAge=9;
+  function collect(){
+    blocks=[];const sy=scrollY,big=W*H*.45;
+    for(const e of document.querySelectorAll(TXT)){
+      if(e.closest(SKIP))continue;const r=e.getBoundingClientRect();
+      if(!r.width||!r.height||r.width*r.height>big)continue;blocks.push([r.left,r.top+sy,r.right,r.bottom+sy]);
+    }
+  }
+  function erase(c,ox,oy,w,h){
+    const sy=scrollY;c.save();c.globalCompositeOperation='destination-out';c.fillStyle='#000';
+    for(const b of blocks){
+      const t=b[1]-sy-oy,bt=b[3]-sy-oy;if(bt<-12||t>h+12)continue;const l=b[0]-ox,r=b[2]-ox;
+      c.globalAlpha=.3;c.fillRect(l-10,t-10,r-l+20,bt-t+20);c.globalAlpha=.45;c.fillRect(l-5,t-5,r-l+10,bt-t+10);c.globalAlpha=.75;c.fillRect(l,t,r-l,bt-t);
+    }
+    c.restore();
+  }
+  function inHost(y){for(const h of hosts)if(h.vis&&y>h.r.top+24&&y<h.r.bottom-24)return true;return false}
+  function drawParts(t){
+    for(const p of ps)if(!inHost(p.Y))dot(gcx,p,p.X,p.Y,false,t);
+    for(const h of hosts){
+      if(!h.vis||!h.ok)continue;const c=h.cx,ox=h.cr.left,oy=h.cr.top,top=Math.max(h.r.top,oy)-30,bot=Math.min(h.r.bottom,oy+h.h)+30;
+      for(const p of ps)if(p.Y>top&&p.Y<bot)dot(c,p,p.X-ox,p.Y-oy,h.light,t);
+    }
+  }
+
+  /* awaaz ki lehrein: teen guchchhe, har guchchhe me 4 dhaage; ek "lehar ka ubhaar" baayein se daayein chalta rehta hai */
+  const WV=[[.24,30,1,.3,0],[.58,38,.75,.24,2.1],[.86,26,1.25,.18,4.2]];
+  function drawWaves(t,dy){
+    wph+=dy*.005;const paths=[],al=[],lw=[];
+    const k1=6.283/(W*.95+200),k2=6.283/(W*.41+90),k3=6.283/(W*1.3+300),k4=6.283/(W*.12+40),sm=W<600?.75:1;
+    for(let i=0;i<WV.length;i++){
+      const w=WV[i],base=H*w[0];
+      for(let j=0;j<4;j++){
+        const A=w[1]*sm*(1-j*.2)*(1+.9*voice),s1=t*.35*w[2]+w[4]+wph+j*.42,s2=t*.23*w[2]-w[4]*.7-wph*1.3+j*.28,P=new Path2D();
+        for(let x=-10;x<=W+10;x+=7){
+          const env=.3+.7*(.5+.5*Math.sin(x*k3-t*.5+i*1.7)),talk=voice*.35*Math.sin(x*k4+t*9+j);
+          const y=base+A*env*(Math.sin(x*k1+s1)*.65+Math.sin(x*k2-s2)*.35+talk);
+          x<=-10?P.moveTo(x,y):P.lineTo(x,y);
+        }
+        paths.push(P);al.push(w[3]*[1,.7,.5,.35][j]*(1+.8*voice));lw.push(j?1:1.4);
+        if(j===0){paths.push(P);al.push(w[3]*.22*(1+voice));lw.push(5)}
+      }
+    }
+    const mk=mode==='mix'?.8:1;
+    const stroke=(c,g,k)=>{k*=mk;c.strokeStyle=g;c.lineCap='round';for(let i=0;i<paths.length;i++){const a=al[i]*k;c.globalAlpha=a>1?1:a;c.lineWidth=lw[i];c.stroke(paths[i])}};
+    stroke(gcx,gcx.gD,1);
+    for(const h of hosts){
+      if(!h.vis||!h.ok)continue;const c=h.cx;
+      c.save();c.translate(-h.cr.left,-h.cr.top);stroke(c,h.cx.g,h.light?.85:1);c.restore();
+    }
+  }
+
+  function tick(now){
+    if(!run)return;raf=requestAnimationFrame(tick);
+    let dt=(now-last)/1000;last=now;if(dt>.1)dt=.1;
+    if(LITE){acc+=dt;if(fr++&1)return;dt=acc;acc=0}
+    /* dheema phone: 2 second me 1.2s se zyada bhaari frame rahe to zarre 25% kam (do baar tak) */
+    watch+=dt;if(dt>(LITE?.05:.034))heavy+=dt;
+    if(watch>2){if(heavy>1.2&&slow<2&&hasP()){slow++;fill()}watch=0;heavy=0}
+    const t=now/1000,sy=scrollY,dy=sy-lastSY;lastSY=sy;
+    const vt=(window.speechSynthesis&&speechSynthesis.speaking)?1:0;voice+=(vt-voice)*Math.min(1,dt*2.5);
+    pAge+=dt;bAge+=dt;if(bAge>1.5){collect();bAge=0}
+    for(const h of hosts)prep(h);
+    gcx.globalAlpha=1;gcx.clearRect(0,0,W,H);for(const h of hosts)if(h.vis&&h.ok){h.cx.globalAlpha=1;h.cx.clearRect(0,0,h.w,h.h)}
+    if(hasW())drawWaves(t,dy);
+    if(hasP()){move(t,dt,dy);drawParts(t)}
+    erase(gcx,0,0,W,H);for(const h of hosts)if(h.vis&&h.ok)erase(h.cx,h.cr.left,h.cr.top,h.w,h.h);
+  }
+  function want(){return mode!=='off'&&!calm.matches&&!document.hidden}
+  function clearAll(){gcx.clearRect(0,0,W,H);for(const h of hosts)if(h.ok)h.cx.clearRect(0,0,h.w,h.h)}
+  function start(){if(run||!want())return;run=true;lastSY=scrollY;last=performance.now();acc=0;watch=0;heavy=0;raf=requestAnimationFrame(tick)}
+  function stop(){run=false;cancelAnimationFrame(raf);clearAll()}
+  function set(m){stop();mode=m;root.classList.toggle('amb-on',m!=='off');ps=[];size();start()}
+
+  addEventListener('resize',size,{passive:true});
+  document.addEventListener('visibilitychange',()=>{document.hidden?stop():start()});
+  if(calm.addEventListener)calm.addEventListener('change',()=>{calm.matches?stop():start()});
+  const pt=(x,y)=>{px=x;py=y;pAge=0};
+  addEventListener('pointermove',e=>pt(e.clientX,e.clientY),{passive:true});
+  addEventListener('pointerdown',e=>pt(e.clientX,e.clientY),{passive:true});
+  addEventListener('touchmove',e=>{const q=e.touches[0];if(q)pt(q.clientX,q.clientY)},{passive:true});
+  document.addEventListener('mouseleave',()=>{px=py=-9999});
+  size();
+  set('mix');   /* website par yahi roop chalta hai: zarre + lehrein */
+})();
 </script>
 </body>
 </html>
