@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 16 — 2026-12-05 (Aankde: samay + asli number, client ko kuch nahi karna)
+- **Economic calendar** (Myfxbook — server khud padhta hai, MT5 mein kuch nahi lagta): US / UK / Euro (Germany, France samet) ke madhyam aur bade aankde
+  - Subah ki headlines mein aaj ke aankde samay aur anumaan ke saath (misal: "US CPI — 7:00 PM IST, anumaan 3.0%")
+  - **Aankda aate hi Naina bolti hai**: "United States CPI ka aankda aaya: 3.1% (anumaan 3.0%, pichhla 2.9%)" — seedha calendar se, AI apne se nahi banata; har 2 min jaanch, aankde ke samay ke aas-paas har baar taaza
+  - Naina ko aaj ke aankde yaad: "aaj kaun se aankde hain?" / "CPI kitna aaya?" ka jawab
+- Jaanch wale purane raste (kisi bhi URL ko kholne wale) hataye — suraksha
+
 ## Version 15 — 2026-12-05 (Khabrein muft sroton se — Google Search grounding is key par muft nahi)
 - Jaanch mein mila: Gemini ki "Google Search" suvidha is (muft) key par band hai — har maang par 429, aur Live baat mein jodne se baat-cheet hi toot jaati. v14 ka wo hissa hataya (Live baat pehle jaisi chalti hai)
 - **Khabrein ab muft sroton se**: Google News (RSS) + economic calendar (aaj ke bade aankde: US/UK/Euro, samay aur anumaan); Gemini ka likhit model inhi khabron se Hindi headlines banata hai — **apne se koi khabar ya aankda nahi banata**

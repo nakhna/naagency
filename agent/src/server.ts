@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 15;
+const VERSION = 16;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -30,6 +30,14 @@ interface NewsItem {
   figure?: string; // aankda (jaise "US CPI 3.1%, anumaan 3.0%")
   time?: string; // IST
   source?: string;
+}
+interface CalEvent {
+  title: string; // jaise "United States Nonfarm Payrolls"
+  ts: number; // unix sec
+  impact: string; // low | medium | high
+  previous: string;
+  consensus: string; // anumaan
+  actual: string; // asli (aane ke baad)
 }
 interface RssItem {
   title: string;
@@ -189,6 +197,8 @@ export class MonitorHub extends Agent<Env> {
     await this.scheduleEvery(15 * 60, "dailyCheck");
     // Har 10 min: nayi badi khabar / aankda (sirf jab koi app khuli ho)
     await this.scheduleEvery(10 * 60, "newsCheck");
+    // Har 2 min: aankde (CPI, NFP…) ka asli number aaya to turant
+    await this.scheduleEvery(120, "calCheck");
   }
 
   // ---------- Chhote madadgar ----------
@@ -695,29 +705,9 @@ export class MonitorHub extends Agent<Env> {
         this.send(c, { t: "ai_probe", out });
         break;
       }
-      case "rss_probe": { // jaanch: kaun se khabar srot server se khulte hain
-        const urls = Array.isArray(m.urls) ? (m.urls as string[]).slice(0, 12) : [];
-        const out: Record<string, string> = {};
-        await Promise.all(urls.map(async (u) => {
-          const t0 = Date.now();
-          try {
-            const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
-            const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (Naina news reader)" }, signal: ctl.signal, redirect: "follow" });
-            clearTimeout(tm);
-            const x = await r.text();
-            out[u] = `${r.status} ${Date.now() - t0}ms items=${x.split("<item").length - 1} len=${x.length} ${x.slice(0, 60).replace(/\s+/g, " ")}`;
-          } catch (e) { out[u] = `ERR ${Date.now() - t0}ms ${String(e).slice(0, 60)}`; }
-        }));
-        this.send(c, { t: "rss_probe", out });
-        break;
-      }
-      case "fetch_snip": { // jaanch: kisi page mein ek shabd ke aas-paas ka hissa
-        try {
-          const r = await fetch(String(m.url), { headers: { "user-agent": String(m.ua || "Mozilla/5.0 (Naina news reader)") } });
-          const x = await r.text();
-          const i = x.indexOf(String(m.find || ""));
-          this.send(c, { t: "fetch_snip", status: r.status, len: x.length, at: i, snip: i >= 0 ? x.slice(Math.max(0, i - 200), i + Number(m.n || 1500)) : x.slice(0, 500) });
-        } catch (e) { this.send(c, { t: "fetch_snip", err: String(e) }); }
+      case "calendar": { // aaj/aas-paas ke aankde (calendar)
+        const ev = await this.calendarFetch(!!m.force);
+        this.send(c, { t: "calendar", all: ev.length, items: ev.filter((e) => this.calRelevant(e)).map((e) => ({ ...e, line: this.calLine(e) })) });
         break;
       }
       case "news_search": { // Naina (Gemini Live) ne baat ke beech khabar dhoondhne ko kaha
@@ -835,23 +825,73 @@ export class MonitorHub extends Agent<Env> {
     const f = when === "1h" ? "&qft=interval%3d%224%22" : when === "1d" ? "&qft=interval%3d%227%22" : "";
     return this.rss(`https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss${f}`);
   }
-  /** Aaj (IST) ke bade aankde: US/UK/Euro, high impact — ~1 ghanta cache */
+  /** Economic calendar (Myfxbook RSS — Cloudflare se khulta hai): samay, impact, pichhla, anumaan, asli aankda */
+  private async calendarFetch(force = false): Promise<CalEvent[]> {
+    try {
+      const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ts: number; ev: CalEvent[] } | null;
+      if (c && !force && Date.now() - c.ts < 10 * 60000) return c.ev;
+    } catch { /* naya lao */ }
+    try {
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
+      const r = await fetch("https://www.myfxbook.com/rss/forex-economic-calendar-events", { headers: { "user-agent": "Mozilla/5.0 (Naina news reader)" }, signal: ctl.signal });
+      clearTimeout(tm);
+      if (!r.ok) return [];
+      const x = await r.text();
+      const dec = (v: string) => v.replace(/&#60;|&lt;/g, "<").replace(/&#62;|&gt;/g, ">").replace(/&#39;/g, "'").replace(/&#34;|&quot;/g, '"').replace(/&amp;/g, "&");
+      const ev: CalEvent[] = x.split("<item>").slice(1).map((it) => {
+        const g = (tag: string) => (it.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`)) || [])[1] || "";
+        const desc = dec(g("description"));
+        const cells = [...desc.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((m) => m[1]);
+        const txt = (v?: string) => (v || "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+        return {
+          title: txt(dec(g("title"))),
+          ts: Math.floor(Date.parse(txt(g("pubDate"))) / 1000) || 0,
+          impact: (desc.match(/sprite-(low|medium|high)-impact/) || [])[1] || "low",
+          previous: txt(cells[2]), consensus: txt(cells[3]), actual: txt(cells[4]),
+        };
+      }).filter((e) => e.title && e.ts);
+      this.kvSet("mfx_cal", JSON.stringify({ ts: Date.now(), ev }));
+      return ev;
+    } catch {
+      return [];
+    }
+  }
+  /** Sirf kaam ke: US / UK / Euro (Germany, France samet), medium ya high impact */
+  private calRelevant(e: CalEvent) {
+    return /^(United States|United Kingdom|Euro Area|Germany|France)\b/.test(e.title) && (e.impact === "high" || e.impact === "medium");
+  }
+  private calLine(e: CalEvent) {
+    const tz = this.settings().tzOffsetMin * 60;
+    const t = new Date((e.ts + tz) * 1000).toISOString().slice(11, 16);
+    return `${e.title} — ${t} IST (${e.impact === "high" ? "bada" : "madhyam"} asar)${e.actual ? `, asli ${e.actual}` : ""}${e.consensus ? `, anumaan ${e.consensus}` : ""}${e.previous ? `, pichhla ${e.previous}` : ""}`;
+  }
+  /** Aaj (IST) ke bade aankde */
   private async calendarToday(): Promise<string[]> {
     const { day } = this.nowIST();
-    let ev: Array<{ title: string; country: string; date: string; impact: string; forecast?: string; previous?: string }> = [];
-    try {
-      const c = JSON.parse(this.kvGet("cal_cache") || "null") as { ts: number; ev: typeof ev } | null;
-      if (c && Date.now() - c.ts < 60 * 60000) ev = c.ev;
-      else {
-        const r = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json", { headers: { "user-agent": "Mozilla/5.0 (Naina)" } });
-        if (r.ok) { ev = (await r.json()) as typeof ev; this.kvSet("cal_cache", JSON.stringify({ ts: Date.now(), ev })); }
-      }
-    } catch { /* calendar na mile to bas khabrein */ }
-    const tz = this.settings().tzOffsetMin * 60000;
-    return ev.filter((e) => ["USD", "GBP", "EUR"].includes(e.country) && e.impact === "High")
-      .map((e) => ({ e, t: new Date(Date.parse(e.date) + tz) }))
-      .filter(({ t }) => t.toISOString().slice(0, 10) === day)
-      .map(({ e, t }) => `${e.country} ${e.title} — ${t.toISOString().slice(11, 16)} IST${e.forecast ? `, anumaan ${e.forecast}` : ""}${e.previous ? `, pichhla ${e.previous}` : ""}`);
+    const tz = this.settings().tzOffsetMin * 60;
+    return (await this.calendarFetch()).filter((e) => this.calRelevant(e) && new Date((e.ts + tz) * 1000).toISOString().slice(0, 10) === day).map((e) => this.calLine(e));
+  }
+  /** Har 2 min: kisi kaam ke aankde ka asli number aaya? Turant batao (seedha calendar se — AI nahi) */
+  async calCheck() {
+    const now = Math.floor(Date.now() / 1000);
+    let ev = await this.calendarFetch();
+    // Koi aankda abhi aane wala/aaya ho (asli number abhi nahi) to har baar taaza lao
+    if (ev.some((e) => this.calRelevant(e) && !e.actual && e.ts <= now + 120 && e.ts >= now - 40 * 60)) ev = await this.calendarFetch(true);
+    let told: string[] = [];
+    try { told = JSON.parse(this.kvGet("cal_told") || "[]"); } catch { /* */ }
+    const set = new Set(told);
+    const fresh = ev.filter((e) => this.calRelevant(e) && e.actual && e.ts >= now - 3 * 3600 && e.ts <= now + 60 && !set.has(`${e.title}|${e.ts}`));
+    if (!fresh.length) return;
+    const items = fresh.map((e) => {
+      set.add(`${e.title}|${e.ts}`);
+      return { topic: "data", headline: `${e.title} ka aankda aaya: ${e.actual}`, figure: `${e.consensus ? "anumaan " + e.consensus : ""}${e.consensus && e.previous ? ", " : ""}${e.previous ? "pichhla " + e.previous : ""}` || undefined, source: "Economic calendar", ts: now };
+    });
+    this.kvSet("cal_told", JSON.stringify([...set].slice(-200)));
+    const today = this.newsToday();
+    today.items.push(...items);
+    if (today.items.length > 60) today.items = today.items.slice(-60);
+    this.kvSet("news_today", JSON.stringify(today));
+    this.all({ t: "news", items });
   }
   /** Gemini (likhit, bina search) — JSON jawab; ek model ki muft had khatam ho to agla */
   private async geminiJson(prompt: string): Promise<unknown | null> {
@@ -911,7 +951,7 @@ export class MonitorHub extends Agent<Env> {
     } catch { /* naya lao */ }
     const [src, cal] = await Promise.all([this.newsSources("1d"), this.calendarToday()]);
     const list = [...this.fmtRss("current", src.top, 8), ...this.fmtRss("gold", src.gold, 6), ...this.fmtRss("usd", src.usd, 5),
-      ...this.fmtRss("gbp", src.gbp, 4), ...this.fmtRss("eur", src.eur, 4), ...this.fmtRss("data", src.data, 5), ...cal.map((x) => `data | ${x} | Economic calendar |`)];
+      ...this.fmtRss("gbp", src.gbp, 4), ...this.fmtRss("eur", src.eur, 4), ...this.fmtRss("data", src.data, 5), ...cal.map((x) => `data | ${x} | Economic calendar (Myfxbook) |`)];
     if (!list.length) return { day, ts: Date.now(), items: [], error: "news_failed", detail: "khabron ke srot nahi khule" };
     const v = await this.geminiJson(
       `Aaj ${day}, abhi ${time} IST. Neeche aaj ki khabron ki list hai (Bing News, NDTV, Times of India, BBC, Economic Times, Investing.com se), format "topic | headline | source | samay".\n` +
@@ -1211,6 +1251,7 @@ export class MonitorHub extends Agent<Env> {
       "\n## Aaj ki trades (naye pehle; entry in=lagi, out=kati)\n" + JSON.stringify(trades),
       "\n## Aaj ki error wali log lines\n" + errLogs.join("\n"),
       "\n## Strategy (magic) ke naam\n" + JSON.stringify(s.magicNames),
+      (() => { try { const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null; const l = (c?.ev || []).filter((e) => this.calRelevant(e)).map((e) => this.calLine(e)); return l.length ? "\n## Aaj/aas-paas ke aarthik aankde (Economic calendar)\n" + l.join("\n") : ""; } catch { return ""; } })(),
       (() => { const n = this.newsForPrompt(); return n ? "\n## Aaj ki khabrein (user ko headlines sunayi ja chuki hain; detail poochhe to Search se aur dhoondho)\n" + n : ""; })(),
       presets.length ? "\n## Haal ki .set files (EA ke inputs)\n" + presets.map((p) => `--- ${p.account} / ${p.name}\n${String(p.content).slice(0, 12000)}`).join("\n") : "",
       docText ? "\n## Strategy ki jaankari (user ne di — EA ke qaide, SSD waghera)" + docText : "",

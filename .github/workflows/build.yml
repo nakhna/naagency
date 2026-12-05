@@ -56,7 +56,7 @@ jobs:
           path: out
       - name: Apps branch mein daalo
         run: |
-          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v15.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.exe pub/Naina_Reporter_v15.exe
+          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v16.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.exe pub/Naina_Reporter_v16.exe
           cd pub && git init -q && git checkout -q -b naina-apps
           git config user.name "github-actions" && git config user.email "actions@github.com"
           git add -A && git commit -qm "Naina v6 apps (${GITHUB_SHA::7})"
