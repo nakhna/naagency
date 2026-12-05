@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 11;
+const VERSION = 12;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -128,6 +128,7 @@ interface Alert {
 
 type Row = Record<string, string | number | null>;
 
+const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 /** Awaaz se ".set file" maangna (Hindi/English/Hinglish) */
 const SETFILE_RE = /(set\s*-?\s*file|सेट\s*फ\u093C?ाइल|\.set\b)/i;
 const HUB_RE = /^[A-Za-z0-9_-]{12,64}$/;
@@ -657,7 +658,7 @@ export class MonitorHub extends Agent<Env> {
         await this.voice(c, String(m.audio || ""), !!m.wake);
         break;
       case "live_token":
-        this.send(c, { ...(await this.liveToken(!!m.conversation)), t: "live_token", id: m.id });
+        this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
         break;
       case "live_turn":
         await this.liveTurn(String(m.user || "").slice(0, 4000), String(m.assistant || "").slice(0, 8000));
@@ -684,7 +685,7 @@ export class MonitorHub extends Agent<Env> {
    * App ko ek baar chalne wala chhota token (ephemeral token) do, taake app seedha Gemini Live se
    * awaaz banwa sake. Asli Gemini key server par hi rehti hai, app tak kabhi nahi jaati.
    */
-  private async liveToken(conversation = false): Promise<Record<string, unknown>> {
+  private async liveToken(conversation = false, wantModel = ""): Promise<Record<string, unknown>> {
     const key = this.env.GEMINI_API_KEY;
     if (!key) return { error: "no_key" };
     // Galti se bahut zyada na maange: har ghante 600 tak
@@ -692,7 +693,8 @@ export class MonitorHub extends Agent<Env> {
     const used = Number(this.kvGet(hourKey) || 0);
     if (used >= 600) return { error: "quota" };
     this.kvSet(hourKey, String(used + 1));
-    const model = this.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
+    // Model: settings wala; app sirf in jaani-maani Live models mein se maang sakti hai (jaanch / bachav ke liye)
+    const model = LIVE_MODELS.includes(wantModel) ? wantModel : this.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
     const now = Date.now();
     try {
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
