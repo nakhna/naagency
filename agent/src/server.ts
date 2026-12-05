@@ -695,6 +695,22 @@ export class MonitorHub extends Agent<Env> {
         this.send(c, { t: "ai_probe", out });
         break;
       }
+      case "rss_probe": { // jaanch: kaun se khabar srot server se khulte hain
+        const urls = Array.isArray(m.urls) ? (m.urls as string[]).slice(0, 12) : [];
+        const out: Record<string, string> = {};
+        await Promise.all(urls.map(async (u) => {
+          const t0 = Date.now();
+          try {
+            const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
+            const r = await fetch(u, { headers: { "user-agent": "Mozilla/5.0 (Naina news reader)" }, signal: ctl.signal, redirect: "follow" });
+            clearTimeout(tm);
+            const x = await r.text();
+            out[u] = `${r.status} ${Date.now() - t0}ms items=${x.split("<item").length - 1} len=${x.length} ${x.slice(0, 60).replace(/\s+/g, " ")}`;
+          } catch (e) { out[u] = `ERR ${Date.now() - t0}ms ${String(e).slice(0, 60)}`; }
+        }));
+        this.send(c, { t: "rss_probe", out });
+        break;
+      }
       case "news_search": { // Naina (Gemini Live) ne baat ke beech khabar dhoondhne ko kaha
         const items = await this.newsSearch(String(m.query || ""));
         this.send(c, { t: "news_search", id: m.id, items });
@@ -787,8 +803,10 @@ export class MonitorHub extends Agent<Env> {
   // Khabron ke muft srot: Google News (RSS) + economic calendar (ForexFactory, muft). Google Search grounding is key par muft nahi.
   private async rss(url: string): Promise<RssItem[]> {
     try {
-      const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Naina news reader)" } });
-      if (!r.ok) return [];
+      const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 7000);
+      const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (Naina news reader)" }, signal: ctl.signal });
+      clearTimeout(tm);
+      if (!r.ok) { this.kvSet("rss_err", `${r.status} ${url.slice(0, 80)}`); return []; }
       const x = await r.text();
       const clean = (v: string) => v.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
         .replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").trim();
