@@ -1,0 +1,154 @@
+// Naina Admin panel — Version 19
+// Ek jagah se sab: clients banana (naam, email = username, mobile), password banana/dikhana,
+// har client ke features ke tick, client band/chalu. Paisa/keemat ka hissa yahan nahi.
+{
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const store = {
+  get(k) { try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* */ } },
+};
+const A = { tok: store.get("naAdminTok"), features: [], clients: [], open: null };
+const VIEWS = ["vSetup", "vLogin", "vPw", "vMain"];
+function show(v) { for (const x of VIEWS) $(x).hidden = x !== v; const inMain = v === "vMain" || v === "vPw"; $("btnOut").hidden = !inMain; $("btnPw").hidden = v !== "vMain"; }
+let toastT;
+function toast(t) { const el = $("toast"); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => (el.hidden = true), 2600); }
+function msg(id, text, ok) { const el = $(id); el.textContent = text || ""; el.className = "msg " + (ok ? "okc" : "err"); }
+
+async function api(op, data = {}) {
+  let r;
+  try {
+    r = await fetch("/api/admin", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + A.tok }, body: JSON.stringify({ op, ...data }) });
+  } catch { return { ok: false, error: "Internet / server se judaav nahi hua" }; }
+  let j = {}; try { j = await r.json(); } catch { /* */ }
+  if (r.status === 401 && j.error === "login") { A.tok = ""; store.del("naAdminTok"); show("vLogin"); return { ok: false, error: "Dobara login karo" }; }
+  return j;
+}
+
+async function boot() {
+  const st = await api("state");
+  if (!st.ok) { show("vLogin"); msg("liMsg", st.error || "Server se judaav nahi hua"); return; }
+  if (!st.setup) { show("vSetup"); return; }
+  if (!A.tok) { show("vLogin"); $("liEmail").value = st.email || ""; return; }
+  await loadMain();
+}
+async function loadMain() {
+  const [f, l] = await Promise.all([api("features"), api("list")]);
+  if (!l.ok) { if (!$("vLogin").hidden) return; show("vLogin"); return; }
+  A.features = f.features || []; A.clients = l.clients || [];
+  show("vMain"); renderList();
+}
+
+// ---------- Setup / login ----------
+$("suGo").onclick = async () => {
+  if ($("suPass").value !== $("suPass2").value) { msg("suMsg", "Dono password ek jaise nahi"); return; }
+  $("suGo").disabled = true;
+  const r = await api("setup", { hub: $("suHub").value.trim(), email: $("suEmail").value.trim(), password: $("suPass").value });
+  $("suGo").disabled = false;
+  if (!r.ok) { msg("suMsg", r.error); return; }
+  A.tok = r.token; store.set("naAdminTok", r.token); toast("Admin ban gaya ✓"); await loadMain();
+};
+$("liGo").onclick = async () => {
+  $("liGo").disabled = true;
+  const r = await api("login", { email: $("liEmail").value.trim(), password: $("liPass").value });
+  $("liGo").disabled = false;
+  if (!r.ok) { msg("liMsg", r.error); return; }
+  A.tok = r.token; store.set("naAdminTok", r.token); $("liPass").value = ""; msg("liMsg", ""); await loadMain();
+};
+$("liPass").onkeydown = (e) => { if (e.key === "Enter") $("liGo").click(); };
+$("btnOut").onclick = async () => { await api("logout"); A.tok = ""; store.del("naAdminTok"); show("vLogin"); };
+$("btnPw").onclick = () => { show("vPw"); msg("pwMsg", ""); };
+$("pwCancel").onclick = () => show("vMain");
+$("pwGo").onclick = async () => {
+  const r = await api("password", { old: $("pwOld").value, new: $("pwNew").value });
+  if (!r.ok) { msg("pwMsg", r.error); return; }
+  $("pwOld").value = $("pwNew").value = "";
+  A.tok = ""; store.del("naAdminTok"); show("vLogin"); msg("liMsg", "Password badal gaya — naye password se login karo", true);
+};
+
+// ---------- Username + password dikhana (Copy / WhatsApp) ----------
+function credsHtml(c, password) {
+  const text = `Naina app login\nUsername: ${c.email}\nPassword: ${password}\n— N.A. Agency`;
+  const num = (c.mobile || "").replace(/\D/g, "");
+  const wa = "https://wa.me/" + (num.length === 10 ? "91" + num : num) + "?text=" + encodeURIComponent(text);
+  return `<div class="creds"><div>Username: <code>${esc(c.email)}</code></div><div>Password: <code>${esc(password)}</code></div>
+    <div class="row"><button data-copy="${esc(text)}">Copy</button><a href="${esc(wa)}" target="_blank" rel="noopener"><button>WhatsApp par bhejo</button></a></div>
+    <p class="muted small">Yeh password abhi copy kar lo — dobara nahi dikhega (bhool jaaye to "Naya password banao").</p></div>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy]"); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); toast("Copy ho gaya"); } catch { toast("Copy nahi hua — haath se likh lo"); }
+});
+
+// ---------- Naya client ----------
+$("ncGo").onclick = async () => {
+  $("ncGo").disabled = true; $("ncCreds").innerHTML = "";
+  const r = await api("create", { name: $("ncName").value.trim(), email: $("ncEmail").value.trim(), mobile: $("ncMobile").value.trim(), hub: $("ncHub").value.trim() });
+  $("ncGo").disabled = false;
+  if (!r.ok) { msg("ncMsg", r.error); return; }
+  msg("ncMsg", `${r.client.name} ban gaya ✓ — saare features par tick laga hai; neeche list mein click karke badal sakte ho.`, true);
+  $("ncCreds").innerHTML = credsHtml(r.client, r.password);
+  $("ncName").value = $("ncEmail").value = $("ncMobile").value = $("ncHub").value = "";
+  A.clients.unshift(r.client); renderList();
+};
+
+// ---------- Clients ki list ----------
+const ago = (ms) => { if (!ms) return "abhi tak login nahi"; const s = Math.floor((Date.now() - ms) / 1000); return s < 3600 ? "aakhri baar: kuch der pehle" : s < 86400 ? `aakhri baar: ${Math.floor(s / 3600)} ghante pehle` : `aakhri baar: ${Math.floor(s / 86400)} din pehle`; };
+function renderList() {
+  $("cCount").textContent = `(${A.clients.length})`;
+  $("cList").innerHTML = A.clients.map((c) => {
+    const on = Object.values(c.features).filter(Boolean).length;
+    return `<li data-id="${esc(c.id)}"><div class="grow"><div class="nm">${esc(c.name)}</div><div class="sub">${esc(c.email)}${c.mobile ? " · " + esc(c.mobile) : ""} · ${on}/${A.features.length} features · ${esc(ago(c.lastSeen))}</div></div>
+      <span class="chip ${c.active ? "on" : "off"}">${c.active ? "Chalu" : "Band"}</span></li>`;
+  }).join("") || '<li class="muted small" style="cursor:default">Abhi koi client nahi — upar se banao.</li>';
+}
+$("cList").onclick = (e) => { const li = e.target.closest("li[data-id]"); if (li) openClient(li.dataset.id); };
+
+// ---------- Ek client ----------
+function openClient(id) {
+  const c = A.clients.find((x) => x.id === id); if (!c) return;
+  A.open = c; $("vClient").hidden = false;
+  $("cdTitle").textContent = c.name;
+  $("cdName").value = c.name; $("cdEmail").value = c.email; $("cdMobile").value = c.mobile;
+  $("cdState").textContent = c.active ? "Chalu" : "Band"; $("cdState").className = "chip " + (c.active ? "on" : "off");
+  $("cdActive").textContent = c.active ? "Band karo" : "Chalu karo"; $("cdActive").className = c.active ? "bad" : "ok";
+  $("cdInfo").textContent = `Bana: ${new Date(c.created).toLocaleDateString("en-IN")} · ${ago(c.lastSeen)}${c.linkedOld ? " · purane Hub Code se juda" : ""}`;
+  const groups = [];
+  for (const f of A.features) { let g = groups.find((x) => x.name === f.group); if (!g) groups.push(g = { name: f.group, items: [] }); g.items.push(f); }
+  $("cdFeats").innerHTML = groups.map((g) => `<h3>${esc(g.name)}</h3>` + g.items.map((f) => `<label class="chk"><input type="checkbox" data-f="${esc(f.key)}" ${c.features[f.key] !== false ? "checked" : ""}> ${esc(f.label)}</label>`).join("")).join("");
+  msg("cdMsg", ""); $("cdCreds").innerHTML = "";
+  $("vClient").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+$("cdClose").onclick = () => { $("vClient").hidden = true; A.open = null; };
+$("cdAll").onclick = () => { for (const i of $("cdFeats").querySelectorAll("input")) i.checked = true; };
+$("cdNone").onclick = () => { for (const i of $("cdFeats").querySelectorAll("input")) i.checked = false; };
+function replace(c) { const i = A.clients.findIndex((x) => x.id === c.id); if (i >= 0) A.clients[i] = c; renderList(); }
+$("cdSave").onclick = async () => {
+  const c = A.open; if (!c) return;
+  const features = {};
+  for (const i of $("cdFeats").querySelectorAll("input")) features[i.dataset.f] = i.checked;
+  $("cdSave").disabled = true;
+  const r = await api("update", { id: c.id, name: $("cdName").value.trim(), email: $("cdEmail").value.trim(), mobile: $("cdMobile").value.trim(), features });
+  $("cdSave").disabled = false;
+  if (!r.ok) { msg("cdMsg", r.error); return; }
+  replace(r.client); openClient(r.client.id); msg("cdMsg", "Save ho gaya ✓ — client ke app mein turant badal jaayega", true);
+};
+$("cdReset").onclick = async () => {
+  const c = A.open; if (!c) return;
+  if (!confirm(`${c.name} ka naya password banana hai? Purana password kaam nahi karega (jo device pehle se login hain, woh chalte rahenge).`)) return;
+  const r = await api("reset", { id: c.id });
+  if (!r.ok) { msg("cdMsg", r.error); return; }
+  msg("cdMsg", "Naya password ban gaya ✓", true);
+  $("cdCreds").innerHTML = credsHtml({ email: $("cdEmail").value.trim() || c.email, mobile: c.mobile }, r.password);
+};
+$("cdActive").onclick = async () => {
+  const c = A.open; if (!c) return;
+  if (c.active && !confirm(`${c.name} ko band karna hai? Uske saare phone/laptop aur Reporter turant band ho jaayenge (data rahega, "Chalu karo" se wapas).`)) return;
+  const r = await api("active", { id: c.id, active: !c.active });
+  if (!r.ok) { msg("cdMsg", r.error); return; }
+  replace(r.client); openClient(r.client.id); msg("cdMsg", r.client.active ? "Chalu ho gaya ✓" : "Band ho gaya", true);
+};
+
+boot();
+}

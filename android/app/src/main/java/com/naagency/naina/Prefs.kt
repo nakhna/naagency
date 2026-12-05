@@ -1,4 +1,4 @@
-// Naina Android — Version 18
+// Naina Android — Version 19
 package com.naagency.naina
 
 import android.content.Context
@@ -16,6 +16,7 @@ object Prefs {
 
     fun server(@Suppress("UNUSED_PARAMETER") c: Context): String = DEFAULT_SERVER
 
+    /** v19 se: app ke login ki chaabi (token) — page setConfig se deta hai (pehle Hub Code rehta tha) */
     fun hub(c: Context): String = sp(c).getString("hub", "") ?: ""
     fun setHub(c: Context, v: String) = sp(c).edit().putString("hub", v).apply()
 

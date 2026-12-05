@@ -1,0 +1,292 @@
+// Naina — Admin register (Version 19)
+// Ek hi jagah: admin ka login, saare clients (naam, email = username, mobile, password, features ke tick),
+// aur login ke "token" (ek lambi gupt chaabi jo app/Reporter ek baar login ke baad yaad rakhta hai).
+// Client ko kabhi Hub Code ya server nahi dikhta — hub andar hi andar client se juda rehta hai.
+
+import { DurableObject } from "cloudflare:workers";
+import { routeAgentRequest } from "agents";
+
+/** Features ki poori list — admin panel mein har ek ka tick. Naya client = sab par tick. */
+export const FEATURES: Array<{ key: string; group: string; label: string }> = [
+  { key: "live", group: "Screens", label: "Live accounts (floating, equity, khuli trades)" },
+  { key: "alertlist", group: "Screens", label: "Alerts ki list" },
+  { key: "report", group: "Screens", label: "Roz ki report (din ka saar)" },
+  { key: "trades", group: "Screens", label: "Trades ki list" },
+  { key: "a_open", group: "Alerts", label: "Trade lagi" },
+  { key: "a_close", group: "Alerts", label: "Trade kati" },
+  { key: "a_error", group: "Alerts", label: "Error" },
+  { key: "a_float", group: "Alerts", label: "Floating had paar" },
+  { key: "a_mt5", group: "Alerts", label: "MT5 band / data ruka / connection / AutoTrading" },
+  { key: "a_keyword", group: "Alerts", label: "Log mein khaas shabd" },
+  { key: "a_voice", group: "Alerts", label: "Alert awaaz mein bolna" },
+  { key: "n_voice", group: "Naina", label: "Naina se awaaz mein baat" },
+  { key: "n_text", group: "Naina", label: "Naina se likh kar baat" },
+  { key: "n_wake", group: "Naina", label: "\"Naina\" naam se bulana" },
+  { key: "n_welcome", group: "Naina", label: "App khulne par swagat" },
+  { key: "n_voiceid", group: "Naina", label: "Awaaz pehchaan aur awaaz-lock" },
+  { key: "k_brief", group: "Khabrein", label: "Subah ki headlines" },
+  { key: "k_breaking", group: "Khabrein", label: "Din ki badi khabar" },
+  { key: "k_calendar", group: "Khabrein", label: "Economic calendar ke aankde" },
+  { key: "k_search", group: "Khabrein", label: "Koi bhi khabar dhundh kar batana" },
+  { key: "h_setfile", group: "Madad", label: ".set file banana" },
+  { key: "h_setcheck", group: "Madad", label: ".set file ki jaanch" },
+  { key: "h_docs", group: "Madad", label: "Strategy files daalna (SSD / guide)" },
+];
+export const FEATURE_KEYS = FEATURES.map((f) => f.key);
+
+/** Saare features ka poora naksha: tick nahi (false) wale band, baaki chalu (naye feature apne aap chalu) */
+export function fullFeatures(f: Record<string, unknown> | null | undefined): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const k of FEATURE_KEYS) out[k] = !(f && f[k] === false);
+  return out;
+}
+
+const HUB_RE = /^[A-Za-z0-9_-]{12,64}$/;
+const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
+const PASS_ABC = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; // 0/O, 1/l/I jaise uljhan wale akshar nahi
+const ADMIN_DAYS = 30; // admin ka login kitne din yaad rahe
+
+interface RegEnv {
+  MonitorHub: DurableObjectNamespace;
+}
+type Row = Record<string, SqlStorageValue>;
+export interface ClientView {
+  id: string; name: string; email: string; mobile: string; active: boolean; features: Record<string, boolean>;
+  created: number; lastSeen: number; linkedOld: boolean;
+}
+export interface Resolved { hub: string; features: Record<string, boolean>; name: string; email: string; clientId: string }
+export type Result<T> = ({ ok: true } & T) | { ok: false; error: string; status?: number };
+
+function rand(n: number, abc: string): string {
+  const a = new Uint8Array(n); crypto.getRandomValues(a);
+  let s = ""; for (const b of a) s += abc[b % abc.length];
+  return s;
+}
+function newPassword(): string { const p = rand(10, PASS_ABC); return p.slice(0, 5) + "-" + p.slice(5); }
+function newToken(): string {
+  const a = new Uint8Array(32); crypto.getRandomValues(a);
+  return btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function sha256(s: string): Promise<string> {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** Admin ka password (khud chuna hua) — PBKDF2 (dheema hash, taaki andaza lagana mushkil ho) */
+async function slowHash(password: string, salt: string): Promise<string> {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 10000 }, key, 256);
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+/** Client ka password humne banaya (10 akshar, lagbhag andaza-proof) — namak (salt) ke saath SHA-256 kaafi */
+async function fastHash(password: string, salt: string): Promise<string> { return sha256(salt + "|" + password); }
+function eqConst(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return x === 0;
+}
+
+export class Registry extends DurableObject<RegEnv> {
+  private sql: SqlStorage;
+  constructor(ctx: DurableObjectState, env: RegEnv) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, mobile TEXT, salt TEXT, hash TEXT,
+      hub TEXT UNIQUE, features TEXT, active INTEGER, created INTEGER, updated INTEGER, linked_old INTEGER DEFAULT 0)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, kind TEXT, client_id TEXT, created INTEGER, seen INTEGER)`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS fails (k TEXT PRIMARY KEY, n INTEGER, until INTEGER)`);
+  }
+  private kvGet(k: string): string | null { const r = this.sql.exec(`SELECT v FROM kv WHERE k = ?`, k).toArray(); return r.length ? String(r[0].v) : null; }
+  private kvSet(k: string, v: string) { this.sql.exec(`INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`, k, v); }
+
+  // ---------- Galat password ki had (10 galti = 15 min ruko) ----------
+  private locked(k: string): boolean {
+    const r = this.sql.exec(`SELECT n, until FROM fails WHERE k = ?`, k).toArray();
+    return !!r.length && Number(r[0].until) > Date.now();
+  }
+  private fail(k: string) {
+    const r = this.sql.exec(`SELECT n FROM fails WHERE k = ?`, k).toArray();
+    const n = (r.length ? Number(r[0].n) : 0) + 1;
+    this.sql.exec(`INSERT INTO fails (k, n, until) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET n = excluded.n, until = excluded.until`,
+      k, n >= 10 ? 0 : n, n >= 10 ? Date.now() + 15 * 60000 : 0);
+  }
+  private clearFail(k: string) { this.sql.exec(`DELETE FROM fails WHERE k = ?`, k); }
+
+  private async session(kind: string, clientId: string): Promise<string> {
+    const token = newToken();
+    this.sql.exec(`INSERT INTO sessions (th, kind, client_id, created, seen) VALUES (?, ?, ?, ?, ?)`, await sha256(token), kind, clientId, Date.now(), Date.now());
+    return token;
+  }
+  private async sessionRow(token: string): Promise<Row | null> {
+    if (!token || token.length > 100) return null;
+    const r = this.sql.exec(`SELECT * FROM sessions WHERE th = ?`, await sha256(token)).toArray();
+    return r.length ? (r[0] as Row) : null;
+  }
+
+  // ---------- Admin ----------
+  async adminState(): Promise<{ setup: boolean; email: string }> {
+    return { setup: !!this.kvGet("admin_hash"), email: this.kvGet("admin_email") || "" };
+  }
+  /** Pehli baar admin banana: pehchaan ke liye apna purana Hub Code (jis par accounts / data hai). Ek baar ke baad band. */
+  async adminSetup(hubCode: string, email: string, password: string): Promise<Result<{ token: string }>> {
+    if (this.kvGet("admin_hash")) return { ok: false, error: "Admin pehle se bana hua hai — login karo" };
+    if (this.locked("setup")) return { ok: false, error: "Bahut galat koshish — 15 minute baad" };
+    hubCode = String(hubCode || "").trim();
+    if (!HUB_RE.test(hubCode) || !(await this.hubHasData(hubCode))) { this.fail("setup"); return { ok: false, error: "Yeh Hub Code nahi chala — wahi purana code daalo jis par aapke accounts dikhte the" }; }
+    email = String(email || "").trim().toLowerCase();
+    if (!EMAIL_RE.test(email)) return { ok: false, error: "Email sahi likho" };
+    if (String(password || "").length < 8) return { ok: false, error: "Password kam se kam 8 akshar ka ho" };
+    const salt = rand(16, PASS_ABC);
+    this.kvSet("admin_email", email); this.kvSet("admin_salt", salt); this.kvSet("admin_hash", await slowHash(password, salt));
+    return { ok: true, token: await this.session("admin", "") };
+  }
+  async adminLogin(email: string, password: string): Promise<Result<{ token: string }>> {
+    const k = "admin";
+    if (this.locked(k)) return { ok: false, error: "Bahut galat koshish — 15 minute baad phir try karo" };
+    const salt = this.kvGet("admin_salt"), hash = this.kvGet("admin_hash");
+    if (!salt || !hash) return { ok: false, error: "Admin abhi bana nahi — pehle setup karo" };
+    const okEmail = String(email || "").trim().toLowerCase() === this.kvGet("admin_email");
+    const okPass = eqConst(await slowHash(String(password || ""), salt), hash);
+    if (!okEmail || !okPass) { this.fail(k); return { ok: false, error: "Email ya password galat" }; }
+    this.clearFail(k);
+    return { ok: true, token: await this.session("admin", "") };
+  }
+  private async isAdmin(token: string): Promise<boolean> {
+    const s = await this.sessionRow(token);
+    if (!s || s.kind !== "admin") return false;
+    if (Date.now() - Number(s.created) > ADMIN_DAYS * 86400000) { this.sql.exec(`DELETE FROM sessions WHERE th = ?`, s.th); return false; }
+    return true;
+  }
+  async adminPassword(token: string, oldPass: string, newPass: string): Promise<Result<object>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const salt = this.kvGet("admin_salt") || "", hash = this.kvGet("admin_hash") || "";
+    if (!eqConst(await slowHash(String(oldPass || ""), salt), hash)) return { ok: false, error: "Purana password galat" };
+    if (String(newPass || "").length < 8) return { ok: false, error: "Naya password kam se kam 8 akshar ka ho" };
+    const s2 = rand(16, PASS_ABC);
+    this.kvSet("admin_salt", s2); this.kvSet("admin_hash", await slowHash(newPass, s2));
+    this.sql.exec(`DELETE FROM sessions WHERE kind = 'admin'`); // baaki jagah ke admin login band
+    return { ok: true };
+  }
+  async logout(token: string): Promise<{ ok: true }> {
+    if (token) this.sql.exec(`DELETE FROM sessions WHERE th = ?`, await sha256(token));
+    return { ok: true };
+  }
+
+  // ---------- Clients (sirf admin) ----------
+  private view(r: Row): ClientView {
+    let f: Record<string, unknown> = {};
+    try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
+    const seen = this.sql.exec(`SELECT MAX(seen) AS s FROM sessions WHERE client_id = ?`, r.id).toArray();
+    return {
+      id: String(r.id), name: String(r.name || ""), email: String(r.email || ""), mobile: String(r.mobile || ""),
+      active: !!Number(r.active), features: fullFeatures(f), created: Number(r.created) || 0,
+      lastSeen: Number(seen[0]?.s) || 0, linkedOld: !!Number(r.linked_old),
+    };
+  }
+  async features(): Promise<typeof FEATURES> { return FEATURES; }
+  async listClients(token: string): Promise<Result<{ clients: ClientView[] }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    return { ok: true, clients: this.sql.exec(`SELECT * FROM clients ORDER BY created DESC`).toArray().map((r) => this.view(r as Row)) };
+  }
+  async createClient(token: string, d: { name?: string; email?: string; mobile?: string; hub?: string }): Promise<Result<{ client: ClientView; password: string }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const name = String(d.name || "").trim().slice(0, 60);
+    const email = String(d.email || "").trim().toLowerCase().slice(0, 120);
+    const mobile = String(d.mobile || "").replace(/[^\d+]/g, "").slice(0, 16);
+    const oldHub = String(d.hub || "").trim();
+    if (!name) return { ok: false, error: "Naam likho" };
+    if (!EMAIL_RE.test(email)) return { ok: false, error: "Email sahi likho (yahi username banega)" };
+    if (this.sql.exec(`SELECT id FROM clients WHERE email = ?`, email).toArray().length) return { ok: false, error: "Is email ka client pehle se hai" };
+    if (oldHub && !HUB_RE.test(oldHub)) return { ok: false, error: "Purana Hub Code galat hai" };
+    if (oldHub && this.sql.exec(`SELECT id FROM clients WHERE hub = ?`, oldHub).toArray().length) return { ok: false, error: "Yeh Hub Code pehle se kisi client se juda hai" };
+    const id = "c" + Date.now().toString(36) + rand(4, "abcdefghijkmnpqrstuvwxyz23456789");
+    const hub = oldHub || "nc-" + rand(24, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789");
+    const password = newPassword(), salt = rand(16, PASS_ABC);
+    const features = fullFeatures(null);
+    this.sql.exec(`INSERT INTO clients (id, name, email, mobile, salt, hash, hub, features, active, created, updated, linked_old) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      id, name, email, mobile, salt, await fastHash(password, salt), hub, JSON.stringify(features), Date.now(), Date.now(), oldHub ? 1 : 0);
+    await this.push(hub, { features, active: true, name });
+    return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row), password };
+  }
+  async updateClient(token: string, id: string, d: { name?: string; email?: string; mobile?: string; features?: Record<string, unknown> }): Promise<Result<{ client: ClientView }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const r = this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row | undefined;
+    if (!r) return { ok: false, error: "Client nahi mila" };
+    const name = d.name !== undefined ? String(d.name).trim().slice(0, 60) : String(r.name);
+    const email = d.email !== undefined ? String(d.email).trim().toLowerCase().slice(0, 120) : String(r.email);
+    const mobile = d.mobile !== undefined ? String(d.mobile).replace(/[^\d+]/g, "").slice(0, 16) : String(r.mobile);
+    if (!name) return { ok: false, error: "Naam likho" };
+    if (!EMAIL_RE.test(email)) return { ok: false, error: "Email sahi likho" };
+    if (email !== r.email && this.sql.exec(`SELECT id FROM clients WHERE email = ?`, email).toArray().length) return { ok: false, error: "Is email ka client pehle se hai" };
+    let features: Record<string, boolean>;
+    try { features = fullFeatures(d.features !== undefined ? d.features : JSON.parse(String(r.features || "{}"))); } catch { features = fullFeatures(null); }
+    this.sql.exec(`UPDATE clients SET name = ?, email = ?, mobile = ?, features = ?, updated = ? WHERE id = ?`, name, email, mobile, JSON.stringify(features), Date.now(), id);
+    await this.push(String(r.hub), { features, active: !!Number(r.active), name });
+    return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row) };
+  }
+  /** Naya password (bhool gaya). Chalu devices log out nahi hote. */
+  async resetPassword(token: string, id: string): Promise<Result<{ password: string }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const r = this.sql.exec(`SELECT id FROM clients WHERE id = ?`, id).toArray();
+    if (!r.length) return { ok: false, error: "Client nahi mila" };
+    const password = newPassword(), salt = rand(16, PASS_ABC);
+    this.sql.exec(`UPDATE clients SET salt = ?, hash = ?, updated = ? WHERE id = ?`, salt, await fastHash(password, salt), Date.now(), id);
+    this.clearFail("c:" + id);
+    return { ok: true, password };
+  }
+  /** Band karo / Chalu karo. Band = har device aur Reporter turant band. */
+  async setActive(token: string, id: string, active: boolean): Promise<Result<{ client: ClientView }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const r = this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row | undefined;
+    if (!r) return { ok: false, error: "Client nahi mila" };
+    this.sql.exec(`UPDATE clients SET active = ?, updated = ? WHERE id = ?`, active ? 1 : 0, Date.now(), id);
+    let f: Record<string, unknown> = {};
+    try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
+    await this.push(String(r.hub), { features: fullFeatures(f), active, name: String(r.name) });
+    return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row) };
+  }
+
+  // ---------- Client ka login (app / Reporter) ----------
+  async clientLogin(email: string, password: string, kind: string): Promise<Result<{ token: string; name: string }>> {
+    email = String(email || "").trim().toLowerCase();
+    const r = this.sql.exec(`SELECT * FROM clients WHERE email = ?`, email).toArray()[0] as Row | undefined;
+    const k = "c:" + (r ? r.id : email);
+    if (this.locked(k)) return { ok: false, error: "Bahut galat koshish — 15 minute baad phir try karo" };
+    if (!r || !eqConst(await fastHash(String(password || "").trim(), String(r.salt)), String(r.hash))) { this.fail(k); return { ok: false, error: "Username ya password galat" }; }
+    this.clearFail(k);
+    if (!Number(r.active)) return { ok: false, error: "Aapka login abhi band hai — N.A. Agency se sampark karein", status: 403 };
+    return { ok: true, token: await this.session(kind === "reporter" ? "reporter" : "app", String(r.id)), name: String(r.name) };
+  }
+  /** Token se: kaun client, uska hub aur features. Band client = null (status 403) */
+  async resolve(token: string, kind: string): Promise<Result<Resolved>> {
+    const s = await this.sessionRow(token);
+    if (!s || s.kind !== kind) return { ok: false, error: "login", status: 401 };
+    const r = this.sql.exec(`SELECT * FROM clients WHERE id = ?`, s.client_id).toArray()[0] as Row | undefined;
+    if (!r) return { ok: false, error: "login", status: 401 };
+    if (!Number(r.active)) return { ok: false, error: "band", status: 403 };
+    if (Date.now() - Number(s.seen) > 10 * 60000) this.sql.exec(`UPDATE sessions SET seen = ? WHERE th = ?`, Date.now(), s.th);
+    let f: Record<string, unknown> = {};
+    try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
+    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id) };
+  }
+
+  /** Hub par asli data hai? (naya / galat code khaali hota hai) */
+  private async hubHasData(hub: string): Promise<boolean> {
+    try {
+      const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/owner-check`, { method: "POST" }),
+        this.env as unknown as Record<string, unknown>);
+      if (!r || !r.ok) return false;
+      return !!((await r.json()) as { has?: boolean }).has;
+    } catch { return false; }
+  }
+
+  /** Client ke hub ko naye tick / band-chalu ki khabar (khule apps turant badal jaate hain) */
+  private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string }) {
+    try {
+      const req = new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/plan`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan),
+      });
+      await routeAgentRequest(req, this.env as unknown as Record<string, unknown>);
+    } catch { /* agli baar judne par header se mil jaayega */ }
+  }
+}

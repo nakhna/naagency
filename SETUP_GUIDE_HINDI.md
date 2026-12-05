@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 18)
+# Naina — Setup Guide (Version 19)
 
 Yeh system teen hisson mein hai:
 
@@ -37,15 +37,21 @@ Windows computer par alag app ki zaroorat nahi: wahi agent ka page Edge mein "ap
 
 **Workers AI** (Gemini ka free khatam hone par jawab dene wala) Cloudflare account mein apne aap hota hai. Iska roz ka muft hissa milta hai.
 
-## Step 2 — Hub banana
+## Step 2 — Admin panel aur clients (v19 se)
 
-1. Server ka pata browser mein kholo.
-2. **"Naya Hub banao"** dabao. Ek code banega (jaise `nk-7Fq2…`). **Ise likh kar sambhal lo, yeh password hai.** Jiske paas yeh code aur server ka pata hai, woh aapka data dekh sakta hai.
-3. **"Is code se kholo"** dabao.
+Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banate ho aur use **username (email) + password** dete ho.
+
+1. Browser mein `<server ka pata>/admin` kholo (jaise `https://naina-trade.nakhan1523.workers.dev/admin`).
+2. **Pehli baar sirf ek baar:** "Admin banao" — pehchaan ke liye apna **purana Hub Code** daalo (jis par aapke accounts dikhte the), apna admin email aur naya password rakho. Uske baad admin panel sirf email + password se khulta hai.
+3. **Naya client:** naam, email (yahi username banega), mobile → "Client banao". Username aur password dikhega — "Copy" ya "WhatsApp par bhejo". Password dobara nahi dikhta; bhool jaaye to client ke page par "Naya password banao".
+   - Aapka apna purana data: apna client banate waqt "Pehle se data hai? Purana Hub Code jodo" kholo aur purana Hub Code daalo — data waisa hi rahega.
+4. **Features ke tick:** list mein client par click → har feature ka tick (Screens, Alerts, Naina, Khabrein, Madad) → "Save karo". Client ke app mein turant wahi dikhta hai, aur server bhi bina tick wala kaam nahi karta. Naye client par sab tick laga hota hai.
+5. **Band karo / Chalu karo:** client ke saare phone/laptop aur Reporter turant band (data rehta hai).
+6. Client apne app ki Settings (floating had, kis par alert) khud badal sakta hai — sirf woh alert jinka tick aapne diya hai.
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 
-1. **Edge** (ya Chrome) browser mein Server ka pata kholo aur Hub Code daalo. Claude app ke andar wale browser mein mat chalao — usme sirf Windows ki purani robot awaazein hoti hain.
+1. **Edge** (ya Chrome) browser mein Server ka pata kholo aur apna username + password daal kar Login karo. Claude app ke andar wale browser mein mat chalao — usme sirf Windows ki purani robot awaazein hoti hain.
 2. Edge menu (…) → **Apps → "Install this site as an app"**. Isse desktop par Naina ka icon aa jaayega.
 3. App kholte hi **"🔊 Awaaz chalu karo"** ek baar dabao. Browser bina click ke bolne nahi deta.
 4. Hindi awaaz na mile to: Windows Settings → Time & Language → Speech → **Hindi** add karo.
@@ -60,7 +66,7 @@ Windows computer par alag app ki zaroorat nahi: wahi agent ka page Edge mein "ap
 
 **Chalana:**
 1. VPS par MT5 chalu rakho (jitne bhi terminal hon, sab apne aap mil jaayenge).
-2. `Naina_Reporter.exe` chalao, sirf **Hub Code** daalo, phir **Save** dabao. (Server ka pata Reporter ke andar pehle se hai.)
+2. `Naina_Reporter.exe` chalao, client ka **username aur password** daalo, phir **Login** dabao. (Server ka pata Reporter ke andar pehle se hai; password Reporter mein save nahi hota.) Purana Reporter (Hub Code wala) bhi chalta rehta hai.
 3. Ghadi ke paas gol icon aayega: **hara** = data ja raha hai, **laal** = dikkat hai (icon par mouse rakhne se wajah dikhegi).
 4. Icon par right-click → **"Windows ke saath chalu ho"** tick karo, taake VPS restart ke baad apne aap chal jaaye.
 5. Kuch second mein app ke **Live** tab mein account dikh jaayega.
@@ -76,10 +82,10 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v18.apk` aur `Naina_Reporter_v18.exe`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v19.apk` aur `Naina_Reporter_v19.exe`) milenge. Download karo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
    - **v18 se pehle ka Naina phone mein ho to ek baar use uninstall karo**, phir v18 install karo. (Purane APK har baar alag "sign" se bante the; v18 se sab ek hi sign se bante hain, isliye aage ke update purane app ke upar seedhe chadh jaayenge.)
-5. App kholo → sirf **Hub Code** daalo. Server ka pata app ke andar pehle se hai — koi pata type nahi karna. Internet na ho to app saaf screen dikhati hai ("Phir koshish karo") aur apne aap dobara koshish karti hai.
+5. App kholo → **username aur password** daal kar Login. Server ka pata app ke andar pehle se hai — koi pata type nahi karna. App login yaad rakhta hai. Internet na ho to app saaf screen dikhati hai ("Phir koshish karo") aur apne aap dobara koshish karti hai.
 6. **Notification** ki ijazat do, aur battery wale sawal par **"Allow"** do. Warna phone app ko band kar sakta hai.
 7. Upar hamesha ek chhota notification rahega ("Naina · Juda hua"). Usi par **"Meeting mode"** button hai.
 

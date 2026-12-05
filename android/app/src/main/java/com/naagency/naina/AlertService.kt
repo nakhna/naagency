@@ -1,4 +1,4 @@
-// Naina Android — Version 6
+// Naina Android — Version 19
 package com.naagency.naina
 
 import android.app.Notification
@@ -127,12 +127,13 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
     }
 
     // ---------- WebSocket ----------
+    /** v19: app ke login ki chaabi (token) se — server khud sahi client tak bhejta hai */
     private fun wsUrl(): String? {
         val server = Prefs.server(this)
-        val hub = Prefs.hub(this)
-        if (server.isBlank() || hub.isBlank()) return null
+        val token = Prefs.hub(this) // ab yahan login token rehta hai (page setConfig se deta hai)
+        if (server.isBlank() || token.isBlank()) return null
         val base = server.replaceFirst("https://", "wss://").replaceFirst("http://", "ws://")
-        return "$base/agents/monitor-hub/" + URLEncoder.encode(hub, "UTF-8")
+        return "$base/ws?token=" + URLEncoder.encode(token, "UTF-8")
     }
 
     private fun reconnectNow() {
@@ -153,14 +154,25 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
                     val m = JSONObject(text)
                     if (m.optString("t") == "alert") {
                         val a = m.getJSONObject("alert")
-                        main.post { onAlert(a.optString("text"), a.optString("kind")) }
+                        val quiet = m.optBoolean("quiet", false) // admin ne "alert awaaz mein" ka tick hataya
+                        main.post { onAlert(a.optString("text"), a.optString("kind"), quiet) }
                     }
                 } catch (_: Exception) {
                 }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) = retry(webSocket)
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = retry(webSocket)
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                // Login galat / client band (401 / 403): baar baar koshish bekaar — app khulne par page phir login karayega
+                val code = response?.code ?: 0
+                if (webSocket === ws && (code == 401 || code == 403)) {
+                    connected = false
+                    main.post { startAsForeground() }
+                    main.postDelayed({ if (!stopped) reconnectNow() }, 15 * 60_000L) // shayad admin ne phir chalu kiya — 15 min baad ek baar
+                    return
+                }
+                retry(webSocket)
+            }
         })
     }
 
@@ -173,9 +185,9 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
     }
 
     // ---------- Alert ----------
-    private fun onAlert(text: String, kind: String) {
+    private fun onAlert(text: String, kind: String, quiet: Boolean = false) {
         if (text.isBlank()) return
-        val voice = Prefs.mode(this) == Prefs.MODE_VOICE
+        val voice = Prefs.mode(this) == Prefs.MODE_VOICE && !quiet
         notifyText(titleFor(kind), text, if (voice) CH_VOICE else CH_NOTIFY)
         if (voice && ttsReady) {
             tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "a${System.currentTimeMillis()}")

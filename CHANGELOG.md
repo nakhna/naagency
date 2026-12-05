@@ -1,5 +1,23 @@
 # Naina — Changelog
 
+## Version 19 — 2026-12-05 (Admin panel: clients, login, har client ke features ke tick)
+- **Admin panel** (`<server>/admin`) — ek jagah se sab:
+  - Pehli baar admin banane ke liye pehchaan: apna purana Hub Code (jis par data hai); uske baad sirf admin email + password (galat password 10 baar = 15 min ruko)
+  - **Naya client**: naam, email (= username), mobile → password apne aap banta hai aur dikhta hai (Copy / WhatsApp par bhejo). Password dobara nahi dikhta — "Naya password banao" se naya
+  - Purana data wala client: "Purana Hub Code jodo" — data waisa hi rehta hai
+  - **Har client ke alag tick** (23 features: Screens, Alerts, Naina, Khabrein, Madad); naye client par sab tick. Misal: Raju ke liye sirf Live + Alerts + Report — uske app mein bas wahi
+  - Tick badalte hi client ke khule app turant badal jaate hain (naya APK nahi chahiye)
+  - **Band karo / Chalu karo**: band = saare phone/laptop turant login screen par ("Aapka login abhi band hai — N.A. Agency se sampark karein") aur Reporter ka data bhi ruk jaata hai; data rehta hai
+  - Naya password dene par client ke chalu devices log out nahi hote
+  - Paisa/keemat ka koi hissa nahi (woh aap khud dekhte ho)
+- **Server ki pabandi**: bina tick wala kaam server bhi nahi karta (app mein chhed-chhaad se bhi nahi milega) — misal: awaaz wali baat ka tick nahi to Gemini ka judaav hi nahi milta; trade lagi ka tick nahi to woh alert banta hi nahi; khabar dhundhne ka tick nahi to Naina kehti hai "yeh suvidha aapke plan mein nahi"
+- **Client app**: "Hub Code" aur "Naya Hub banao" hata diye — sirf **username + password** se login; app login yaad rakhta hai; "Jodna" tab mein "Logout"
+  - Settings client khud badal sakta hai (sirf unhi alerts ke checkbox dikhte hain jinka tick hai)
+  - Swagat mein Naina sirf wahi kaam batati hai jo client ke paas hain
+- **Naina Reporter**: username + password se login (password save nahi hota, sirf login ki chaabi); purana Hub Code wala Reporter bhi chalta rehta hai
+- **Android (naya APK)**: alert wala hissa (screen band hone par) bhi login se judta hai; "alert awaaz mein" ka tick na ho to sirf notification. Purana APK (v18) ab alert nahi le paayega — v19 lagana hoga (v18 se seedha upar install hota hai, uninstall nahi)
+- Purana seedha rasta (Hub Code se app jodna) band — har device ek baar login karega
+
 ## Version 18 — 2026-12-05 (Awaaz pehchaan + awaaz-lock; Android app ki "Webpage not available" gadbad theek)
 - **Awaaz pehchaan**: Naina baat-cheet se khud awaaz pehchaanti hai — koi alag training nahi
   - **Sabse pehli awaaz = malik** (kul 3 malik tak); Naina pyaar se ek baar naam poochhti hai aur yaad rakhti hai, phir naam se bulati hai (misal: "Ji Noor ji")

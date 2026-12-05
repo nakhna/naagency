@@ -1,18 +1,19 @@
 {
-  // Naina Agent — Version 6
+  // Naina Agent — Version 19
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "naina-trade",
   "main": "src/server.ts",
   "compatibility_date": "2026-06-11",
   "compatibility_flags": ["nodejs_compat"],
   // App ki screens (public/ folder) yahin se khulti hain
-  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/agents/*"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*", "/agents/*", "/ws"] },
   // Workers AI — Gemini ka free khatam hone par yahi jawab deta hai
   "ai": { "binding": "AI" },
   "durable_objects": {
-    "bindings": [{ "name": "MonitorHub", "class_name": "MonitorHub" }]
+    "bindings": [{ "name": "MonitorHub", "class_name": "MonitorHub" }, { "name": "Registry", "class_name": "Registry" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MonitorHub"] }],
+  // v2: admin register (clients, login, features ke tick)
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MonitorHub"] }, { "tag": "v2", "new_sqlite_classes": ["Registry"] }],
   "vars": {
     "GEMINI_MODEL": "gemini-3.6-flash",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",

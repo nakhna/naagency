@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Naina — Admin</title>
+<!-- Naina Admin panel — Version 19 -->
+<style>
+:root{color-scheme:dark;--bg:#040a12;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--acc:#22d3ee;--ok:#22c55e;--bad:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+header h1{font-size:18px;margin:0;letter-spacing:2px;color:var(--acc)}
+header .sp{flex:1}
+main{max-width:980px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:15px;margin:0 0 10px;color:var(--acc);letter-spacing:1px;text-transform:uppercase}
+label{display:block;font-size:13px;color:var(--soft);margin:10px 0 4px}
+input[type=text],input[type=email],input[type=password],input[type=tel]{width:100%;padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#06111c;color:var(--ink);font-size:15px}
+button{padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--ink);font-size:14px;cursor:pointer}
+button.pri{background:#0e7490;border-color:#0e7490;color:#fff}
+button.bad{border-color:#7f1d1d;color:var(--bad)}
+button.ok{border-color:#14532d;color:var(--ok)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media (max-width:640px){.grid2{grid-template-columns:1fr}}
+.muted{color:var(--soft)} .small{font-size:12.5px}
+.msg{margin-top:10px;font-size:14px} .msg.err{color:var(--bad)} .msg.okc{color:var(--ok)}
+.creds{background:#03131d;border:1px dashed var(--acc);border-radius:10px;padding:12px;margin-top:12px}
+.creds div{margin:4px 0} .creds code{font-size:16px;color:#fff;user-select:all}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer;background:var(--card2)}
+.list li:hover{border-color:var(--acc)}
+.list .nm{font-weight:600} .list .sub{font-size:12.5px;color:var(--soft)}
+.list .grow{flex:1;min-width:0}
+.chip{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}
+.chip.on{color:var(--ok);border-color:#14532d} .chip.off{color:var(--bad);border-color:#7f1d1d}
+.feat h3{font-size:13px;margin:14px 0 6px;color:var(--soft);text-transform:uppercase;letter-spacing:1px}
+.feat label.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:14.5px;margin:6px 0;cursor:pointer}
+.feat input{width:20px;height:20px;accent-color:#0891b2}
+details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:10px}
+[hidden]{display:none!important}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0e7490;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9}
+</style>
+</head>
+<body>
+<header><h1>NAINA · ADMIN</h1><span class="sp"></span><span id="who" class="muted small"></span><button id="btnPw" hidden>Password badlo</button><button id="btnOut" hidden>Logout</button></header>
+<main>
+  <!-- Pehli baar: admin banana -->
+  <section id="vSetup" class="card" hidden>
+    <h2>Pehli baar: admin banao</h2>
+    <p class="muted small">Pehchaan ke liye apna purana Hub Code daalo — wahi jis par aapke accounts dikhte the. Yeh sirf ek baar hota hai; uske baad admin sirf email + password se khulega.</p>
+    <label for="suHub">Aapka purana Hub Code</label><input id="suHub" type="text" autocomplete="off" spellcheck="false" placeholder="nk-…">
+    <label for="suEmail">Admin email</label><input id="suEmail" type="email" autocomplete="username">
+    <div class="grid2">
+      <div><label for="suPass">Naya password (8+ akshar)</label><input id="suPass" type="password" autocomplete="new-password"></div>
+      <div><label for="suPass2">Password dobara</label><input id="suPass2" type="password" autocomplete="new-password"></div>
+    </div>
+    <div class="row"><button class="pri" id="suGo">Admin banao</button></div>
+    <div id="suMsg" class="msg"></div>
+  </section>
+
+  <!-- Admin login -->
+  <section id="vLogin" class="card" hidden>
+    <h2>Admin login</h2>
+    <label for="liEmail">Email</label><input id="liEmail" type="email" autocomplete="username">
+    <label for="liPass">Password</label><input id="liPass" type="password" autocomplete="current-password">
+    <div class="row"><button class="pri" id="liGo">Login</button></div>
+    <div id="liMsg" class="msg"></div>
+  </section>
+
+  <!-- Password badlo -->
+  <section id="vPw" class="card" hidden>
+    <h2>Admin password badlo</h2>
+    <div class="grid2">
+      <div><label for="pwOld">Purana password</label><input id="pwOld" type="password" autocomplete="current-password"></div>
+      <div><label for="pwNew">Naya password (8+ akshar)</label><input id="pwNew" type="password" autocomplete="new-password"></div>
+    </div>
+    <div class="row"><button class="pri" id="pwGo">Badlo</button><button id="pwCancel">Rehne do</button></div>
+    <div id="pwMsg" class="msg"></div>
+  </section>
+
+  <!-- Main -->
+  <div id="vMain" hidden>
+    <section class="card">
+      <h2>Naya client</h2>
+      <div class="grid2">
+        <div><label for="ncName">Naam</label><input id="ncName" type="text" placeholder="jaise: Raju"></div>
+        <div><label for="ncMobile">Mobile</label><input id="ncMobile" type="tel" placeholder="jaise: 9876543210"></div>
+      </div>
+      <label for="ncEmail">Email (yahi client ka username banega)</label><input id="ncEmail" type="email" placeholder="raju@gmail.com">
+      <details><summary>Pehle se data hai? Purana Hub Code jodo</summary>
+        <label for="ncHub">Purana Hub Code (jo pehle app mein daala jaata tha — data waisa hi rahega)</label><input id="ncHub" type="text" autocomplete="off" spellcheck="false" placeholder="nk-…">
+      </details>
+      <div class="row"><button class="pri" id="ncGo">Client banao</button></div>
+      <div id="ncMsg" class="msg"></div>
+      <div id="ncCreds"></div>
+    </section>
+
+    <section class="card">
+      <h2>Clients <span id="cCount" class="muted small"></span></h2>
+      <ul id="cList" class="list"></ul>
+    </section>
+
+    <!-- Ek client ka page -->
+    <section id="vClient" class="card" hidden>
+      <div class="row" style="margin-top:0"><h2 style="margin:0;flex:1" id="cdTitle">Client</h2><span id="cdState" class="chip"></span><button id="cdClose">✕ Band</button></div>
+      <div class="grid2">
+        <div><label for="cdName">Naam</label><input id="cdName" type="text"></div>
+        <div><label for="cdMobile">Mobile</label><input id="cdMobile" type="tel"></div>
+      </div>
+      <label for="cdEmail">Email (username)</label><input id="cdEmail" type="email">
+      <p id="cdInfo" class="muted small"></p>
+      <div class="feat">
+        <div class="row"><b style="flex:1">Features (jis par tick, wahi client ke app mein)</b><button id="cdAll">Sab tick</button><button id="cdNone">Sab hatao</button></div>
+        <div id="cdFeats"></div>
+      </div>
+      <div class="row"><button class="pri" id="cdSave">Save karo</button><button id="cdReset">Naya password banao</button><button id="cdActive"></button></div>
+      <div id="cdMsg" class="msg"></div>
+      <div id="cdCreds"></div>
+    </section>
+  </div>
+</main>
+<div id="toast" hidden></div>
+<script src="/admin/admin.js?v=19"></script>
+</body>
+</html>

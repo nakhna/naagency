@@ -1,9 +1,9 @@
-// Naina app — Version 18
+// Naina app — Version 19
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -14,26 +14,57 @@ const store = {
 const bridge = window.AndroidBridge || null; // Android app mein milta hai
 const isAndroid = !!bridge;
 
+store.del("hub"); // v19 se pehle ka Hub Code — ab login (username + password) chalta hai
 const S = {
-  hub: store.get("hub", ""),
+  tok: store.get("tok", ""), who: store.get("who", ""), // login ki chaabi (token) aur username — app yaad rakhta hai
+  features: {}, client: "",
   ws: null, wsTry: 0, connected: false,
   accounts: new Map(), settings: null, alerts: [], days: [], docs: [], chat: [],
   accFilter: "", tab: "live", mode: isAndroid ? (safe(() => bridge.getMode()) || "voice") : store.get("mode", "voice"),
   voiceUnlocked: false, voices: [], ai: {},
 };
 function safe(fn) { try { return fn(); } catch { return null; } }
+/** Admin ne yeh feature diya hai? (admin panel ke tick — server bhi isi hisaab se chalta hai) */
+function F(k) { return !S.features || S.features[k] !== false; }
+/** Tick ke hisaab se app ke hisse dikhao / chhupao. changed = tick abhi badle (khula Gemini judaav naye tools ke saath dobara) */
+function applyFeatures(changed) {
+  const tabOk = { live: F("live"), alerts: F("alertlist"), report: F("report"), chat: F("n_text") || F("n_voice") };
+  for (const b of document.querySelectorAll(".tabs button")) if (b.dataset.tab in tabOk) b.hidden = !tabOk[b.dataset.tab];
+  if (S.tab in tabOk && !tabOk[S.tab]) S.tab = WIDE.matches ? "home" : tabOk.live ? "live" : "settings";
+  const col = (id, on) => { const el = $(id) && $(id).closest(".rcol"); if (el) el.hidden = !on; };
+  col("sideAcc", F("live")); col("hudToday", F("report")); col("hudAlerts", F("alertlist"));
+  $("repTrades").hidden = !F("trades");
+  // Baat-cheet: likhne ki jagah (n_text), 🎤 / Mute / Mic (n_voice)
+  $("chatIn").hidden = !F("n_text"); $("sendBtn").hidden = !F("n_text");
+  for (const id of ["micBtn", "listenBtn", "micToggle", "listenInfo"]) $(id).hidden = !F("n_voice");
+  if (!F("n_voice")) {
+    if (liveActive()) liveClose(LIVE.s, "mute");
+    if (isAndroid) { if (!store.get("voiceGated", "")) { store.set("voiceGated", "1"); LS.on = false; safe(() => bridge.setListening(false)); } }
+    else if (LS.running) stopListening();
+  } else if (isAndroid && store.get("voiceGated", "")) { store.del("voiceGated"); LS.on = true; safe(() => bridge.setListening(true)); }
+  else if (!isAndroid && LS.on && !LS.running && S.voiceUnlocked) startListening();
+  // Settings: sirf diye gaye alert ke checkbox, strategy files, awaaz pehchaan
+  const al = { aOpen: "a_open", aClose: "a_close", aError: "a_error", aFloat: "a_float", aMt5: "a_mt5", aKw: "a_keyword" };
+  for (const [id, k] of Object.entries(al)) { const l = $(id) && $(id).closest("label"); if (l) l.hidden = !F(k); }
+  const kw = $("sKw"); if (kw) { kw.hidden = !F("a_keyword"); const lab = document.querySelector('label[for="sKw"]'); if (lab) lab.hidden = !F("a_keyword"); }
+  const box = (id, on) => { const el = $(id) && $(id).closest(".box"); if (el) el.hidden = !on; };
+  box("docFile", F("h_docs")); box("vLock", F("n_voiceid"));
+  // Tick badle aur Gemini ka judaav pehle se khula ho (baat nahi chal rahi) — naye tools ke saath dobara banega
+  if (changed && LIVE.s && !LIVE.s.closed && !LIVE.s.convo) liveClose(LIVE.s, "rotate");
+  applyTabs();
+}
 
-// ---------- Shuruaat ----------
-function randomHub() {
-  const a = new Uint8Array(18); crypto.getRandomValues(a);
-  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  return "nk-" + Array.from(a, (b) => abc[b % abc.length]).join("");
+// ---------- Shuruaat: login (username = email, password — N.A. Agency deta hai) ----------
+function showLogin(reason) {
+  $("setup").hidden = false; $("app").hidden = true;
+  $("liMsg").hidden = !reason; $("liMsg").textContent = reason || "";
+  if (S.who) $("liEmail").value = S.who;
 }
 function start() {
-  if (!S.hub) { $("setup").hidden = false; $("app").hidden = true; return; }
+  if (!S.tok) { showLogin(""); return; }
   $("setup").hidden = true; $("app").hidden = false;
-  if (isAndroid) safe(() => bridge.setConfig(location.origin, S.hub));
-  $("hubCode").textContent = S.hub;
+  if (isAndroid) safe(() => bridge.setConfig(location.origin, S.tok)); // phone ka alert wala hissa bhi isi login se
+  $("whoEmail").textContent = S.who;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
   $("footVer").textContent = `NAINA v${APP_VERSION} · N.A. AGENCY`;
   if (WIDE.matches && S.tab === "live") S.tab = "home"; // Windows: shuru mein gola + chat + report
@@ -43,28 +74,49 @@ function start() {
   connect();
   if (!isAndroid && (S.mode === "voice" || LS.on)) $("unlock").hidden = false;
 }
-$("hubNew").onclick = () => { $("hubIn").value = randomHub(); toast("Naya code bana — ise likh kar sambhal lo, phir 'Is code se kholo' dabao"); };
-$("hubJoin").onclick = () => {
-  const v = $("hubIn").value.trim();
-  if (!/^[A-Za-z0-9_-]{12,64}$/.test(v)) { toast("Code 12–64 akshar ka ho (A-Z, a-z, 0-9, - _)"); return; }
-  S.hub = v; store.set("hub", v); start();
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $("liEmail").value.trim(), password = $("liPass").value;
+  if (!email || !password) { showLogin("Username aur password dono daalo"); return; }
+  $("liGo").disabled = true;
+  let r = null, j = {};
+  try { r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password, kind: "app" }) }); j = await r.json(); } catch { /* */ }
+  $("liGo").disabled = false;
+  if (!r) { showLogin("Internet / server se judaav nahi hua — phir koshish karo"); return; }
+  if (!j.ok) { showLogin(j.error || "Login nahi hua"); return; }
+  S.tok = j.token; S.who = email.toLowerCase(); store.set("tok", S.tok); store.set("who", S.who); $("liPass").value = "";
+  start();
 };
-$("logout").onclick = () => {
-  store.del("hub"); S.hub = "";
-  if (S.ws) { S.ws.onclose = null; S.ws.close(); }
+/** Bahar niklo (khud, ya admin ne band kiya / login galat) */
+function logout(reason) {
+  const tok = S.tok;
+  store.del("tok"); S.tok = "";
+  if (S.ws) { S.ws.onclose = null; try { S.ws.close(); } catch { /* */ } S.ws = null; }
   if (isAndroid) safe(() => bridge.setConfig(location.origin, ""));
+  if (tok && !reason) fetch("/api/logout", { method: "POST", headers: { authorization: "Bearer " + tok } }).catch(() => {});
+  if (reason) { store.set("loginMsg", reason); }
   location.reload();
-};
+}
+$("logout").onclick = () => logout("");
+{ const lm = store.get("loginMsg", ""); if (lm) { store.del("loginMsg"); setTimeout(() => { if (!S.tok) showLogin(lm); }, 0); } }
 
-
-// ---------- Agent se judaav ----------
+// ---------- Agent se judaav (login ki chaabi se — server sahi jagah bhejta hai) ----------
 function connect() {
+  if (!S.tok) return;
   const proto = location.protocol === "https:" ? "wss" : "ws";
-  const ws = new WebSocket(`${proto}://${location.host}/agents/monitor-hub/${encodeURIComponent(S.hub)}`);
-  S.ws = ws;
-  ws.onopen = () => { S.connected = true; S.wsTry = 0; setConn(); };
-  ws.onclose = () => {
+  const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(S.tok)}`);
+  S.ws = ws; let opened = false;
+  ws.onopen = () => { opened = true; S.connected = true; S.wsTry = 0; setConn(); };
+  ws.onclose = async () => {
+    if (S.ws !== ws) return;
     S.connected = false; setConn();
+    if (!opened) { // judaav bana hi nahi — login galat / band to nahi?
+      try {
+        const r = await fetch("/api/me", { headers: { authorization: "Bearer " + S.tok } });
+        if (r.status === 401) { logout("Login khatam ho gaya — dobara login karo"); return; }
+        if (r.status === 403) { logout("Aapka login abhi band hai — N.A. Agency se sampark karein"); return; }
+      } catch { /* internet nahi — phir koshish */ }
+    }
     const wait = Math.min(30000, 1000 * 2 ** S.wsTry++);
     setTimeout(connect, wait);
   };
@@ -83,15 +135,16 @@ function onMsg(m) {
     case "snapshot":
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
+      { const prevF = JSON.stringify(S.features); S.features = m.features || {}; S.client = m.client || ""; applyFeatures(prevF !== JSON.stringify(S.features)); }
       // Aaj beech mein aayi khabrein alerts ke saath (kind "news")
       S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
       if (NEWS.brief) S.chat.push(NEWS.brief.msg); // reconnect par aaj ki headlines log mein bani rahein
-      spkSetList(m.voices || []); if (SPK.list.length || (S.settings && S.settings.voiceLock)) setTimeout(spkLoad, 3000);
+      spkSetList(m.voices || []); if (F("n_voiceid") && (SPK.list.length || (S.settings && S.settings.voiceLock))) setTimeout(spkLoad, 3000);
       renderAll(); hudToday(); newsMaybeBrief(); setTimeout(welcomeMaybe, 600); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
     case "alert":
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
-      renderAlerts(); announce(m.alert); hudTodaySoon(); break;
+      renderAlerts(); announce(m.alert, m.quiet); hudTodaySoon(); break;
     case "news_brief": newsShowBrief(m); break;
     case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
     case "news":
@@ -131,6 +184,7 @@ function onMsg(m) {
       if (S.mode === "voice") speak(m.text, LANG_BCP[m.lang] || "hi-IN"); else { toast(m.text); listenReplyDone(); }
       break;
     case "chat_cleared": S.chat = []; renderChat(); break;
+    case "blocked": logout("Aapka login abhi band hai — N.A. Agency se sampark karein"); break;
     case "thinking": $("thinking").hidden = !m.on; hudUpdate(); break;
   }
 }
@@ -142,6 +196,7 @@ function newsLine(n) { return `${NEWS_TOPIC[n.topic] || "Khabar"}: ${n.headline}
 function newsAsAlert(n) { return { id: "n" + n.ts + Math.random().toString(36).slice(2, 5), ts: n.ts, account: "", kind: "news", text: newsLine(n) }; }
 /** Is device par aaj pehli baar khula? Tab headlines maango */
 function newsMaybeBrief() {
+  if (!F("k_brief")) return;
   if (NEWS.asked || !(S.ai && S.ai.gemini) || store.get("newsDay", "") === todayStr()) return;
   NEWS.asked = true;
   sendWs({ t: "news_brief" });
@@ -167,9 +222,9 @@ function newsAnnounce(a) {
 }
 
 // ---------- Alert: awaaz / notification (browser aur Windows) ----------
-function announce(a) {
+function announce(a, quiet) {
   if (isAndroid) return; // Android app khud bolta hai (screen band ho tab bhi)
-  if (S.mode === "voice") speak(a.text, "en-IN");
+  if (S.mode === "voice" && !quiet && F("a_voice")) speak(a.text, "en-IN"); // quiet = admin ne "alert awaaz mein" ka tick hataya
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
     try { new Notification("Naina", { body: a.text, tag: "a" + a.id, silent: S.mode === "voice" }); } catch { /* */ }
   }
@@ -325,6 +380,7 @@ const GEM_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativel
 const LIVE = { s: null, failUntil: 0, draft: null, timer: null, raf: 0, lastOpen: 0 };
 const LIVE_IDLE_MS = 10000;
 function liveAvailable() {
+  if (!F("n_voice")) return false;
   if (!(S.ai && S.ai.gemini) || S.mode !== "voice" || Date.now() < LIVE.failUntil || Date.now() < GEM.failUntil) return false;
   if (isAndroid) return typeof bridge.setLive === "function"; // purane APK mein nahi — tab purana tareeqa
   return S.voiceUnlocked && !!(window.AudioContext || window.webkitAudioContext);
@@ -370,20 +426,20 @@ function liveOpen() {
       realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 550, prefixPaddingMs: 150 } },
       inputAudioTranscription: {}, outputAudioTranscription: {},
       // Khabar / bhav / aankde: Naina khud "khabar_dhundo" bulati hai — server Google News se dhoondh kar deta hai
-      tools: [{ functionDeclarations: [{
-        name: "khabar_dhundo",
+      ...liveTools([{
+        name: "khabar_dhundo", need: "k_search",
         description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
         parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today'" } }, required: ["query"] },
       }, {
         // Awaaz pehchaan: naam + awaaz yaad rakhna (malik / mehmaan)
-        name: "naam_yaad_rakho",
+        name: "naam_yaad_rakho", need: "n_voiceid",
         description: "Kisi insaan ka naam aur awaaz yaad rakho. Jab koi apna naam bataye, ya malik kisi ka parichay de / kahe 'inse baat karo'.",
         parameters: { type: "OBJECT", properties: {
           naam: { type: "STRING", description: "Us insaan ka naam, jaise 'Rahul'" },
           rishta: { type: "STRING", description: "'malik' sirf tab jab malik khud kahein ki yeh bhi malik hain; baaki sab 'mehmaan'" },
           kaun: { type: "STRING", description: "'bolne_wala' = jo abhi bol raha hai woh apna naam bata raha hai; 'doosra' = jiska parichay diya ja raha hai ya jisse baat karne ko kaha gaya" },
         }, required: ["naam", "rishta", "kaun"] },
-      }] }],
+      }]),
     } }));
     ws.onmessage = async (e) => {
       let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch { return; }
@@ -400,6 +456,11 @@ function liveOpen() {
     ws.onclose = () => { clearTimeout(setupTimer); if (!s.ready) liveFail(s, new Error("closed")); else liveClose(s, "closed"); };
   }).catch((err) => liveFail(s, err));
   return s;
+}
+/** Live ke tools: sirf woh jinka tick (admin) laga hai; koi na ho to "tools" hi nahi bhejte */
+function liveTools(list) {
+  const decls = list.filter((d) => F(d.need)).map(({ need, ...d }) => d);
+  return decls.length ? { tools: [{ functionDeclarations: decls }] } : {};
 }
 /** Naina ne baat ke beech khabar dhoondhne ko kaha: server (Google News) se laakar Gemini ko wapas do */
 const SEARCH_WAIT = new Map();
@@ -611,7 +672,7 @@ function liveBegin(initial, onFail) {
 }
 // Android: phone ka mic (VoiceEngine) awaaz bhejta hai
 window.onAndroidMic = (b64, loud) => { const s = LIVE.s; if (!s || s.closed || !s.convo) return; if (loud) s.lastActivity = Date.now(); hudMic(loud ? 0.12 : 0.01); liveFeed(b64); };
-window.onAndroidWakeEarly = () => { if (!LS.convo && !liveActive() && liveAvailable()) liveOpen(); }; // naam suna — judaav pehle se bana lo
+window.onAndroidWakeEarly = () => { if (F("n_wake") && !LS.convo && !liveActive() && liveAvailable()) liveOpen(); }; // naam suna — judaav pehle se bana lo
 LIVE.timer = setInterval(liveTick, 500);
 
 // ---------- Awaaz pehchaan (v18): kaun bol raha hai — malik / mehmaan / anjaan ----------
@@ -632,6 +693,7 @@ const SPK = {
 };
 const SPK_MATCH = 0.5, SPK_NEAR = 0.45, SPK_NEW = 0.4, SPK_MERGE = 0.55, SPK_CHAIN = 0.35, SPK_GUEST_MS = 30 * 60000, SPK_MAX = 13, SPK_MAX_MALIK = 3;
 function spkLoad() {
+  if (!F("n_voiceid")) return Promise.resolve(false);
   if (SPK.ready) return Promise.resolve(true);
   if (SPK.loadP) return SPK.loadP;
   if (Date.now() < SPK.failUntil) return Promise.resolve(false);
@@ -686,7 +748,7 @@ function spkReset() { const V = SPK.vad; V.inSeg = false; V.buf = []; V.pre = []
 function spkAllowed(p) { return !!p && (p.role === "malik" || (SPK.allow.get(p.id) || 0) > Date.now()); }
 /** Lock tabhi chalta hai jab Settings mein chalu ho, koi malik pehchaana ja chuka ho aur pehchaan wala hissa taiyaar ho */
 function spkLockActive() {
-  if (!(S.settings && S.settings.voiceLock)) return false;
+  if (!F("n_voiceid") || !(S.settings && S.settings.voiceLock)) return false;
   if (!SPK.list.some((p) => p.role === "malik")) return false; // abhi koi malik nahi — pehli awaaz malik banegi
   if (!SPK.ready) {
     if (!SPK.lockWarned) { SPK.lockWarned = true; toast("Awaaz-lock taiyaar ho raha hai — tab tak Naina sabki sunegi"); }
@@ -708,7 +770,7 @@ function spkLockChanged() {
 
 // --- Baat ke tukde: 0.2 sec lagataar awaaz = baat shuru, 0.6 sec chup (ya 8 sec) = tukda poora ---
 function spkFeedPcm(b64) {
-  if (!SPK.ready) return;
+  if (!SPK.ready || !F("n_voiceid")) return;
   const x = pcmB64ToF32(b64); if (!x) return;
   for (let o = 0; o < x.length; o += 1600) spkChunk(x.subarray(o, Math.min(x.length, o + 1600)));
 }
@@ -1046,7 +1108,7 @@ $("unlockBtn").onclick = () => {
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
 };
 // Page par pehla click/tap hi kaafi: alag se "Awaaz chalu karo" dabane ki zaroorat nahi
-document.addEventListener("pointerdown", () => { if (!isAndroid && S.hub && !S.voiceUnlocked && (S.mode === "voice" || LS.on)) unlockAudio(); }, true);
+document.addEventListener("pointerdown", () => { if (!isAndroid && S.tok && !S.voiceUnlocked && (S.mode === "voice" || LS.on)) unlockAudio(); }, true);
 $("voiceSel").onchange = () => store.set("alertVoice", $("voiceSel").value);
 $("rate").value = store.get("rate", "1"); $("rateV").textContent = Number($("rate").value).toFixed(1);
 $("rate").oninput = () => { store.set("rate", $("rate").value); $("rateV").textContent = Number($("rate").value).toFixed(1); };
@@ -1174,7 +1236,7 @@ function renderDays() {
   $("repDay").innerHTML = days.map((d) => `<option value="${esc(d)}">${d === t ? "Aaj (" + esc(d) + ")" : esc(d)}</option>`).join("");
   if (cur && days.includes(cur)) $("repDay").value = cur;
 }
-function requestReport() { $("tradeBody").hidden = true; $("repBody").hidden = false; $("repBody").innerHTML = '<p class="muted">Report aa rahi hai…</p>'; sendWs({ t: "get_report", day: $("repDay").value || todayStr() }); }
+function requestReport() { if (!F("report")) return; $("tradeBody").hidden = true; $("repBody").hidden = false; $("repBody").innerHTML = '<p class="muted">Report aa rahi hai…</p>'; sendWs({ t: "get_report", day: $("repDay").value || todayStr() }); }
 $("repDay").onchange = requestReport;
 $("repTrades").onclick = () => { sendWs({ t: "get_trades", day: $("repDay").value || todayStr() }); };
 function renderReport(day, items) {
@@ -1337,6 +1399,7 @@ window.onAndroidListenState = (state, info) => {
   setListenUi(state, info);
 };
 window.onAndroidUtterance = (b64, wake) => {
+  if (!F("n_voice") || (wake && !F("n_wake"))) { safe(() => bridge.replyDone()); return; } // admin ne tick hataya
   // Naam wali baat + Gemini Live mile: seedhi baat shuru (phone ka mic aage ki awaaz seedhe bhejega)
   if (wake && liveAvailable() && safe(() => bridge.setLive(true))) {
     LS.convo = true;
@@ -1355,6 +1418,7 @@ function listenForceConvo() {
   return true;
 }
 $("listenBtn").onclick = () => {
+  if (!F("n_voice")) return; // admin ne awaaz wali baat ka tick hataya
   LS.on = !LS.on;
   if (!LS.on) liveClose(LIVE.s, "mute");
   if (isAndroid) safe(() => bridge.setListening(LS.on));
@@ -1364,7 +1428,7 @@ $("listenBtn").onclick = () => {
 };
 
 async function startListening() {
-  if (isAndroid || LS.running || !LS.on || document.hidden || !S.hub) return;
+  if (isAndroid || LS.running || !LS.on || document.hidden || !S.tok || !F("n_voice")) return;
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!S.voiceUnlocked) { setListenUi("off", 'Upar "Awaaz chalu karo" dabao (ya page par kahin bhi click karo), phir Naina sunne lagegi.'); return; }
   try { LS.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
@@ -1376,9 +1440,9 @@ async function startListening() {
   LS.proc.onaudioprocess = (e) => onAudio(e.inputBuffer.getChannelData(0));
   LS.src.connect(LS.proc); LS.proc.connect(LS.ctx.destination);
   // Naam ki pehchaan: browser ki apni speech recognition (Hindi), sirf "Naina" dhoondhne ke liye
-  if (!R) { // naam pehchaanne ki suvidha is browser mein nahi — mic khula hai, 🎤 se seedhi baat chalegi
+  if (!R || !F("n_wake")) { // naam pehchaanne ki suvidha nahi (browser mein nahi, ya admin ne tick hataya) — mic khula hai, 🎤 se seedhi baat chalegi
     LS.running = true; LS.convo = false; LS.awaiting = false;
-    setListenUi("off", 'Is browser mein "Naina" naam se sunna nahi chalta — 🎤 dabakar baat karo (Edge/Chrome mein naam bhi chalta hai).');
+    setListenUi("off", !F("n_wake") ? "🎤 dabakar Naina se baat karo." : 'Is browser mein "Naina" naam se sunna nahi chalta — 🎤 dabakar baat karo (Edge/Chrome mein naam bhi chalta hai).');
     return;
   }
   const rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = "hi-IN";
@@ -1525,6 +1589,7 @@ window.onAndroidBargeIn = () => bargeIn(16000, true);
 const WEL = { needed: true, hiddenAt: 0 };
 const WELCOME_PROMPT = "[APP KHULA — yeh user ka sawal nahi] User ne abhi app khola hai. Unka chhota sa garamjoshi bhara swagat karo aur 1–2 chhote vakya mein apna naam aur kaam batao — misal: 'Namaste! Main Naina hoon — aapke MT5 accounts aur trades par nazar rakhti hoon, alert, report, khabrein aur aankde batati hoon. Boliye, kya jaanna hai?' Isse lamba mat bolo. Abhi ki baat-cheet ki bhasha mein bolo.";
 function welcomeMaybe() {
+  if (!F("n_welcome")) return;
   if (!WEL.needed || !liveAvailable() || LS.convo || liveConvo()) return;
   if (isAndroid ? LS.state !== "idle" : !LS.running) return;
   if (isAndroid && !safe(() => bridge.setLive(true))) return;
@@ -1534,7 +1599,11 @@ function welcomeMaybe() {
   s.openTurn = true; // swagat app ne maanga hai — awaaz-lock ise nahi rokta
   const maliks = SPK.list.filter((p) => p.role === "malik" && p.named);
   const who = maliks.length === 1 ? ` Malik ka naam ${maliks[0].name} hai — swagat unke naam se karo (jaise "Namaste ${maliks[0].name} ji!").` : "";
-  liveSend(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: WELCOME_PROMPT + who }] }], turnComplete: true } }));
+  // Sirf wahi kaam batao jo admin ne is client ko diye hain
+  const kaam = [F("live") && "MT5 accounts par nazar", ["a_open", "a_close", "a_error", "a_float", "a_mt5", "a_keyword"].some(F) && "alert", (F("report") || F("trades")) && "report",
+    ["k_brief", "k_breaking", "k_calendar", "k_search"].some(F) && "khabrein aur aankde"].filter(Boolean);
+  const plan = ` Is client ke paas yeh kaam hain: ${kaam.join(", ") || "baat-cheet"} — apna kaam batate waqt sirf inhi ka zikr karo (misal wale vakya mein jo kaam inme nahi, use chhod do).`;
+  liveSend(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: WELCOME_PROMPT + plan + who }] }], turnComplete: true } }));
   hudUpdate();
 }
 // App ~5 min se zyada peechhe raha to wapas aane par phir swagat
@@ -1704,7 +1773,7 @@ document.addEventListener("keydown", (e) => {
 
 // ---------- Windows: daayein neeche report — Live accounts (renderSide), Aaj ka saar, Alerts ----------
 let hudTodayT = 0;
-function hudToday() { if (WIDE.matches && S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "get_report", day: todayStr(), hud: true })); }
+function hudToday() { if (F("report") && WIDE.matches && S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "get_report", day: todayStr(), hud: true })); }
 function hudTodaySoon() { clearTimeout(hudTodayT); hudTodayT = setTimeout(hudToday, 1500); } // trade/alert ke baad taaza
 setInterval(hudToday, 30000);
 function renderHudToday(items) {

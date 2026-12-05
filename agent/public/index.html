@@ -10,21 +10,23 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=18">
+<link rel="stylesheet" href="/app.css?v=19">
 </head>
 <body>
-<!-- Version 18 -->
+<!-- Version 19 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
     <p>Aapke trade ki aankh — MT5 accounts par nazar, bol kar alert, report aur salaah.</p>
-    <label for="hubIn">Hub Code (password ki tarah — kisi ko mat do)</label>
-    <input id="hubIn" autocomplete="off" spellcheck="false" placeholder="jaise: nk-7Fq2…">
-    <div class="row">
-      <button class="pri" id="hubJoin">Is code se kholo</button>
-      <button id="hubNew">Naya Hub banao</button>
-    </div>
-    <p class="muted small">Pehli baar? "Naya Hub banao" dabao. Phir yahi code VPS wali reporter app aur baaki phones mein daalna.</p>
+    <form id="loginForm">
+      <label for="liEmail">Username (email)</label>
+      <input id="liEmail" type="email" autocomplete="username" spellcheck="false" inputmode="email">
+      <label for="liPass">Password</label>
+      <input id="liPass" type="password" autocomplete="current-password">
+      <div class="row"><button class="pri" id="liGo" type="submit">Login</button></div>
+    </form>
+    <p id="liMsg" class="warn" hidden></p>
+    <p class="muted small">Username aur password aapko N.A. Agency se milega. Ek baar login ke baad app ise yaad rakhta hai.</p>
   </div>
 </div>
 
@@ -193,19 +195,19 @@
     <section id="tab-link" class="tab" hidden>
       <div class="box">
         <h2>Naya VPS / account jodna</h2>
-        <p>VPS par <b>Naina Reporter</b> app chalao aur pehli baar sirf yeh Hub Code daalo:</p>
-        <label>Hub Code</label>
-        <div class="copyrow"><code id="hubCode"></code><button data-copy="hubCode">Copy</button></div>
+        <p>VPS par <b>Naina Reporter</b> app chalao aur pehli baar apna wahi username aur password daalo jisse yeh app khula hai.</p>
+        <label>Aapka username</label>
+        <div class="copyrow"><code id="whoEmail"></code></div>
         <ol class="steps">
           <li>VPS par MT5 chalu rakho (jitne bhi terminal hon).</li>
-          <li><b>Naina_Reporter.exe</b> chalao → Hub Code daalo → Save.</li>
+          <li><b>Naina_Reporter.exe</b> chalao → username aur password daalo → Login.</li>
           <li>Ghadi ke paas hara icon aa jayega. Kuch second mein account "Live" mein dikhega.</li>
         </ol>
-        <p class="muted small">Doosre phone / computer par yahi app kholo aur yahi Hub Code daalo — sab jagah ek jaisa dikhega.</p>
+        <p class="muted small">Doosre phone / computer par bhi yahi username-password — sab jagah ek jaisa dikhega.</p>
       </div>
       <div class="box">
-        <h2>Is device ko hatao</h2>
-        <button id="logout">Hub Code badlo / bahar niklo</button>
+        <h2>Is device se bahar niklo</h2>
+        <button id="logout">Logout</button>
       </div>
       <p class="muted small" id="verInfo"></p>
     </section>
@@ -226,6 +228,6 @@
   <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=18"></script>
+<script src="/app.js?v=19"></script>
 </body>
 </html>
