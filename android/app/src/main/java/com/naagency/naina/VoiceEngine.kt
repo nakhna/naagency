@@ -1,4 +1,4 @@
-// Naina Android — Version 6
+// Naina Android — Version 8
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -40,6 +40,8 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     interface Callback {
         fun onUtterance(wav: ByteArray, wake: Boolean) // agent ko bhejo
         fun onState(state: String, info: String) // "off" | "loading" | "idle" | "convo" | "error"
+        fun onLiveAudio(pcm: ByteArray, loud: Boolean) // seedhi baat (Gemini Live): har 100 ms ki awaaz page ko
+        fun onWakeEarly() // bolte bolte hi "Naina" suna — page Gemini se judaav pehle se bana le
     }
 
     companion object {
@@ -65,6 +67,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     @Volatile private var awaitingReply = false
     @Volatile private var awaitingSince = 0L
     @Volatile private var speakingUntil = 0L
+    @Volatile private var liveMode = false // seedhi baat chal rahi hai: awaaz seedhe page (Gemini Live) ko
     private var lastState = ""
 
     private val modelDir get() = File(ctx.filesDir, "vosk-hi")
@@ -99,7 +102,39 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         try { t?.join(300) } catch (_: InterruptedException) {}
         convo = false
         awaitingReply = false
+        liveMode = false
         state("off", "")
+    }
+
+    /**
+     * Seedhi baat (Gemini Live) shuru/khatam — page batata hai.
+     * Chalu: mic ki har 100 ms awaaz page ko (Naina khud bol rahi ho tab nahi). Baat khatam ka faisla page karta hai
+     * (Naina ke jawab ke baad 10 second khamoshi). false = engine band hai.
+     */
+    fun setLive(on: Boolean): Boolean {
+        if (on) {
+            if (!running || thread == null) return false
+            liveMode = true
+            convo = true
+            awaitingReply = false
+            state("convo", "")
+        } else {
+            liveMode = false
+            convo = false
+            awaitingReply = false
+            state(if (running) "idle" else "off", "")
+        }
+        return true
+    }
+
+    /** Gemini Live nahi chala: purana tareeqa (awaaz agent ko). awaiting = pehli baat bhej di gayi, jawab ka intezaar */
+    fun liveFallback(awaiting: Boolean) {
+        liveMode = false
+        convo = true
+        awaitingReply = awaiting
+        awaitingSince = System.currentTimeMillis()
+        convoUntil = System.currentTimeMillis() + CONVO_MS
+        state("convo", "")
     }
 
     /** Naina bolna shuru/khatam (MainActivity ka TTS) */
@@ -209,6 +244,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         var quietRun = 0
         var speechFrames = 0
         var floor = 200.0
+        var earlyWake = false
         state("idle", "")
         try {
             rec.startRecording()
@@ -217,12 +253,12 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 if (n <= 0) continue
                 val now = System.currentTimeMillis()
 
-                // Baat ka silsila khatam? (10 second khamoshi)
-                if (convo && !awaitingReply && now > convoUntil) {
+                // Baat ka silsila khatam? (10 second khamoshi) — seedhi baat mein yeh faisla page karta hai
+                if (!liveMode && convo && !awaitingReply && now > convoUntil) {
                     convo = false
                     state("idle", "")
                 }
-                if (convo && awaitingReply && now - awaitingSince > WAIT_REPLY_MS) {
+                if (!liveMode && convo && awaitingReply && now - awaitingSince > WAIT_REPLY_MS) {
                     awaitingReply = false
                     convoUntil = now + CONVO_MS
                 }
@@ -237,6 +273,14 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 val rms = rms(frame, n)
                 val thr = maxOf(floor * 2.5, 300.0)
                 val loud = rms > thr
+
+                // Seedhi baat: awaaz seedhe page ko (wahan se Gemini Live); khamoshi/baat ka faisla Gemini karta hai
+                if (liveMode) {
+                    if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset() }
+                    preroll.clear(); loudRun = 0
+                    cb.onLiveAudio(pcmBytes(frame, n), loud)
+                    continue
+                }
                 if (!inSpeech && !loud) floor = floor * 0.95 + rms * 0.05
 
                 val copy = frame.copyOf(n)
@@ -245,7 +289,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                     if (preroll.size > 5) preroll.removeFirst()
                     loudRun = if (loud) loudRun + 1 else 0
                     if (loudRun >= 2) {
-                        inSpeech = true; quietRun = 0; speechFrames = loudRun
+                        inSpeech = true; quietRun = 0; speechFrames = loudRun; earlyWake = false
                         utt.clear(); utt.addAll(preroll); preroll.clear()
                         if (!convo) for (f in utt) recognizer.acceptWaveForm(f, f.size)
                     }
@@ -253,7 +297,14 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 }
                 // Bolna chal raha hai
                 utt.add(copy)
-                if (!convo) recognizer.acceptWaveForm(copy, copy.size) // sirf naam dhoondhne ke liye
+                if (!convo) {
+                    recognizer.acceptWaveForm(copy, copy.size) // sirf naam dhoondhne ke liye
+                    // Bolte bolte hi naam mil gaya to page ko pehle bata do (Gemini se judaav tab tak ban jaaye)
+                    if (!earlyWake && utt.size % 3 == 0) {
+                        val partial = try { JSONObject(recognizer.partialResult).optString("partial") } catch (_: Exception) { "" }
+                        if (WAKE.containsMatchIn(partial)) { earlyWake = true; cb.onWakeEarly() }
+                    }
+                }
                 if (loud) { speechFrames++; quietRun = 0 } else quietRun++
                 val ended = quietRun >= 8 || utt.size >= 200 // 0.8 s chup ya 20 s lambi
                 if (!ended) continue
@@ -287,6 +338,13 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         var sum = 0.0
         for (i in 0 until n) { val v = f[i].toDouble(); sum += v * v }
         return sqrt(sum / n)
+    }
+
+    /** 16 kHz PCM16 (little endian) — Gemini Live ka format */
+    private fun pcmBytes(f: ShortArray, n: Int): ByteArray {
+        val bb = ByteBuffer.allocate(n * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until n) bb.putShort(f[i])
+        return bb.array()
     }
 
     private fun toWav(frames: List<ShortArray>): ByteArray {

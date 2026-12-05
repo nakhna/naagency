@@ -1,5 +1,17 @@
 # Naina — Changelog
 
+## Version 8 — 2026-12-05 (Real-time baat-cheet: Jarvis jaisi)
+- **Seedhi awaaz wali baat (Gemini Live)** — "Naina" bolte hi aapki awaaz seedhe Gemini tak jaati hai; aap chup hote hi (~0.7 sec) Naina turant bolna shuru karti hai, aur jo aap aur Naina bolte ho woh **saath saath likha jaata hai** (Baat-cheet tab mein)
+  - Pehle: awaaz → likhna → poora jawab likhna → phir bolna (~8–10 sec). Ab: jawab ~1 sec mein shuru
+  - Naam suna nahi ki Gemini se judaav pehle se banna shuru (bolte bolte hi), taake pehla jawab bhi jaldi aaye
+  - Naina ko wahi poori jaankari milti hai: accounts, trades, alerts, saar, set files, aapki di hui files, aur pichhli baat
+  - Purane qaide waise hi: baat chalti rahe to har baat ka jawab; Naina ke jawab ke baad 10 sec khamoshi = phir naam bolna; Mute = mic band; Naina bolte waqt mic apni awaaz nahi sunta
+  - Bhasha ka lock waise hi: doosri bhasha mein bolo to pehle usi bhasha mein poochhti hai; likhi hui baat aur agli awaaz wali baat usi bhasha mein
+  - Awaaz se ".set file bana do" kaha to file pehle ki tarah chat mein likhi aati hai (Naina awaaz mein file nahi padhti)
+  - Gemini Live na chale (key/had/net) to apne aap purana tareeqa; Meeting mode mein bhi purana (sirf likha jawab)
+- Android: phone ka mic baat ke dauran awaaz seedhe page ko deta hai; naam bolte bolte hi pehchaan (naya APK chahiye — purane APK mein purana tareeqa chalta rahega)
+- Windows/browser: koi naya install nahi — page apne aap naya ho jaata hai
+
 ## Version 7 — 2026-12-05 (Gemini key lagi + model sudhaar)
 - Gemini key server (Cloudflare) par lag gayi — ab baat-cheet Gemini se, Workers AI sirf zaroorat par
 - Baat-cheet ka model `gemini-2.5-flash` Google ne band kar diya tha → ab `gemini-3.6-flash`

@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 6
+// Version 8
 //
 // Ek "Hub" = ek user ka poora system (us ke saare VPS, accounts, apps).
 // Hub ka naam = Hub Code (password ki tarah). Har hub ka apna alag database hota hai.
@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 7;
+const VERSION = 8;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -128,6 +128,8 @@ interface Alert {
 
 type Row = Record<string, string | number | null>;
 
+/** Awaaz se ".set file" maangna (Hindi/English/Hinglish) */
+const SETFILE_RE = /(set\s*-?\s*file|सेट\s*फ\u093C?ाइल|\.set\b)/i;
 const HUB_RE = /^[A-Za-z0-9_-]{12,64}$/;
 
 export class MonitorHub extends Agent<Env> {
@@ -655,7 +657,10 @@ export class MonitorHub extends Agent<Env> {
         await this.voice(c, String(m.audio || ""), !!m.wake);
         break;
       case "live_token":
-        this.send(c, { ...(await this.liveToken()), t: "live_token", id: m.id });
+        this.send(c, { ...(await this.liveToken(!!m.conversation)), t: "live_token", id: m.id });
+        break;
+      case "live_turn":
+        await this.liveTurn(String(m.user || "").slice(0, 4000), String(m.assistant || "").slice(0, 8000));
         break;
     }
   }
@@ -679,7 +684,7 @@ export class MonitorHub extends Agent<Env> {
    * App ko ek baar chalne wala chhota token (ephemeral token) do, taake app seedha Gemini Live se
    * awaaz banwa sake. Asli Gemini key server par hi rehti hai, app tak kabhi nahi jaati.
    */
-  private async liveToken(): Promise<Record<string, unknown>> {
+  private async liveToken(conversation = false): Promise<Record<string, unknown>> {
     const key = this.env.GEMINI_API_KEY;
     if (!key) return { error: "no_key" };
     // Galti se bahut zyada na maange: har ghante 600 tak
@@ -713,10 +718,81 @@ export class MonitorHub extends Agent<Env> {
           detail,
         };
       }
-      return { token: d.name, model, voice: this.env.GEMINI_VOICE || "Kore" };
+      const out: Record<string, unknown> = { token: d.name, model, voice: this.env.GEMINI_VOICE || "Kore" };
+      // Seedhi awaaz wali baat-cheet: Naina ki poori jaankari (trade data, bhasha ke qaide, pichhli baat)
+      if (conversation) {
+        out.system = this.buildLivePrompt();
+        out.lang = this.langState().locked;
+      }
+      return out;
     } catch (e) {
       return { error: "failed", detail: `network ${String(e).slice(0, 120)}` };
     }
+  }
+
+  // ---------- Seedhi awaaz wali baat-cheet (Gemini Live) ----------
+  /**
+   * App ne Gemini Live se ek baat poori ki (user bola, Naina boli). Yahan sirf likha jaata hai —
+   * jawab Gemini de chuka hai. Bhasha ka lock wahi purana qaida (decide) se aage badhta hai,
+   * taake likh kar baat aur agli awaaz wali baat usi bhasha mein rahe.
+   */
+  private async liveTurn(userRaw: string, assistant: string) {
+    const user = stripWake(userRaw).rest || (stripWake(userRaw).hadName ? "" : userRaw.trim());
+    const now = Date.now();
+    if (user && !isJunkTranscript(user)) {
+      const det = detectTextLang(user).lang;
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${now}, 'user', ${user}, 'voice', ${det ?? ""})`;
+      this.all({ t: "chat", role: "user", text: user, ts: now, model: "voice", live: true });
+      const d = decide(this.langState(), user, det);
+      this.kvSet("chat_lang", JSON.stringify(d.state));
+      this.all({ t: "chat_lang", lang: d.state.locked });
+    }
+    const a = assistant.trim();
+    if (a) {
+      const ts = Date.now() + 1;
+      const lang = detectTextLang(a).lang || this.langState().locked;
+      const model = `Gemini Live (${this.env.GEMINI_LIVE_MODEL || "gemini-3.8-live"})`;
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${a}, ${model}, ${lang})`;
+      this.all({ t: "chat", role: "assistant", text: a, model, lang, live: true, ts });
+    }
+    // Awaaz se .set file maangi: file pehle ki tarah chat mein likh kar do (awaaz mein file nahi padhi jaati)
+    if (user && SETFILE_RE.test(user)) await this.setFileFromVoice(user);
+  }
+
+  private async setFileFromVoice(question: string) {
+    const lang = this.langState().locked;
+    this.all({ t: "thinking", on: true });
+    try {
+      const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 16`.reverse();
+      const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
+      history.push({ role: "user", text: question }); // asli maang aakhir mein (beech mein Naina ka chhota jawab aaya tha)
+      const ans = await askAi(this.env, this.buildSystemPrompt(lang), history);
+      const ts = Date.now();
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model}, ${lang})`;
+      this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, lang, live: true, ts });
+    } catch (e) {
+      this.all({ t: "chat", role: "assistant", text: `Set file nahi ban paayi: ${(e as Error).message.slice(0, 160)}`, model: "error", lang, live: true, ts: Date.now() });
+    } finally {
+      this.all({ t: "thinking", on: false });
+    }
+  }
+
+  /** Gemini Live ke liye Naina ki poori hidayat: wahi jaankari + awaaz wali baat ke qaide + pichhli baat */
+  private buildLivePrompt(): string {
+    const L = LANGS[this.langState().locked] || LANGS[DEFAULT_LANG];
+    const asks = Object.values(LANGS).filter((x) => x.code !== L.code).map((x) => `${x.name}: "${x.ask}"`).join("; ");
+    const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 12`.reverse()
+      .map((h) => `${h.role === "assistant" ? "Naina" : "User"}: ${String(h.text).replace(/```[\s\S]*?```/g, "[set file]").slice(0, 400)}`).join("\n");
+    return [
+      this.buildSystemPrompt(L.code),
+      "\n## AWAAZ WALI SEEDHI BAAT-CHEET (Live) — yeh qaide sabse upar",
+      "Yeh seedhi awaaz wali baat hai: user bolta hai, tum turant bol kar jawab deti ho. Jawab chhota rakho (1–3 vakya), baat-cheet ki tarah. Koi markdown, list, table ya code mat bolo.",
+      `BHASHA: abhi ki bhasha ${L.name} hai. Har jawab poora sirf ${L.name} mein, kabhi do bhashayein mila kar nahi.`,
+      `Agar user kisi doosri bhasha mein bole to khud bhasha mat badlo — pehle usi nayi bhasha mein sirf yeh ek sawal poochho (aur kuch nahi): ${asks}. User "haan" kahe ya usi nayi bhasha mein bolta rahe to us bhasha mein badal kar usi mein jawab do aur aage usi mein raho. "Nahi" kahe to ${L.name} mein hi pichhle sawal ka jawab do.`,
+      `Agar user ne sirf tumhara naam ("Naina") pukara aur kuch nahi poochha, to sirf "${L.listen}" kaho. Baat ke shuru mein "Naina" ho to woh pukarna hai, sawal ka hissa nahi.`,
+      "Agar user .set file banane ko kahe to awaaz mein file mat padho — chhota sa kaho ki set file chat mein likh di jaayegi (woh apne aap chat mein aa jaati hai).",
+      hist ? "\n## Pichhli baat-cheet (yaad ke liye)\n" + hist : "",
+    ].join("\n");
   }
 
   // ---------- AI baat-cheet ----------

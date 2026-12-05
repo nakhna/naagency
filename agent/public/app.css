@@ -1,4 +1,4 @@
-/* Naina — Version 6 */
+/* Naina — Version 8 */
 :root{color-scheme:light dark;
 --bg:light-dark(#f3f1ea,#0d1310);--card:light-dark(#fffdf7,#151d18);--ink:light-dark(#18201b,#e6ece7);
 --soft:light-dark(#5d665f,#93a199);--line:light-dark(#dcd6c8,#26322b);--acc:#ff8a1f;--green:#1f9d55;--red:#d93b30;--top:#0f1a15}
@@ -87,6 +87,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .msg{max-width:88%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
 .msg.user{align-self:flex-end;background:var(--acc);color:#1b1004;border-bottom-right-radius:4px}
 .msg.assistant{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.live{opacity:.8;border-style:dashed}
 .msg .meta{font-size:11px;color:var(--soft);margin-top:4px}
 .msg pre{background:var(--bg);padding:8px;border-radius:8px;overflow-x:auto;white-space:pre;font-size:13px}
 .setbtns{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}

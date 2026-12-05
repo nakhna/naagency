@@ -1,9 +1,9 @@
-// Naina app — Version 6
+// Naina app — Version 8
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 7;
+const APP_VERSION = 8;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -93,8 +93,11 @@ function onMsg(m) {
     case "report": renderReport(m.day, m.items); break;
     case "trades": renderTrades(m.day, m.rows); break;
     case "chat":
-      S.chat.push(m); renderChat();
-      if (m.role === "assistant") {
+      S.chat.push(m);
+      // Seedhi baat (Gemini Live) ki likhi hui baat server se aa gayi — kaccha (draft) hata do
+      if (m.live && LIVE.draft && LIVE.draft.committed) LIVE.draft = null;
+      renderChat();
+      if (m.role === "assistant" && !m.live) { // live = Gemini Live bol chuka (ya .set file sirf likhni hai)
         // Bola jaayega to bolna khatam hone par 10 sec ki ghadi; nahi bola (meeting mode) to abhi se
         if (m.speak && S.mode === "voice") speak(m.text, (LANG_BCP[m.lang] || "hi-IN")); else listenReplyDone();
       }
@@ -160,12 +163,12 @@ function gemAudioCtx() {
   if (GEM.ctx.state === "suspended") GEM.ctx.resume().catch(() => {});
   return GEM.ctx;
 }
-function liveToken() {
+function liveToken(conversation = false) {
   return new Promise((res, rej) => {
     const id = ++GEM.seq;
     GEM.pending.set(id, { res, rej });
     if (!S.ws || S.ws.readyState !== 1) { GEM.pending.delete(id); rej(new Error("offline")); return; }
-    S.ws.send(JSON.stringify({ t: "live_token", id }));
+    S.ws.send(JSON.stringify({ t: "live_token", id, conversation }));
     setTimeout(() => { if (GEM.pending.has(id)) { GEM.pending.delete(id); rej(new Error("timeout")); } }, 10000);
   });
 }
@@ -224,6 +227,187 @@ function stopSpeaking() {
   if (isAndroid) safe(() => bridge.stopSpeaking());
 }
 
+// ---------- Seedhi awaaz wali baat-cheet: Gemini Live (Jarvis jaisi, real-time) ----------
+// "Naina" bolte hi Gemini Live se seedha judaav: aapki awaaz seedhe Gemini ko jaati hai, aap chup hote hi
+// Naina turant bolna shuru karti hai, aur jo dono bolte hain woh saath saath likha jaata hai.
+// Naina ke jawab ke baad 10 second khamoshi = baat khatam (phir "Naina" bolna hoga) — pehle wala qaida.
+// Gemini Live na chale to apne aap purana tareeqa (awaaz -> likhna -> jawab -> bolna).
+const GEM_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
+const LIVE = { s: null, failUntil: 0, draft: null, timer: null, raf: 0 };
+const LIVE_IDLE_MS = 10000;
+function liveAvailable() {
+  if (!(S.ai && S.ai.gemini) || S.mode !== "voice" || Date.now() < LIVE.failUntil || Date.now() < GEM.failUntil) return false;
+  if (isAndroid) return typeof bridge.setLive === "function"; // purane APK mein nahi — tab purana tareeqa
+  return S.voiceUnlocked && !!(window.AudioContext || window.webkitAudioContext);
+}
+function liveActive() { return !!(LIVE.s && !LIVE.s.closed); }
+function liveConvo() { return liveActive() && LIVE.s.convo; }
+function liveQuiet() {
+  return new Promise((res) => { const t0 = Date.now(); const chk = () => (!LIVE.s || !LIVE.s.speaking || Date.now() - t0 > 60000) ? res() : setTimeout(chk, 200); chk(); });
+}
+/** Mic ki awaaz (Float32, kisi bhi rate par) -> 16 kHz PCM16 base64 (Gemini ka format) */
+function f32ToPcm16B64(f, rate) {
+  const ratio = rate / 16000, n = Math.floor(f.length / ratio);
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const p = i * ratio, lo = Math.floor(p), hi = Math.min(lo + 1, f.length - 1);
+    const x = Math.max(-1, Math.min(1, f[lo] + (f[hi] - f[lo]) * (p - lo)));
+    pcm[i] = x < 0 ? x * 0x8000 : x * 0x7fff;
+  }
+  const b = new Uint8Array(pcm.buffer); let str = "";
+  for (let i = 0; i < b.length; i += 0x8000) str += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+  return btoa(str);
+}
+/** Android ki WAV (16 kHz) se sirf awaaz ka hissa (44 byte ka header hata kar) */
+function wavB64ToPcmB64(b64) { try { return btoa(atob(b64).slice(44)); } catch { return ""; } }
+function liveOpen() {
+  if (liveActive()) return LIVE.s;
+  const s = { closed: false, ws: null, ready: false, queue: [], queueLen: 0, speaking: false, sources: new Set(), next: 0,
+    user: "", naina: "", lastActivity: Date.now(), convo: false, turnDone: false, onFail: null };
+  LIVE.s = s;
+  if (!LIVE.timer) LIVE.timer = setInterval(liveTick, 500);
+  liveToken(true).then((tk) => {
+    if (s.closed) return;
+    if (!gemAudioCtx()) throw new Error("no audio");
+    const ws = new WebSocket(GEM_WS + encodeURIComponent(tk.token)); s.ws = ws;
+    const setupTimer = setTimeout(() => { if (!s.ready) liveFail(s, new Error("setup timeout")); }, 15000);
+    ws.onopen = () => ws.send(JSON.stringify({ setup: {
+      model: "models/" + tk.model,
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voice || "Kore" } } } },
+      systemInstruction: { parts: [{ text: tk.system || "Tum Naina ho, trader ki sahayika." }] },
+      // Aap ~0.7 sec chup hue = aapki baat poori, Naina turant jawab deti hai
+      realtimeInputConfig: { automaticActivityDetection: { disabled: false, silenceDurationMs: 700, prefixPaddingMs: 200 } },
+      inputAudioTranscription: {}, outputAudioTranscription: {},
+    } }));
+    ws.onmessage = async (e) => {
+      let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch { return; }
+      if (m.error) { if (!s.ready) liveFail(s, new Error(m.error.message || "gemini")); else liveClose(s, "error"); return; }
+      if (m.setupComplete) {
+        clearTimeout(setupTimer); s.ready = true; s.lastActivity = Date.now();
+        for (const d of s.queue) liveSendRaw(s, d);
+        s.queue = []; s.queueLen = 0; return;
+      }
+      if (m.serverContent) liveOnContent(s, m.serverContent);
+    };
+    ws.onerror = () => { if (!s.ready) liveFail(s, new Error("ws")); };
+    ws.onclose = () => { clearTimeout(setupTimer); if (!s.ready) liveFail(s, new Error("closed")); else liveClose(s, "closed"); };
+  }).catch((err) => liveFail(s, err));
+  return s;
+}
+function liveSendRaw(s, b64) {
+  if (!s.ws || s.ws.readyState !== 1 || s.ws.bufferedAmount > 256000 || !b64) return;
+  s.ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } } }));
+}
+/** Awaaz Gemini ko bhejo; judaav abhi ban raha ho to jama karo (~30 sec tak), banne par ek saath bhej do */
+function liveFeed(b64) {
+  const s = LIVE.s; if (!s || s.closed || !b64) return;
+  if (!s.ready) { if (s.queueLen < 1300000) { s.queue.push(b64); s.queueLen += b64.length; } return; }
+  liveSendRaw(s, b64);
+}
+function liveText(s, key, tr) {
+  if (!tr || typeof tr.text !== "string" || !tr.text) return false;
+  s[key] = tr.finished && tr.text.startsWith(s[key]) ? tr.text : s[key] + tr.text;
+  return true;
+}
+function liveOnContent(s, sc) {
+  if (s.closed) return;
+  for (const part of (sc.modelTurn && sc.modelTurn.parts) || []) {
+    const d = part && part.inlineData && part.inlineData.data;
+    if (typeof d === "string") livePlay(s, d);
+  }
+  let changed = false;
+  if (liveText(s, "user", sc.inputTranscription)) { s.lastActivity = Date.now(); changed = true; }
+  if (liveText(s, "naina", sc.outputTranscription)) changed = true;
+  if (changed) liveDraft(s);
+  if (sc.interrupted) liveStopPlayback(s);
+  if (sc.turnComplete) { s.turnDone = true; liveCommit(s); liveMaybeQuiet(s); }
+}
+function livePlay(s, d) {
+  const ctx = gemAudioCtx(); if (!ctx) return;
+  const bin = atob(d), n = Math.floor(bin.length / 2);
+  if (!n) return;
+  const buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+  const at = Math.max(ctx.currentTime + 0.02, s.next); s.next = at + buf.duration;
+  s.sources.add(src);
+  if (!s.speaking) { s.speaking = true; liveSpeaking(true); }
+  src.onended = () => { s.sources.delete(src); liveMaybeQuiet(s); };
+  src.start(at);
+}
+/** Naina bol rahi ho tab mic Gemini ko nahi jaata (apni hi awaaz na sune) — pehle wala qaida */
+function liveSpeaking(on) {
+  if (isAndroid) { safe(() => bridge.setSpeaking(on)); return; }
+  LS.speaking = on;
+  if (!on) LS.speakTail = Date.now() + 400;
+}
+function liveMaybeQuiet(s) {
+  if (!s.turnDone || s.sources.size) return;
+  s.turnDone = false;
+  if (s.speaking) { s.speaking = false; liveSpeaking(false); }
+  s.lastActivity = Date.now(); // ab 10 second ki ghadi
+}
+function liveStopPlayback(s) {
+  s.sources.forEach((x) => { try { x.stop(); } catch { /* */ } });
+  s.sources.clear(); s.next = 0;
+  if (s.speaking) { s.speaking = false; liveSpeaking(false); }
+}
+function liveDraft(s) {
+  LIVE.draft = { user: s.user, naina: s.naina, committed: false };
+  if (!LIVE.raf) LIVE.raf = requestAnimationFrame(() => { LIVE.raf = 0; renderChat(); });
+}
+/** Ek baat poori: likhi hui baat server ko (wahan save hoti hai, bhasha ka lock aage badhta hai) */
+function liveCommit(s) {
+  const user = s.user.trim(), naina = s.naina.trim();
+  s.user = ""; s.naina = "";
+  if (!user && !naina) return;
+  if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "live_turn", user, assistant: naina }));
+  if (LIVE.draft) LIVE.draft.committed = true;
+  setTimeout(() => { if (LIVE.draft && LIVE.draft.committed) { LIVE.draft = null; renderChat(); } }, 4000);
+}
+function liveTick() {
+  const s = LIVE.s; if (!s || s.closed || !s.ready) return; // judaav ban raha ho to setup ki apni ghadi (15 sec) sambhalti hai
+  if (!s.speaking && Date.now() - s.lastActivity > LIVE_IDLE_MS) liveClose(s, "idle");
+}
+/** Gemini Live shuru hi nahi hua: thodi der purana tareeqa (had khatam = 10 min, warna 1 min) */
+function liveFail(s, err) {
+  if (s.closed) return;
+  s.closed = true;
+  try { s.ws && s.ws.close(); } catch { /* */ }
+  if (LIVE.s === s) LIVE.s = null;
+  LIVE.failUntil = Date.now() + (/quota|429|RESOURCE/i.test(String(err && err.message)) ? 600000 : 60000);
+  liveStopPlayback(s);
+  if (s.convo) {
+    const fb = s.onFail; s.onFail = null;
+    if (fb) fb();
+  }
+}
+/** Baat khatam (10 sec khamoshi / mute / judaav toota) — wapas "Naina" naam ka intezaar */
+function liveClose(s, reason) {
+  if (!s || s.closed) return;
+  s.closed = true;
+  liveCommit(s);
+  liveStopPlayback(s);
+  try { if (s.ws && s.ws.readyState < 2) s.ws.close(1000); } catch { /* */ }
+  if (LIVE.s === s) LIVE.s = null;
+  if (s.convo) {
+    LS.convo = false; LS.awaiting = false;
+    if (isAndroid) safe(() => bridge.setLive(false));
+    else setListenUi(LS.running ? "idle" : "off");
+    if (reason === "error" || reason === "closed") toast('Baat ka judaav toot gaya — "Naina" bolkar phir shuru karo');
+  }
+}
+/** Seedhi baat shuru: pehli awaaz (naam wali baat) ke saath */
+function liveBegin(initial, onFail) {
+  const s = liveOpen();
+  s.convo = true; s.onFail = onFail || null; s.lastActivity = Date.now();
+  for (const b of initial) liveFeed(b);
+  return s;
+}
+// Android: phone ka mic (VoiceEngine) awaaz bhejta hai
+window.onAndroidMic = (b64, loud) => { const s = LIVE.s; if (!s || s.closed || !s.convo) return; if (loud) s.lastActivity = Date.now(); liveFeed(b64); };
+window.onAndroidWakeEarly = () => { if (!LS.convo && !liveActive() && liveAvailable()) liveOpen(); }; // naam suna — judaav pehle se bana lo
+
 /** Bolo: bcp47 = kis bhasha mein (alerts "en-IN", baat-cheet usi bhasha mein) */
 function speak(text, bcp47 = "en-IN", force = false) {
   const clean = String(text).replace(/```[\s\S]*?```/g, " ").replace(/[*#|_`>]/g, " ").trim();
@@ -231,6 +415,7 @@ function speak(text, bcp47 = "en-IN", force = false) {
   if (S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) {
     GEM.busy++;
     GEM.queue = GEM.queue.then(async () => {
+      await liveQuiet(); // seedhi baat mein Naina bol rahi ho to uske baad
       setSpeaking(true);
       try { await geminiSay(clean, LANG_NAME[bcp47]); setSpeaking(false); }
       catch (e) {
@@ -299,7 +484,7 @@ $("testVoice").onclick = () => {
 function setMode(m) {
   S.mode = m;
   if (isAndroid) safe(() => bridge.setMode(m)); else store.set("mode", m);
-  if (m !== "voice") stopSpeaking();
+  if (m !== "voice") { stopSpeaking(); liveClose(LIVE.s, "mute"); }
   if (!isAndroid) $("unlock").hidden = S.voiceUnlocked || !(m === "voice" || LS.on);
   renderMode();
   toast(m === "voice" ? "Awaaz + notification chalu" : "Meeting mode: sirf notification, awaaz band");
@@ -433,13 +618,15 @@ function renderTrades(day, rows) {
 function renderChat() {
   renderChatLang();
   const ai = S.ai || {};
-  $("aiInfo").textContent = ai.gemini ? "AI aur awaaz: Gemini (free khatam hone par Workers AI + device ki awaaz)" : ai.workers ? "AI: Workers AI (Gemini key nahi lagi — awaaz device ki)" : "";
-  $("msgs").innerHTML = S.chat.map((m, i) => {
+  $("aiInfo").textContent = ai.gemini ? "AI aur awaaz: Gemini — \"Naina\" bolkar seedhi baat (free khatam hone par Workers AI + device ki awaaz)" : ai.workers ? "AI: Workers AI (Gemini key nahi lagi — awaaz device ki)" : "";
+  const d = LIVE.draft;
+  const live = d ? (d.user ? `<div class="msg user live">${esc(d.user)}</div>` : "") + (d.naina ? `<div class="msg assistant live">${esc(d.naina)}<div class="meta">Naina bol rahi hai…</div></div>` : "") : "";
+  $("msgs").innerHTML = (S.chat.map((m, i) => {
     const parts = String(m.text).split(/```(?:set|ini)?\n?([\s\S]*?)```/g);
     const body = parts.map((p, j) => j % 2 ? `<pre>${esc(p.trim())}</pre><div class="setbtns"><button data-copyset="${i}:${j}">Copy</button><button data-saveset="${i}:${j}">.set file save karo</button></div>` : esc(p)).join("");
     const meta = m.role === "assistant" && m.model ? `<div class="meta">${esc(m.model)}${m.note ? " · " + esc(m.note) : ""}</div>` : "";
     return `<div class="msg ${m.role === "user" ? "user" : "assistant"}">${body}${meta}</div>`;
-  }).join("") || '<p class="muted">Kuch bhi poochho — jaise "aaj ka hisaab batao", "kal floating kab sabse zyada tha?", ya "floating −200 se kam rakhne wali set file bana do".</p>';
+  }).join("") + live) || '<p class="muted">Kuch bhi poochho — jaise "aaj ka hisaab batao", "kal floating kab sabse zyada tha?", ya "floating −200 se kam rakhne wali set file bana do".</p>';
   if (S.tab === "chat") window.scrollTo(0, document.body.scrollHeight);
 }
 function setBlock(ref) {
@@ -510,6 +697,13 @@ function stopRec() {
 }
 $("micBtn").onclick = () => {
   if (recState) { stopRec(); return; }
+  if (liveConvo()) { toast("Baat chal rahi hai — boliye"); return; }
+  // Sunna chal raha ho aur Gemini Live mile to bina naam seedhi baat shuru
+  if (liveAvailable() && (isAndroid ? safe(() => bridge.setLive(true)) : LS.running)) {
+    LS.convo = true; if (!isAndroid) setListenUi("convo");
+    liveBegin([], () => { if (isAndroid) safe(() => bridge.liveFallback(false)); else listenForceConvo(); });
+    toast("Boliye, sun rahi hoon…"); return;
+  }
   // "Naina" wala sunna chal raha ho to bina naam baat shuru kar do (agli baat apne aap jaayegi)
   if (isAndroid ? safe(() => bridge.forceConvo()) : listenForceConvo()) { toast("Boliye, sun rahi hoon…"); return; }
   startRec();
@@ -525,6 +719,7 @@ const LS = {
   speaking: false, speakTail: 0, lastWake: 0,
   stream: null, ctx: null, src: null, proc: null, recog: null, acc: [], accLen: 0, frameLen: 0,
   floor: 0.006, inSpeech: false, loudRun: 0, quietRun: 0, speechFrames: 0, preroll: [], utt: [], uttStart: 0,
+  recent: [], // pichhle ~5 sec ki awaaz (naam ke baad bina ruke boli baat bhi Gemini tak jaaye)
 };
 function setListenUi(state, info) {
   LS.state = state; LS.info = info || "";
@@ -536,8 +731,20 @@ function setListenUi(state, info) {
     LS.info || "";
   if ($("listenInfo")) $("listenInfo").textContent = txt;
 }
-window.onAndroidListenState = (state, info) => { LS.convo = state === "convo"; setListenUi(state, info); };
-window.onAndroidUtterance = (b64, wake) => { sendWs({ t: "voice", audio: b64, wake: !!wake }); };
+window.onAndroidListenState = (state, info) => {
+  LS.convo = state === "convo";
+  if ((state === "off" || state === "error") && liveActive()) liveClose(LIVE.s, "mute"); // mute / app peechhe gaya
+  setListenUi(state, info);
+};
+window.onAndroidUtterance = (b64, wake) => {
+  // Naam wali baat + Gemini Live mile: seedhi baat shuru (phone ka mic aage ki awaaz seedhe bhejega)
+  if (wake && liveAvailable() && safe(() => bridge.setLive(true))) {
+    LS.convo = true;
+    liveBegin([wavB64ToPcmB64(b64)], () => { safe(() => bridge.liveFallback(true)); sendWs({ t: "voice", audio: b64, wake: true }); });
+    return;
+  }
+  sendWs({ t: "voice", audio: b64, wake: !!wake });
+};
 function listenReplyDone() {
   if (isAndroid) { safe(() => bridge.replyDone()); return; }
   if (LS.convo) { LS.awaiting = false; LS.convoUntil = Date.now() + 10000; setListenUi("convo"); }
@@ -549,6 +756,7 @@ function listenForceConvo() {
 }
 $("listenBtn").onclick = () => {
   LS.on = !LS.on;
+  if (!LS.on) liveClose(LIVE.s, "mute");
   if (isAndroid) safe(() => bridge.setListening(LS.on));
   else { store.set("listen", LS.on ? "1" : "0"); if (LS.on) startListening(); else stopListening(); }
   setListenUi(LS.on ? (isAndroid ? "loading" : LS.state) : "off");
@@ -570,7 +778,12 @@ async function startListening() {
   LS.src.connect(LS.proc); LS.proc.connect(LS.ctx.destination);
   // Naam ki pehchaan: browser ki apni speech recognition (Hindi), sirf "Naina" dhoondhne ke liye
   const rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = "hi-IN";
-  rec.onresult = (ev) => { for (let i = ev.resultIndex; i < ev.results.length; i++) if (WAKE_RE.test(ev.results[i][0].transcript)) LS.lastWake = Date.now(); };
+  rec.onresult = (ev) => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) if (WAKE_RE.test(ev.results[i][0].transcript)) {
+      LS.lastWake = Date.now();
+      if (!LS.convo && !liveActive() && liveAvailable()) liveOpen(); // naam suna — Gemini se judaav pehle se bana lo
+    }
+  };
   rec.onerror = (ev) => { if (ev.error === "not-allowed" || ev.error === "service-not-allowed") { LS.recog = null; setListenUi("error", "Naam pehchaanne ki ijazat nahi mili"); } };
   rec.onend = () => { if (LS.running && LS.recog === rec) setTimeout(() => { try { rec.start(); } catch { /* */ } }, 300); };
   LS.recog = rec;
@@ -579,11 +792,12 @@ async function startListening() {
   setListenUi("idle");
 }
 function stopListening() {
+  liveClose(LIVE.s, "mute");
   LS.running = false;
   const rec = LS.recog; LS.recog = null;
   try { rec && rec.stop(); } catch { /* */ }
   try { LS.proc && LS.proc.disconnect(); LS.src && LS.src.disconnect(); LS.stream && LS.stream.getTracks().forEach((t) => t.stop()); LS.ctx && LS.ctx.close(); } catch { /* */ }
-  LS.stream = LS.ctx = LS.src = LS.proc = null; LS.acc = []; LS.accLen = 0; LS.inSpeech = false; LS.utt = []; LS.preroll = [];
+  LS.stream = LS.ctx = LS.src = LS.proc = null; LS.acc = []; LS.accLen = 0; LS.inSpeech = false; LS.utt = []; LS.preroll = []; LS.recent = [];
   LS.convo = false; LS.awaiting = false;
   setListenUi("off");
 }
@@ -604,6 +818,15 @@ function onAudio(data) {
 }
 function onFrame(f) {
   const now = Date.now();
+  const rate0 = LS.ctx ? LS.ctx.sampleRate : 48000;
+  // Seedhi baat (Gemini Live) chal rahi hai: har 100 ms ki awaaz seedhe Gemini ko (Naina khud bol rahi ho tab nahi)
+  if (liveConvo()) {
+    let sq = 0; for (let i = 0; i < f.length; i++) sq += f[i] * f[i];
+    if (Math.sqrt(sq / f.length) > Math.max(LS.floor * 2.5, 0.01)) LIVE.s.lastActivity = now; // aap bol rahe ho
+    if (!LS.speaking && now >= LS.speakTail && !("speechSynthesis" in window && speechSynthesis.speaking)) liveFeed(f32ToPcm16B64(f, rate0));
+    return;
+  }
+  LS.recent.push({ t: now, f }); if (LS.recent.length > 50) LS.recent.shift();
   if (LS.convo && !LS.awaiting && now > LS.convoUntil) { LS.convo = false; setListenUi("idle"); }
   if (LS.convo && LS.awaiting && now - LS.awaitingSince > 30000) { LS.awaiting = false; LS.convoUntil = now + 10000; }
   // Naina khud bol rahi ho ya jawab ka intezaar ho — mat suno
@@ -635,10 +858,19 @@ function onFrame(f) {
     sendWs({ t: "voice", audio: btoa(bin), wake });
   };
   if (LS.convo) { send(false); return; }
+  // Naam suna: Gemini Live mile to seedhi baat (naam wali baat + uske baad ki awaaz ek saath), warna purana tareeqa
+  const begin = () => {
+    LS.convo = true; setListenUi("convo");
+    if (liveAvailable()) {
+      const initial = LS.recent.filter((x) => x.t >= start - 200).map((x) => f32ToPcm16B64(x.f, rate));
+      liveBegin(initial, () => send(true));
+    } else send(true);
+  };
+  if (LS.lastWake >= start - 1500) { begin(); return; } // naam pehle hi pehchaan liya — bina ruke
   // Naam ki pehchaan thodi der se aati hai — 1.2 sec ruk kar dekho is baat mein "Naina" tha ya nahi
   setTimeout(() => {
     if (!LS.running || LS.convo) return;
-    if (LS.lastWake >= start - 1500) { LS.convo = true; setListenUi("convo"); send(true); }
+    if (LS.lastWake >= start - 1500) begin();
   }, 1200);
 }
 document.addEventListener("visibilitychange", () => { if (isAndroid) return; if (document.hidden) stopListening(); else startListening(); });

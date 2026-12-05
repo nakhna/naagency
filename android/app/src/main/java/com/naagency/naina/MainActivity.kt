@@ -1,4 +1,4 @@
-// Naina Android — Version 6
+// Naina Android — Version 8
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -63,6 +63,13 @@ class MainActivity : Activity() {
             override fun onUtterance(wav: ByteArray, wake: Boolean) {
                 val b64 = android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP)
                 runOnUiThread { web?.evaluateJavascript("window.onAndroidUtterance && window.onAndroidUtterance('$b64', $wake)", null) }
+            }
+            override fun onLiveAudio(pcm: ByteArray, loud: Boolean) {
+                val b64 = android.util.Base64.encodeToString(pcm, android.util.Base64.NO_WRAP)
+                runOnUiThread { web?.evaluateJavascript("window.onAndroidMic && window.onAndroidMic('$b64', $loud)", null) }
+            }
+            override fun onWakeEarly() {
+                runOnUiThread { web?.evaluateJavascript("window.onAndroidWakeEarly && window.onAndroidWakeEarly()", null) }
             }
             override fun onState(state: String, info: String) {
                 runOnUiThread {
@@ -299,6 +306,14 @@ class MainActivity : Activity() {
 
         /** 🎤 button: sunne wala engine chal raha ho to bina naam baat shuru. false = engine band (tab page khud record kare) */
         @JavascriptInterface fun forceConvo(): Boolean = engine?.forceConvo() ?: false
+
+        /** Seedhi baat (Gemini Live) shuru/khatam: chalu = mic ki awaaz page ko. false = sunna band hai */
+        @JavascriptInterface fun setLive(on: Boolean): Boolean = engine?.setLive(on) ?: false
+
+        /** Gemini Live nahi chala — purana tareeqa (awaaz agent ko) */
+        @JavascriptInterface fun liveFallback(awaiting: Boolean) {
+            engine?.liveFallback(awaiting)
+        }
 
         /** Jawab dikh gaya (bola nahi gaya, jaise meeting mode) ya baat bekaar thi — 10 second ki ghadi chalu */
         @JavascriptInterface fun replyDone() {
