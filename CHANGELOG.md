@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 23 — 2026-12-05 (Sirf naam lene se Naina bol uthe — "Naina" baat mein kahin bhi)
+- Phone par 🎤 dabane ki zaroorat nahi: app khula ho to **"Naina"**, **"Hello Naina"**, **"Hi Naina, gold batao"** — baat mein kahin bhi "Naina" aaye to Naina sunne lagti hai
+  - Naam pehchaanne ke ab do raste ek saath: (1) aam Hindi pehchaan — "Naina" ke kai roop (नैना, नयना, नाइना, नीना, नै ना…) kahin bhi; (2) ek alag sirf-naam wala pehchaanne wala jo bas "Naina / Hello / Hi" mein se chunta hai (chhoti baat mein) — naam pakadna kaafi aasaan
+  - Bolte-bolte naam milte hi judaav pehle se banne lagta hai (jawab jaldi)
+  - Chhota sa sirf "Naina" bhi (0.3 sec awaaz) chalta hai
+- Windows/browser par bhi naam ke zyada roop pehchaane jaate hain
+- Naya APK (v23) — purane app ke upar seedha install
+
 ## Version 22 — 2026-12-05 (Phone: Naina apni hi awaaz par na ruke; app khula ho to screen on)
 - **Naina apni hi awaaz par chup ho jaati thi aur uski awaaz "user ki baat" ban kar likhi jaati thi** — teen sudhaar:
   - Phone ka **"call wala" mic** (VOICE_COMMUNICATION) aur goonj kaatne wala hissa (AEC — Acoustic Echo Canceller) + shor kam karna, jahan phone mein ho: speaker se nikli Naina ki awaaz mic mein bahut kam aati hai

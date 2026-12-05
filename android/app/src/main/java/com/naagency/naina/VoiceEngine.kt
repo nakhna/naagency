@@ -1,4 +1,4 @@
-// Naina Android — Version 22
+// Naina Android — Version 23
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -53,7 +53,13 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         private const val CONVO_MS = 10_000L // 10 second khamoshi = baat khatam
         private const val WAIT_REPLY_MS = 30_000L // jawab ka itna intezaar
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip"
-        private val WAKE = Regex("नैना|नयना|नायना|नाइना|नैनाँ|नेना|naina|nayna", RegexOption.IGNORE_CASE)
+        // "Naina" baat mein kahin bhi ho ("Naina", "Hello Naina", "Hi Naina, gold batao") — pehchaan ke saare roop
+        private val WAKE = Regex("नैना|नयना|नायना|नाइना|नैनाँ|नैनां|नेना|नइना|नईना|नीना|नैणा|नैनना|naina|nayna|neena|nina", RegexOption.IGNORE_CASE)
+        /** Shabd ke beech space aa jaaye ("नै ना") tab bhi */
+        private fun isWake(t: String) = t.isNotBlank() && (WAKE.containsMatchIn(t) || WAKE.containsMatchIn(t.replace(" ", "")))
+        /** Doosra, sirf-naam wala pehchaanne wala (grammar): inhi shabdon mein se chunta hai — naam pakadna aasaan */
+        private const val WAKE_GRAMMAR = "[\"नैना\", \"नयना\", \"हेलो\", \"हैलो\", \"हाय\", \"[unk]\"]"
+        private val WAKE_WORDS = setOf("नैना", "नयना")
 
         /** AlertService alert bol raha ho to mic use na sune */
         @Volatile var alertSpeakingUntil = 0L
@@ -257,6 +263,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         val aec = try { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true } else null } catch (_: Exception) { null }
         val ns = try { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true } else null } catch (_: Exception) { null }
         val recognizer = Recognizer(model, RATE.toFloat())
+        val wakeRec = try { Recognizer(model, RATE.toFloat(), WAKE_GRAMMAR) } catch (_: Exception) { null }
         val frame = ShortArray(FRAME)
         val preroll = ArrayDeque<ShortArray>()
         val utt = ArrayList<ShortArray>()
@@ -266,6 +273,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         var speechFrames = 0
         var floor = 200.0
         var earlyWake = false
+        var earlyPrep = false
         var bargeRun = 0
         val bargeBuf = ArrayDeque<ShortArray>()
         state("idle", "")
@@ -288,7 +296,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
 
                 // Naina khud bol rahi ho, alert bol raha ho, ya jawab ka intezaar ho — mat suno
                 if (now < speakingUntil || now < alertSpeakingUntil || awaitingReply) {
-                    if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset() }
+                    if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset(); wakeRec?.reset() }
                     preroll.clear(); loudRun = 0
                     // Seedhi baat mein Naina bol rahi hai: user beech mein bola to use chup karao.
                     // Naina ki apni goonj se galti se na ruke: pehle 0.8 sec sirf goonj seekho; phir "user ki awaaz" tabhi
@@ -321,7 +329,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
 
                 // Seedhi baat: awaaz seedhe page ko (wahan se Gemini Live); khamoshi/baat ka faisla Gemini karta hai
                 if (liveMode) {
-                    if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset() }
+                    if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset(); wakeRec?.reset() }
                     preroll.clear(); loudRun = 0
                     cb.onLiveAudio(pcmBytes(frame, n), loud)
                     continue
@@ -334,9 +342,9 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                     if (preroll.size > 5) preroll.removeFirst()
                     loudRun = if (loud) loudRun + 1 else 0
                     if (loudRun >= 2) {
-                        inSpeech = true; quietRun = 0; speechFrames = loudRun; earlyWake = false
+                        inSpeech = true; quietRun = 0; speechFrames = loudRun; earlyWake = false; earlyPrep = false
                         utt.clear(); utt.addAll(preroll); preroll.clear()
-                        if (!convo) for (f in utt) recognizer.acceptWaveForm(f, f.size)
+                        if (!convo) for (f in utt) { recognizer.acceptWaveForm(f, f.size); wakeRec?.acceptWaveForm(f, f.size) }
                     }
                     continue
                 }
@@ -344,10 +352,13 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 utt.add(copy)
                 if (!convo) {
                     recognizer.acceptWaveForm(copy, copy.size) // sirf naam dhoondhne ke liye
+                    wakeRec?.acceptWaveForm(copy, copy.size)
                     // Bolte bolte hi naam mil gaya to page ko pehle bata do (Gemini se judaav tab tak ban jaaye)
                     if (!earlyWake && utt.size % 3 == 0) {
                         val partial = try { JSONObject(recognizer.partialResult).optString("partial") } catch (_: Exception) { "" }
-                        if (WAKE.containsMatchIn(partial)) { earlyWake = true; cb.onWakeEarly() }
+                        val gp = try { JSONObject(wakeRec?.partialResult ?: "{}").optString("partial") } catch (_: Exception) { "" }
+                        if (isWake(partial)) { earlyWake = true; cb.onWakeEarly() }
+                        else if (!earlyPrep && gp.split(" ").any { it in WAKE_WORDS }) { earlyPrep = true; cb.onWakeEarly() }
                     }
                 }
                 if (loud) { speechFrames++; quietRun = 0 } else quietRun++
@@ -358,8 +369,12 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 val enough = speechFrames >= 4
                 if (!convo) {
                     val text = try { JSONObject(recognizer.finalResult).optString("text") } catch (_: Exception) { "" }
-                    recognizer.reset()
-                    if (enough && WAKE.containsMatchIn(text)) {
+                    val gText = try { JSONObject(wakeRec?.finalResult ?: "{}").optString("text") } catch (_: Exception) { "" }
+                    recognizer.reset(); wakeRec?.reset()
+                    // Naam: aam pehchaan mein kahin bhi, ya naam wale pehchaanne wale mein (chhoti baat mein — lambi baat mein uska galat naam na maane)
+                    val gTokens = gText.split(" ").filter { it.isNotBlank() }
+                    val gWake = gTokens.size in 1..5 && gTokens.any { it in WAKE_WORDS }
+                    if (speechFrames >= 3 && (earlyWake || isWake(text) || gWake)) {
                         convo = true
                         awaitingReply = true; awaitingSince = System.currentTimeMillis()
                         state("convo", "")
@@ -377,6 +392,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
             try { aec?.release(); ns?.release() } catch (_: Exception) {}
             rec.release()
             recognizer.close()
+            try { wakeRec?.close() } catch (_: Exception) {}
         }
     }
 

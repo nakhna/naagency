@@ -1,9 +1,9 @@
-// Naina app — Version 22
+// Naina app — Version 23
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -1381,7 +1381,7 @@ $("micBtn").onclick = async () => {
 // ---------- "Naina" naam se sunna (sirf jab app khuli ho) ----------
 // Qaide: naam sunte hi baat shuru; baat chalti rahe to har baat ka jawab; Naina ke jawab ke baad
 // 10 second khamoshi = phir naam bolna padega. Mute = mic bilkul band, sirf alert.
-const WAKE_RE = /(naina|nayna|nena|नैना|नयना|नायना|नेना)/i;
+const WAKE_RE = /(naina|nayna|nena|neena|नैना|नयना|नायना|नाइना|नेना|नैनां|नैनाँ|नइना|नीना|नैणा)/i; // "Naina" baat mein kahin bhi ("Hello Naina", "Hi Naina")
 const LS = {
   on: isAndroid ? !!safe(() => bridge.getListening()) : store.get("listen", "1") === "1",
   state: "off", info: "", running: false, convo: false, convoUntil: 0, awaiting: false, awaitingSince: 0,
