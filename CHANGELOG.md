@@ -1,5 +1,18 @@
 # Naina — Changelog
 
+## Version 3 — 2026-12-05 (bhasha + ladki ki awaaz)
+- **Alerts English mein:** notification, alerts ki list, aur bolne wale alert sab English mein (jaise "Warning! Gold: error 10040, broker order and position limit reached"). Error ke matlab bhi English mein
+- **Ladki ki awaaz apne aap:** browser/Windows mein naam se ladki ki awaaz chunti hai (jaise Swara, Neerja, Vaani, Sapna); Android mein phone ki ladki ki awaaz (ladke ki awaaz kabhi nahi). Bhasha ki awaaz phone mein na ho to download wali screen apne aap khulti hai
+- **Baat-cheet kisi bhi bhasha mein:** Hindi, Punjabi, Kannada, Tamil, Telugu, Marathi, Gujarati, Bengali, Malayalam, Odia, English
+  - Bol kar: awaaz record hokar Whisper (Workers AI) se likhi jaati hai, bhasha Whisper khud pehchaanta hai
+  - Likh kar: lipi aur shabdon se bhasha pehchaan
+  - **Bhasha lock:** shuruaat Hindi se; jo bhasha lock hai usi mein baat
+  - **Har switch se pehle poochhna:** nayi bhasha mein baat aaye to usi bhasha mein "Kya aap <bhasha> mein baat karenge?" — Haan = switch + lock, Nahi = purani bhasha; phir asli sawal ka jawab
+  - Jawab poora ek hi bhasha mein (trading shabd Buy/Sell/lot/floating/EA English mein reh sakte hain)
+- **Jawab likh kar bhi aur bol kar bhi** (usi bhasha mein, ladki ki awaaz). Meeting mode mein awaaz band, sirf likha hua
+- Android: mic se recording (pehle phone ka speech-to-text tha, ab Whisper — taake bhasha apne aap pehchaane); status notification English mein
+- Baat-cheet tab mein abhi ki bhasha dikhti hai
+
 ## Version 2 — 2026-12-05 (naam badla: Naina)
 - Poore system ka naam **"PPLE Monitor" se "Naina"** (N.A. + "naina" = aankh — "aapke trade ki aankh")
 - Agent: Cloudflare naam `naina-trade` (pata: `naina-trade.<naam>.workers.dev`); AI apna parichay "Main Naina hoon, aapke trade ki aankh" se deti hai, stri-ling mein bolti hai

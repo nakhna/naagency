@@ -1,4 +1,4 @@
-// Naina Android — Version 2
+// Naina Android — Version 3
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -14,11 +14,11 @@ import android.os.Environment
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
-import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
@@ -31,23 +31,24 @@ import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
 
 class MainActivity : Activity() {
 
     private var web: WebView? = null
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingMic: PermissionRequest? = null
 
     companion object {
         private const val REQ_FILE = 10
-        private const val REQ_SPEECH = 11
         private const val REQ_NOTIF = 12
+        private const val REQ_MIC = 13
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        tts = TextToSpeech(this) { s -> if (s == TextToSpeech.SUCCESS) tts?.language = Locale("hi", "IN") }
+        tts = TextToSpeech(this) { s -> ttsReady = s == TextToSpeech.SUCCESS }
         if (Prefs.server(this).isBlank()) showServerSetup() else showWeb()
         askNotificationPermission()
     }
@@ -113,6 +114,21 @@ class MainActivity : Activity() {
             }
         }
         w.webChromeClient = object : WebChromeClient() {
+            // Baat-cheet ke mic ke liye (awaaz record hoti hai, phir agent bhasha pehchaanta hai)
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    if (!request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                        request.deny(); return@runOnUiThread
+                    }
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                    } else {
+                        pendingMic = request
+                        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
+                    }
+                }
+            }
+
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCb?.onReceiveValue(null)
                 fileCb = cb
@@ -142,12 +158,6 @@ class MainActivity : Activity() {
                 fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
                 fileCb = null
             }
-            REQ_SPEECH -> {
-                val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
-                if (resultCode == RESULT_OK && text.isNotBlank()) {
-                    web?.evaluateJavascript("window.onAndroidSpeech && window.onAndroidSpeech(${JSONObject.quote(text)})", null)
-                }
-            }
         }
     }
 
@@ -161,6 +171,14 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_NOTIF) askBatteryOnce()
+        if (requestCode == REQ_MIC) {
+            val req = pendingMic
+            pendingMic = null
+            if (req != null) {
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+                else req.deny()
+            }
+        }
     }
 
     /** Phone battery bachane ke liye app ko band na kare — ek baar poochho */
@@ -201,22 +219,22 @@ class MainActivity : Activity() {
             runOnUiThread { web?.destroy(); web = null; showServerSetup() }
         }
 
-        @JavascriptInterface fun testVoice(text: String) {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test")
+        /** Baat-cheet ka jawab usi bhasha mein, ladki ki awaaz mein bolo (mode ka faisla page karta hai) */
+        @JavascriptInterface fun speak(text: String, bcp47: String) {
+            runOnUiThread {
+                val t = tts ?: return@runOnUiThread
+                if (!ttsReady) return@runOnUiThread
+                if (!VoicePick.apply(t, bcp47)) {
+                    Toast.makeText(this@MainActivity, "Is bhasha ($bcp47) ki awaaz phone mein nahi — download karo", Toast.LENGTH_LONG).show()
+                    VoicePick.askInstallOnce(this@MainActivity, bcp47)
+                    return@runOnUiThread
+                }
+                t.speak(text, TextToSpeech.QUEUE_ADD, null, "c${System.currentTimeMillis()}")
+            }
         }
 
-        @JavascriptInterface fun startListening() {
-            runOnUiThread {
-                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Poochho…")
-                try {
-                    startActivityForResult(i, REQ_SPEECH)
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, "Is phone par bol kar likhna nahi mila", Toast.LENGTH_LONG).show()
-                }
-            }
+        @JavascriptInterface fun stopSpeaking() {
+            runOnUiThread { tts?.stop() }
         }
 
         /** .set file Downloads mein save (MT5 .set ke liye Windows line endings) */

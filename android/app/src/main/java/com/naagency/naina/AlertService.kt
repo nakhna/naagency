@@ -1,4 +1,4 @@
-// Naina Android — Version 2
+// Naina Android — Version 3
 package com.naagency.naina
 
 import android.app.Notification
@@ -23,12 +23,11 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 import java.net.URLEncoder
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
  * Background mein chalne wali service: agent se juda rehta hai aur har alert par
- *  - "Awaaz + notification" mode: Hindi mein bolta hai + chup notification
+ *  - "Awaaz + notification" mode: alert English mein (ladki ki awaaz) bolta hai + chup notification
  *  - "Sirf notification" (meeting) mode: sirf notification, koi awaaz nahi
  * Screen band ho tab bhi chalta hai.
  */
@@ -80,14 +79,13 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val r = tts?.setLanguage(Locale("hi", "IN"))
-            ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED
-            if (!ttsReady) {
-                // Hindi voice data nahi — phir bhi default bhasha mein bolo, aur user ko batao
-                tts?.language = Locale.getDefault()
-                ttsReady = true
-                notifyText("Hindi awaaz nahi mili", "Settings → Text-to-speech → Google → Hindi voice download karo", CH_NOTIFY)
+            val t = tts ?: return
+            // Alerts English mein, ladki ki awaaz (Indian English)
+            if (!VoicePick.apply(t, "en-IN") && !VoicePick.apply(t, "en-GB") && !VoicePick.apply(t, "en-US")) {
+                VoicePick.askInstallOnce(this, "en-IN")
+                notifyText("Voice not found", "Please install the English (India) voice in Text-to-speech settings", CH_NOTIFY)
             }
+            ttsReady = true
         }
     }
 
@@ -179,10 +177,10 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun titleFor(kind: String) = when (kind) {
-        "open" -> "Trade lagi"
-        "close" -> "Trade kati"
+        "open" -> "Trade opened"
+        "close" -> "Trade closed"
         "error" -> "Error"
-        "float" -> "Floating had"
+        "float" -> "Floating limit"
         "mt5" -> "MT5 / data"
         "keyword" -> "Log"
         else -> "Naina"
@@ -221,15 +219,15 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val state = if (connected) "Juda hua" else "Jud raha hai…"
-        val mode = if (voice) "🔊 Awaaz + notification" else "🔕 Sirf notification (meeting)"
+        val state = if (connected) "Connected" else "Connecting…"
+        val mode = if (voice) "🔊 Voice + notification" else "🔕 Notification only (meeting)"
         return NotificationCompat.Builder(this, CH_STATUS)
             .setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
             .setContentTitle("Naina · $state")
             .setContentText(mode)
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(0, if (voice) "Meeting mode" else "Awaaz chalu", toggle)
+            .addAction(0, if (voice) "Meeting mode" else "Voice on", toggle)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
@@ -246,8 +244,8 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
     private fun createChannels() {
         if (Build.VERSION.SDK_INT < 26) return
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CH_STATUS, "Chal raha hai", NotificationManager.IMPORTANCE_LOW))
-        nm.createNotificationChannel(NotificationChannel(CH_VOICE, "Alerts (awaaz wale mode mein)", NotificationManager.IMPORTANCE_HIGH).apply {
+        nm.createNotificationChannel(NotificationChannel(CH_STATUS, "Running", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CH_VOICE, "Alerts (voice mode)", NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
         })
         nm.createNotificationChannel(NotificationChannel(CH_NOTIFY, "Alerts (meeting mode)", NotificationManager.IMPORTANCE_HIGH))

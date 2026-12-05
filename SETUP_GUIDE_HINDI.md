@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 2)
+# Naina — Setup Guide (Version 3)
 
 Yeh system teen hisson mein hai:
 
@@ -76,7 +76,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v2.apk` aur `Naina_Reporter_v2.exe`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v3.apk` aur `Naina_Reporter_v3.exe`) milenge. Download karo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
 5. App kholo → Server ka pata daalo → Hub Code daalo.
 6. **Notification** ki ijazat do, aur battery wale sawal par **"Allow"** do. Warna phone app ko band kar sakta hai.
@@ -85,6 +85,14 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 **Alert ke do tareeqe** (app ke upar wala button, Settings, ya notification ka button):
 - **🔊 Awaaz + notification:** alert bol kar sunayega + chup notification
 - **🔕 Sirf notification (meeting):** koi awaaz nahi, sirf likha hua notification
+
+## Bhasha aur awaaz (sab apne aap — client ko kuch set nahi karna)
+
+- **Alerts:** notification, alerts ki list aur bolne wale alert **English** mein, ladki ki awaaz mein.
+- **Baat-cheet:** shuruaat **Hindi** se. Client kisi aur bhasha mein bole/likhe (Punjabi, Kannada, Tamil, Telugu, Marathi, Gujarati, Bengali, Malayalam, Odia, English) to Naina **usi bhasha mein poochhti hai** "kya aap … mein baat karenge?". Haan kahe to wahi bhasha lock, Nahi kahe to purani chalti hai.
+- Jawab **likh kar bhi aur bol kar bhi** aata hai, poora ek hi bhasha mein. Meeting mode mein sirf likha hua.
+- Bol kar poochhne ke liye 🎤 dabao, bolo, phir ⏹ dabao (30 second tak).
+- Phone mein kisi bhasha ki awaaz na ho to app download wali screen khud khol degi — ek baar "Install" dabana hai.
 
 ## Step 6 — Settings (app ke andar)
 
@@ -110,6 +118,9 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 | Database 800 MB se upar | Purana kachcha data pehle hatega | Muft plan ki had 1 GB hai |
 | Purane alerts | 90 din | Jagah bachane ke liye |
 | Din ka hisaab | IST (raat 12 baje se) | |
+| Switch ke sawal par haan/nahi na bole, seedha usi nayi bhasha mein agla sawal pooche | Use "haan" maana jaata hai | Client usi bhasha mein chal raha hai, dobara poochhna pareshan karta |
+| 1–2 shabd ki baat (jaise "ok") | Bhasha nahi badalti | Chhoti baat se bhasha pakki nahi hoti |
+| Meeting mode | Baat-cheet ka jawab bhi bola nahi jaata | Meeting mein koi awaaz nahi |
 | Roz ka saar | Har din khatam hone ke baad (15 minute ke andar) | |
 
 ## Abhi kya NAHI hai (baad mein jod sakte hain)

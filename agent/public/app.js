@@ -1,9 +1,9 @@
-// Naina app — Version 2
+// Naina app — Version 3
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 2;
+const APP_VERSION = 3;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -80,7 +80,7 @@ function onMsg(m) {
   switch (m.t) {
     case "snapshot":
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
-      S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {};
+      S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
       renderAll(); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
     case "alert":
@@ -91,7 +91,12 @@ function onMsg(m) {
     case "summary": if (!S.days.includes(m.day)) { S.days.unshift(m.day); renderDays(); } break;
     case "report": renderReport(m.day, m.items); break;
     case "trades": renderTrades(m.day, m.rows); break;
-    case "chat": S.chat.push(m); renderChat(); break;
+    case "chat":
+      S.chat.push(m); renderChat();
+      if (m.role === "assistant" && m.speak) speak(m.text, (LANG_BCP[m.lang] || "hi-IN"));
+      break;
+    case "chat_lang": S.chatLang = m.lang; renderChatLang(); break;
+    case "voice_error": toast(m.text); break;
     case "chat_cleared": S.chat = []; renderChat(); break;
     case "thinking": $("thinking").hidden = !m.on; break;
   }
@@ -99,43 +104,64 @@ function onMsg(m) {
 
 // ---------- Alert: awaaz / notification (browser aur Windows) ----------
 function announce(a) {
-  if (isAndroid) return; // Android app khud bolta hai
-  if (S.mode === "voice") speak(a.text);
+  if (isAndroid) return; // Android app khud bolta hai (screen band ho tab bhi)
+  if (S.mode === "voice") speak(a.text, "en-IN");
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
     try { new Notification("Naina", { body: a.text, tag: "a" + a.id, silent: S.mode === "voice" }); } catch { /* */ }
   }
 }
+// Ladki ki awaaz apne aap: naam se pehchaan (Edge/Chrome/Windows ki jaani-maani awaazein)
+const FEMALE = /(female|woman|swara|neerja|vaani|sapna|pallavi|shruti|aarohi|dhwani|tanishaa|sobhana|subhasini|kalpana|heera|aditi|raveena|lekha|zira|priya|ananya|kavya|meera|sunita|veena|lata|sangeeta|google\s)/i;
+const MALE = /(\bmale\b|\bman\b|madhur|prabhat|ojas|gagan|valluvar|mohan|manohar|niranjan|bashkar|midhun|hemant|ravi|kumar|rishi|arjun|google uk english male)/i;
+function voicesFor(bcp47) {
+  const lang = bcp47.slice(0, 2).toLowerCase();
+  return S.voices.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang));
+}
+function pickVoice(bcp47) {
+  const list = voicesFor(bcp47);
+  if (!list.length) return null;
+  const score = (v) => (FEMALE.test(v.name) && !/\bmale\b/i.test(v.name) ? 3 : 0) + (MALE.test(v.name) && !/female/i.test(v.name) ? -10 : 0)
+    + (v.lang.replace("_", "-").toLowerCase() === bcp47.toLowerCase() ? 1 : 0) + (/natural|online|neural/i.test(v.name) ? 1 : 0);
+  return list.slice().sort((a, b) => score(b) - score(a))[0];
+}
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
   S.voices = speechSynthesis.getVoices();
-  const hi = S.voices.filter((v) => /^hi/i.test(v.lang));
-  const inEn = S.voices.filter((v) => /-IN$/i.test(v.lang.replace("_", "-")) && !/^hi/i.test(v.lang));
-  const list = [...hi, ...inEn];
-  const saved = store.get("voice", "");
-  $("voiceSel").innerHTML = list.length ? list.map((v) => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join("") : '<option value="">Koi Hindi awaaz nahi</option>';
+  const list = voicesFor("en-IN").concat(voicesFor("hi-IN"));
+  const auto = pickVoice("en-IN") || pickVoice("en-GB");
+  const saved = store.get("alertVoice", "");
+  $("voiceSel").innerHTML = '<option value="">Apne aap (ladki ki awaaz)' + (auto ? " — " + esc(auto.name) : "") + "</option>"
+    + list.map((v) => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join("");
   if (saved && list.some((v) => v.name === saved)) $("voiceSel").value = saved;
-  $("noHindi").hidden = hi.length > 0 || S.voices.length === 0;
+  const femaleHindi = voicesFor("hi-IN").some((v) => !MALE.test(v.name));
+  $("noHindi").hidden = femaleHindi || S.voices.length === 0;
 }
 if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 900); }
-function speak(text) {
+/** Bolo: bcp47 = kis bhasha mein (alerts "en-IN", baat-cheet usi bhasha mein) */
+function speak(text, bcp47 = "en-IN", force = false) {
+  const clean = String(text).replace(/```[\s\S]*?```/g, " ").replace(/[*#|_`>]/g, " ").trim();
+  if (!clean || (S.mode !== "voice" && !force)) return;
+  if (isAndroid) { safe(() => bridge.speak(clean, bcp47)); return; }
   if (!("speechSynthesis" in window) || !S.voiceUnlocked) return;
-  const u = new SpeechSynthesisUtterance(text);
-  const v = S.voices.find((x) => x.name === $("voiceSel").value);
-  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "hi-IN";
+  const u = new SpeechSynthesisUtterance(clean);
+  const manual = bcp47 === "en-IN" ? S.voices.find((x) => x.name === $("voiceSel").value) : null;
+  const v = manual || pickVoice(bcp47);
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bcp47;
   u.rate = Number(store.get("rate", "1"));
   try { speechSynthesis.speak(u); } catch { /* */ }
 }
 $("unlockBtn").onclick = () => {
   S.voiceUnlocked = true; $("unlock").hidden = true;
-  speak("आवाज़ चालू हो गई");
+  speak("Voice alerts are on.", "en-IN", true);
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
 };
-$("voiceSel").onchange = () => store.set("voice", $("voiceSel").value);
+$("voiceSel").onchange = () => store.set("alertVoice", $("voiceSel").value);
 $("rate").value = store.get("rate", "1"); $("rateV").textContent = Number($("rate").value).toFixed(1);
 $("rate").oninput = () => { store.set("rate", $("rate").value); $("rateV").textContent = Number($("rate").value).toFixed(1); };
 $("testVoice").onclick = () => {
-  if (isAndroid) { safe(() => bridge.testVoice("Sell S3 लग गई, floating अभी minus 85 dollar है।")); return; }
-  S.voiceUnlocked = true; $("unlock").hidden = true; speak("Sell S3 लग गई, floating अभी minus 85 dollar है।");
+  if (!isAndroid) { S.voiceUnlocked = true; $("unlock").hidden = true; }
+  speak("Gold account: Sell S3 opened, lot 0.04. Floating is minus 85 dollars.", "en-IN", true);
+  speak("नमस्ते, मैं नैना हूँ, आपके ट्रेड की आँख।", "hi-IN", true);
 };
 
 // ---------- Mode: Awaaz + notification / Sirf notification ----------
@@ -274,6 +300,7 @@ function renderTrades(day, rows) {
 
 // ---------- Baat-cheet ----------
 function renderChat() {
+  renderChatLang();
   const ai = S.ai || {};
   $("aiInfo").textContent = ai.gemini ? "AI: Gemini (free khatam hone par Workers AI)" : ai.workers ? "AI: Workers AI (Gemini key nahi lagi)" : "";
   $("msgs").innerHTML = S.chat.map((m, i) => {
@@ -308,21 +335,50 @@ $("chatForm").onsubmit = (e) => {
 };
 $("chatIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); $("chatForm").requestSubmit(); } });
 
-// Bol kar poochhna
-let rec = null;
-$("micBtn").onclick = () => {
-  if (isAndroid) { safe(() => bridge.startListening()); return; }
-  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!R) { toast("Is browser mein bol kar poochhna nahi chalta — Chrome/Edge use karo"); return; }
-  if (rec) { rec.stop(); return; }
-  rec = new R(); rec.lang = "hi-IN"; rec.interimResults = false;
-  $("micBtn").classList.add("rec");
-  rec.onresult = (ev) => { $("chatIn").value = ev.results[0][0].transcript; $("chatForm").requestSubmit(); };
-  rec.onend = () => { $("micBtn").classList.remove("rec"); rec = null; };
-  rec.onerror = () => toast("Awaaz samajh nahi aayi, phir bolo");
-  rec.start();
-};
-window.onAndroidSpeech = (text) => { if (text) { $("chatIn").value = text; $("chatForm").requestSubmit(); } };
+// Bol kar poochhna: awaaz record karke agent ko (Whisper bhasha khud pehchaanta hai)
+const LANG_BCP = { hi: "hi-IN", pa: "pa-IN", kn: "kn-IN", ta: "ta-IN", te: "te-IN", mr: "mr-IN", gu: "gu-IN", bn: "bn-IN", ml: "ml-IN", or: "or-IN", en: "en-IN" };
+const LANG_NATIVE = { hi: "हिन्दी", pa: "ਪੰਜਾਬੀ", kn: "ಕನ್ನಡ", ta: "தமிழ்", te: "తెలుగు", mr: "मराठी", gu: "ગુજરાતી", bn: "বাংলা", ml: "മലയാളം", or: "ଓଡ଼ିଆ", en: "English" };
+function renderChatLang() { $("chatLang").textContent = "Baat-cheet ki bhasha: " + (LANG_NATIVE[S.chatLang] || S.chatLang || "हिन्दी"); }
+let recState = null; // { stream, ctx, src, proc, chunks, rate, timer }
+async function startRec() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  catch { toast("Mic ki ijazat nahi mili"); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = [];
+  proc.onaudioprocess = (e) => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(proc); proc.connect(ctx.destination);
+  recState = { stream, ctx, src, proc, chunks, rate: ctx.sampleRate, timer: setTimeout(stopRec, 30000) };
+  $("micBtn").classList.add("rec"); $("micBtn").textContent = "⏹";
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (isAndroid) safe(() => bridge.stopSpeaking());
+}
+function toWav16k(chunks, rate) {
+  let len = 0; for (const c of chunks) len += c.length;
+  const all = new Float32Array(len); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; }
+  const ratio = rate / 16000, outLen = Math.floor(all.length / ratio);
+  const buf = new ArrayBuffer(44 + outLen * 2), dv = new DataView(buf);
+  const w = (p, str) => { for (let i = 0; i < str.length; i++) dv.setUint8(p + i, str.charCodeAt(i)); };
+  w(0, "RIFF"); dv.setUint32(4, 36 + outLen * 2, true); w(8, "WAVE"); w(12, "fmt "); dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true);
+  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, outLen * 2, true);
+  for (let i = 0; i < outLen; i++) { const v = Math.max(-1, Math.min(1, all[Math.floor(i * ratio)])); dv.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true); }
+  return new Uint8Array(buf);
+}
+function stopRec() {
+  const r = recState; if (!r) return; recState = null;
+  clearTimeout(r.timer);
+  try { r.proc.disconnect(); r.src.disconnect(); r.stream.getTracks().forEach((t) => t.stop()); r.ctx.close(); } catch { /* */ }
+  $("micBtn").classList.remove("rec"); $("micBtn").textContent = "🎤";
+  const samples = r.chunks.reduce((a, c) => a + c.length, 0);
+  if (samples < r.rate * 0.6) { toast("Bahut chhoti recording — mic dabakar bolo, phir dobara dabao"); return; }
+  const wav = toWav16k(r.chunks, r.rate);
+  let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
+  if (sendWs({ t: "voice", audio: btoa(bin) })) toast("Sun liya, samajh rahi hoon…");
+}
+$("micBtn").onclick = () => { if (recState) stopRec(); else startRec(); };
 
 // ---------- Settings ----------
 function renderSettings() {

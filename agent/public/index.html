@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="/app.css">
 </head>
 <body>
-<!-- Version 2 -->
+<!-- Version 3 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -67,6 +67,7 @@
     <!-- 4. Baat-cheet -->
     <section id="tab-chat" class="tab chat" hidden>
       <div id="aiInfo" class="muted small"></div>
+      <div id="chatLang" class="small"></div>
       <div id="msgs" class="msgs"></div>
       <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
       <form id="chatForm" class="chatbar">
@@ -85,10 +86,11 @@
           <button data-m="notify">🔕 Sirf notification (meeting)</button>
         </div>
         <div id="voiceBox">
-          <label for="voiceSel">Awaaz</label><select id="voiceSel"></select>
+          <p class="muted small">Alerts English mein bole jaate hain, baat-cheet usi bhasha mein jo chal rahi ho — hamesha ladki ki awaaz, apne aap.</p>
+          <label for="voiceSel">Alert ki awaaz</label><select id="voiceSel"></select>
           <label for="rate">Raftaar: <b id="rateV">1.0</b></label><input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="1">
           <button id="testVoice">▶ Awaaz suno</button>
-          <p id="noHindi" class="warn" hidden>Is device par Hindi awaaz nahi mili. Windows: Settings → Time &amp; Language → Speech → Hindi add karo (ya Edge browser use karo). Android: Settings → Text-to-speech → Google → Hindi download.</p>
+          <p id="noHindi" class="warn" hidden>Is computer par Hindi mein ladki ki awaaz nahi mili. Edge browser mein kholo (usme "Swara" awaaz hoti hai), ya Windows Settings → Time &amp; Language → Speech → Hindi add karo.</p>
         </div>
       </div>
 

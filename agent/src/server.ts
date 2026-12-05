@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 2
+// Version 3
 //
 // Ek "Hub" = ek user ka poora system (us ke saare VPS, accounts, apps).
 // Hub ka naam = Hub Code (password ki tarah). Har hub ka apna alag database hota hai.
@@ -9,8 +9,9 @@
 import { Agent, routeAgentRequest, type Connection, type ConnectionContext, type WSMessage } from "agents";
 import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
+import { DEFAULT_LANG, LANGS, decide, detectTextLang, normalizeSpeechLang, type LangState } from "./lang";
 
-const VERSION = 2;
+const VERSION = 3;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -156,7 +157,12 @@ export class MonitorHub extends Agent<Env> {
     this.sql`CREATE TABLE IF NOT EXISTS summaries (day TEXT, account TEXT, data TEXT, PRIMARY KEY (day, account))`;
     this.sql`CREATE TABLE IF NOT EXISTS presets (account TEXT, name TEXT, content TEXT, ts INTEGER, PRIMARY KEY (account, name))`;
     this.sql`CREATE TABLE IF NOT EXISTS docs (name TEXT PRIMARY KEY, text TEXT, ts INTEGER)`;
-    this.sql`CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, role TEXT, text TEXT, model TEXT)`;
+    this.sql`CREATE TABLE IF NOT EXISTS chat (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, role TEXT, text TEXT, model TEXT, lang TEXT)`;
+    try {
+      this.sql`ALTER TABLE chat ADD COLUMN lang TEXT`; // v2 se aaye database ke liye
+    } catch {
+      /* column pehle se hai */
+    }
 
     // Har minute: data ruka / MT5 band check. Roz raat: saar + safai.
     await this.scheduleEvery(60, "minuteCheck");
@@ -290,7 +296,7 @@ export class MonitorHub extends Agent<Env> {
       // Data wapas aaya to "data ruka" waala nishaan hatao
       if (prev && Number(prev.down_alerted)) {
         this.sql`UPDATE accounts SET down_alerted = 0 WHERE id = ${id}`;
-        if (s.alertMt5) this.addAlert(id, "mt5", "back", `${this.accName(id, s)}: data phir se aane laga`);
+        if (s.alertMt5) this.addAlert(id, "mt5", "back", `${this.accName(id, s)}: data is coming in again`);
       }
       this.connectionChecks(id, t, prev, s);
 
@@ -321,7 +327,7 @@ export class MonitorHub extends Agent<Env> {
     this.sql`UPDATE accounts SET running = ${t.terminal.running ? 1 : 0}, connected = 0, last_seen = ${now} WHERE id = ${id}`;
     if (!t.terminal.running && !Number(r.down_alerted)) {
       this.sql`UPDATE accounts SET down_alerted = 1 WHERE id = ${id}`;
-      if (s.alertMt5) this.addAlert(id, "mt5", "down", `सावधान! ${this.accName(id, s)}: MT5 band ho gaya`, t.terminal.path);
+      if (s.alertMt5) this.addAlert(id, "mt5", "down", `Warning! ${this.accName(id, s)}: MT5 has stopped`, t.terminal.path);
     }
     const row = this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0];
     this.all({ t: "account", account: this.accountView(row) });
@@ -334,18 +340,18 @@ export class MonitorHub extends Agent<Env> {
     const connAlerted = Number(prev?.conn_alerted || 0);
     if (!t.terminal.connected && !connAlerted) {
       this.sql`UPDATE accounts SET conn_alerted = 1 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "conn", `सावधान! ${name}: broker se connection toot gaya`);
+      this.addAlert(id, "mt5", "conn", `Warning! ${name}: connection to broker lost`);
     } else if (t.terminal.connected && connAlerted) {
       this.sql`UPDATE accounts SET conn_alerted = 0 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "conn_back", `${name}: broker se connection wapas aa gaya`);
+      this.addAlert(id, "mt5", "conn_back", `${name}: broker connection restored`);
     }
     const algoAlerted = Number(prev?.algo_alerted || 0);
     if (!t.terminal.trade_allowed && !algoAlerted) {
       this.sql`UPDATE accounts SET algo_alerted = 1 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "algo_off", `सावधान! ${name}: MT5 mein AutoTrading band hai`);
+      this.addAlert(id, "mt5", "algo_off", `Warning! ${name}: AutoTrading is off in MT5`);
     } else if (t.terminal.trade_allowed && algoAlerted) {
       this.sql`UPDATE accounts SET algo_alerted = 0 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "algo_on", `${name}: AutoTrading phir se chalu`);
+      this.addAlert(id, "mt5", "algo_on", `${name}: AutoTrading is on again`);
     }
   }
 
@@ -358,7 +364,7 @@ export class MonitorHub extends Agent<Env> {
     const alerted = Number(r?.float_alerted || 0);
     if (floating <= limit && !alerted) {
       this.sql`UPDATE accounts SET float_alerted = 1 WHERE id = ${id}`;
-      this.addAlert(id, "float", "limit", `सावधान! ${this.accName(id, s)}: floating ${fmtMoney(floating)} — had ${fmtMoney(limit)} paar ho gayi`);
+      this.addAlert(id, "float", "limit", `Warning! ${this.accName(id, s)}: floating ${fmtMoney(floating)}, crossed the limit of ${fmtMoney(limit)}`);
     } else if (floating > limit && alerted) {
       this.sql`UPDATE accounts SET float_alerted = 0 WHERE id = ${id}`;
     }
@@ -388,13 +394,13 @@ export class MonitorHub extends Agent<Env> {
     if (s.alertTradeOpen && opens.length) {
       if (opens.length > s.burstGroup) {
         const lots = opens.reduce((a, d) => a + d.volume, 0);
-        this.addAlert(id, "open", "burst", `${name}: ${opens.length} trades lagi, kul lot ${round2(lots)}`);
+        this.addAlert(id, "open", "burst", `${name}: ${opens.length} trades opened, total lot ${round2(lots)}`);
       } else {
         for (const d of opens) {
           // Deal mein side us order ki hai jisse trade khuli (Buy deal = Buy trade)
           const side = d.type === 0 ? "Buy" : "Sell";
           const tag = d.comment ? ` (${d.comment})` : "";
-          this.addAlert(id, "open", "open", `${name}: ${side}${tag} लग गई, lot ${d.volume}, ${d.symbol} ${d.price}`, this.magicName(d.magic, s));
+          this.addAlert(id, "open", "open", `${name}: ${side}${tag} opened, lot ${d.volume}, ${d.symbol} at ${d.price}`, this.magicName(d.magic, s));
         }
       }
     }
@@ -403,13 +409,13 @@ export class MonitorHub extends Agent<Env> {
       const pl = (d: InDeal) => d.profit + d.swap + d.commission;
       if (closes.length > s.burstGroup) {
         const total = closes.reduce((a, d) => a + pl(d), 0);
-        this.addAlert(id, "close", "burst", `${name}: ${closes.length} trades कटी, kul ${fmtMoney(total)}`);
+        this.addAlert(id, "close", "burst", `${name}: ${closes.length} trades closed, total ${fmtMoney(total)}`);
       } else {
         for (const d of closes) {
           // Band karne wala deal ulta hota hai: Sell deal = Buy trade band hui
           const side = d.type === 1 ? "Buy" : "Sell";
           const tag = d.comment ? ` (${d.comment})` : "";
-          this.addAlert(id, "close", "close", `${name}: ${side}${tag} कटी, lot ${d.volume}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
+          this.addAlert(id, "close", "close", `${name}: ${side}${tag} closed, lot ${d.volume}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
         }
       }
     }
@@ -424,17 +430,17 @@ export class MonitorHub extends Agent<Env> {
       last = Math.max(last, ts);
       this.sql`INSERT INTO logs (account, ts, day, src, line) VALUES (${id}, ${ts}, ${this.dayOf(ts, s)}, ${l.src}, ${l.line})`;
       const err = detectError(l.line);
-      if (err) this.errorAlert(id, name, err.key, err.hindi, l.line, s);
+      if (err) this.errorAlert(id, name, err.key, err.meaning, l.line, s);
       if (s.alertKeyword && s.logKeywords.length) {
         const kw = s.logKeywords.find((k) => k && l.line.toUpperCase().includes(k.toUpperCase()));
-        if (kw) this.addAlert(id, "keyword", kw, `${name}: log mein "${kw}"`, l.line.slice(0, 300));
+        if (kw) this.addAlert(id, "keyword", kw, `${name}: log shows "${kw}"`, l.line.slice(0, 300));
       }
     }
     if (last) this.sql`UPDATE accounts SET last_log = ${last}, silence_alerted = 0 WHERE id = ${id}`;
   }
 
   /** Ek hi error baar baar aaye to errRepeatSec mein ek baar bolo, ginti ke saath */
-  private errorAlert(id: string, name: string, key: string, hindi: string, line: string, s: Settings) {
+  private errorAlert(id: string, name: string, key: string, meaning: string, line: string, s: Settings) {
     if (!s.alertError) return;
     const now = Math.floor(Date.now() / 1000);
     const k = `err:${id}:${key}`;
@@ -444,9 +450,9 @@ export class MonitorHub extends Agent<Env> {
       this.kvSet(k, JSON.stringify(st));
       return;
     }
-    const extra = st.skipped > 0 ? ` (pichhle ${Math.round((now - st.last) / 60)} minute mein ${st.skipped + 1} baar)` : "";
+    const extra = st.skipped > 0 ? ` (${st.skipped + 1} times in the last ${Math.max(1, Math.round((now - st.last) / 60))} minutes)` : "";
     const code = /^\d{5}$/.test(key) ? ` ${key}` : "";
-    this.addAlert(id, "error", key, `सावधान! ${name}: error${code} — ${hindi}${extra}`, line.slice(0, 400));
+    this.addAlert(id, "error", key, `Warning! ${name}: error${code}, ${meaning}${extra}`, line.slice(0, 400));
     this.kvSet(k, JSON.stringify({ last: now, skipped: 0 }));
   }
 
@@ -460,7 +466,7 @@ export class MonitorHub extends Agent<Env> {
       const name = this.accName(id, s);
       if (!Number(r.down_alerted) && now - Number(r.last_seen || 0) > s.silentMin * 60) {
         this.sql`UPDATE accounts SET down_alerted = 1 WHERE id = ${id}`;
-        this.addAlert(id, "mt5", "silent", `सावधान! ${name}: ${s.silentMin} minute se data nahi aaya — VPS ya reporter app dekho`);
+        this.addAlert(id, "mt5", "silent", `Warning! ${name}: no data for ${s.silentMin} minutes. Check the VPS or the reporter app`);
       }
       // Log khamoshi: sirf hafte ke kaam ke dino mein (Shanivaar/Itvaar market band)
       const wd = new Date((now + s.tzOffsetMin * 60) * 1000).getUTCDay();
@@ -468,7 +474,7 @@ export class MonitorHub extends Agent<Env> {
       if (s.logSilenceMin > 0 && weekday && Number(r.running) && !Number(r.silence_alerted)
           && now - Number(r.last_log || now) > s.logSilenceMin * 60) {
         this.sql`UPDATE accounts SET silence_alerted = 1 WHERE id = ${id}`;
-        this.addAlert(id, "mt5", "log_silence", `${name}: ${s.logSilenceMin} minute se log mein koi nayi line nahi aayi`);
+        this.addAlert(id, "mt5", "log_silence", `${name}: no new log line for ${s.logSilenceMin} minutes`);
       }
     }
   }
@@ -578,7 +584,7 @@ export class MonitorHub extends Agent<Env> {
     const alerts = this.sql<Row>`SELECT id, ts, account, kind, text, detail FROM alerts ORDER BY id DESC LIMIT 150`;
     const days = this.sql<{ day: string }>`SELECT DISTINCT day FROM summaries ORDER BY day DESC LIMIT 400`;
     const docs = this.sql<Row>`SELECT name, LENGTH(text) AS size, ts FROM docs ORDER BY name`;
-    const chat = this.sql<Row>`SELECT ts, role, text, model FROM chat ORDER BY id DESC LIMIT 40`;
+    const chat = this.sql<Row>`SELECT ts, role, text, model, lang FROM chat ORDER BY id DESC LIMIT 40`;
     this.send(c, {
       t: "snapshot",
       version: VERSION,
@@ -589,6 +595,7 @@ export class MonitorHub extends Agent<Env> {
       docs,
       chat: chat.reverse(),
       ai: { gemini: !!this.env.GEMINI_API_KEY, workers: !!this.env.AI },
+      chatLang: this.langState().locked,
     });
   }
 
@@ -640,7 +647,10 @@ export class MonitorHub extends Agent<Env> {
         this.all({ t: "chat_cleared" });
         break;
       case "chat":
-        await this.chat(String(m.text || "").slice(0, 4000));
+        await this.chat(String(m.text || "").slice(0, 4000), null, false);
+        break;
+      case "voice":
+        await this.voice(c, String(m.audio || ""));
         break;
     }
   }
@@ -660,28 +670,91 @@ export class MonitorHub extends Agent<Env> {
   }
 
   // ---------- AI baat-cheet ----------
-  private async chat(text: string) {
+  private langState(): LangState {
+    try {
+      const v = JSON.parse(this.kvGet("chat_lang") || "null") as LangState | null;
+      if (v && LANGS[v.locked]) return v;
+    } catch {
+      /* */
+    }
+    return { locked: DEFAULT_LANG, pending: null };
+  }
+
+  /** Bol kar poochha: awaaz -> Whisper (bhasha khud pehchaanta hai) -> chat */
+  private async voice(c: Connection, audioB64: string) {
+    if (!audioB64 || audioB64.length > 12_000_000) {
+      this.send(c, { t: "voice_error", text: "Recording khaali ya bahut lambi hai" });
+      return;
+    }
+    if (!this.env.AI) {
+      this.send(c, { t: "voice_error", text: "Workers AI (AI binding) nahi mila, awaaz se likhna nahi ho saka" });
+      return;
+    }
+    this.all({ t: "thinking", on: true });
+    let text = "";
+    let lang: string | null = null;
+    try {
+      const out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: audioB64, task: "transcribe", vad_filter: true })) as {
+        text?: string;
+        transcription_info?: { language?: string; language_probability?: number };
+      };
+      text = (out.text || "").trim();
+      const prob = out.transcription_info?.language_probability ?? 1;
+      lang = prob >= 0.6 ? normalizeSpeechLang(out.transcription_info?.language, text) : null;
+    } catch (e) {
+      this.all({ t: "thinking", on: false });
+      this.send(c, { t: "voice_error", text: `Awaaz samajh nahi aayi: ${(e as Error).message.slice(0, 120)}` });
+      return;
+    }
+    if (!text) {
+      this.all({ t: "thinking", on: false });
+      this.send(c, { t: "voice_error", text: "Kuch sunai nahi diya, phir se bolo" });
+      return;
+    }
+    await this.chat(text, lang, true);
+  }
+
+  /** detected: awaaz se pehchaani bhasha (likhe text mein null — tab lipi/shabdon se pehchaan) */
+  private async chat(text: string, detectedFromSpeech: string | null, spoken: boolean) {
     if (!text.trim()) return;
     const now = Date.now();
-    this.sql`INSERT INTO chat (ts, role, text, model) VALUES (${now}, 'user', ${text}, '')`;
-    this.all({ t: "chat", role: "user", text, ts: now });
+    const detected = spoken ? detectedFromSpeech : detectTextLang(text).lang;
+    this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${now}, 'user', ${text}, ${spoken ? "voice" : ""}, ${detected ?? ""})`;
+    this.all({ t: "chat", role: "user", text, ts: now, model: spoken ? "voice" : "" });
+
+    const d = decide(this.langState(), text, detected);
+    this.kvSet("chat_lang", JSON.stringify(d.state));
+    this.all({ t: "chat_lang", lang: d.state.locked });
+
+    if (d.kind === "ask") {
+      // Bhasha badalne se pehle usi nayi bhasha mein poochho
+      const ts = Date.now();
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${d.text}, 'Naina', ${d.lang})`;
+      this.all({ t: "chat", role: "assistant", text: d.text, model: "Naina", lang: d.lang, speak: true, ts });
+      this.all({ t: "thinking", on: false });
+      return;
+    }
+
     this.all({ t: "thinking", on: true });
     try {
-      const system = this.buildSystemPrompt();
+      const system = this.buildSystemPrompt(d.lang);
       const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 16`.reverse();
       const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
+      // Switch ke jawab ("haan"/"nahi") ke baad asli sawal ka jawab dena hai
+      if (d.question !== text) history.push({ role: "user", text: d.question });
       const ans = await askAi(this.env, system, history);
       const ts = Date.now();
-      this.sql`INSERT INTO chat (ts, role, text, model) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model})`;
-      this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, ts });
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model}, ${d.lang})`;
+      this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, lang: d.lang, speak: true, ts });
     } catch (e) {
-      this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paya: ${(e as Error).message}`, model: "error", ts: Date.now() });
+      this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paayi: ${(e as Error).message}`, model: "error", lang: "hi", ts: Date.now() });
     } finally {
       this.all({ t: "thinking", on: false });
     }
   }
 
-  private buildSystemPrompt(): string {
+  private buildSystemPrompt(langCode: string): string {
+    const L = LANGS[langCode] || LANGS[DEFAULT_LANG];
     const s = this.settings();
     const nowSec = Math.floor(Date.now() / 1000);
     const today = this.dayOf(nowSec, s);
@@ -708,7 +781,8 @@ export class MonitorHub extends Agent<Env> {
     }
     return [
       "Tumhara naam Naina hai (N.A. Agency ki banayi hui) — trader ke MT5 accounts, EA aur bots par nazar rakhne wali sahayika. Apne liye stri-ling bolo (jaise 'main dekh rahi hoon'). Parichay poochha jaaye to kaho: 'Main Naina hoon, aapke trade ki aankh.'",
-      "Hamesha Hinglish/Hindi mein, chhota aur saaf jawab do. Naya shabd aaye to uska matlab misal ke saath batao.",
+      `BHASHA (sabse zaroori): is jawab ki bhasha ${L.name} (${L.native}) hai. Poora jawab SIRF ${L.name} mein do, ${L.name} ki apni lipi mein. Kisi doosri bhasha ke vakya ya aadhe vakya bilkul mat milao — chahe user ne pehle kisi aur bhasha mein baat ki ho. Sirf trading ke shabd (Buy, Sell, lot, floating, EA, magic number, set file, MT5) English mein reh sakte hain.`,
+      "Jawab chhota aur saaf do, kyunki yeh bol kar bhi sunaya jaayega: lambi tables, markdown ke nishaan (*, #, |) mat use karo, seedhe vakya likho (sirf .set file ka ```set block iska apvaad hai). Naya shabd aaye to uska matlab misal ke saath batao.",
       "ZAROORI QAIDA: Tum MT5 mein kuch nahi badal sakte — na trade kholna/kaatna, na EA band karna, na settings badalna. Sirf data dekh kar batao aur salaah do. Kabhi mat kaho ki tumne MT5 mein kuch kar diya.",
       "Salaah data par tikii honi chahiye; andaza ho to saaf kaho ki yeh andaza hai. Data na ho to seedha bolo ki data nahi hai.",
       ".set file sirf tab banao jab user saaf kahe (jaise 'set file bana do'). Tab neeche diye preset ke input naam hi use karo, poori file MT5 .set format (Naam=Value har line) mein ek ```set code block mein do, aur upar batao kaun se input badle aur kyun. User ise khud MT5 mein lagayega.",
@@ -770,7 +844,7 @@ function round2(n: number) {
 }
 function fmtMoney(n: number) {
   const v = round2(n);
-  return (v < 0 ? "minus " : "plus ") + Math.abs(v) + " dollar";
+  return (v < 0 ? "minus " : "plus ") + Math.abs(v) + " dollars";
 }
 
 // ---------- Worker ----------

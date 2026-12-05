@@ -1,5 +1,5 @@
 // Naina — AI se jawab: pehle Gemini, free khatam ho to Workers AI
-// Version 2
+// Version 3
 
 export interface ChatTurn {
   role: "user" | "assistant";
