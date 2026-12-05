@@ -44,3 +44,21 @@ jobs:
         with:
           name: PPLE_Reporter_EXE
           path: reporter/dist/PPLE_Reporter.exe
+
+  # Bani hui APK aur EXE ek alag branch "pple-monitor-apps" mein rakho (aasaan download ke liye)
+  publish:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Apps branch mein daalo
+        run: |
+          mkdir pub && cp out/PPLE_Monitor_APK/*.apk pub/PPLE_Monitor_v1.apk && cp out/PPLE_Reporter_EXE/PPLE_Reporter.exe pub/PPLE_Reporter_v1.exe
+          cd pub && git init -q && git checkout -q -b pple-monitor-apps
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "PPLE Monitor v1 apps (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" pple-monitor-apps
