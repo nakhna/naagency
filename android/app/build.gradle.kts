@@ -11,8 +11,8 @@ android {
         applicationId = "com.naagency.naina"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "19"
+        versionCode = 22
+        versionName = "22"
         // Sirf aaj ke phones (APK chhoti rahe)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

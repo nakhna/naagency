@@ -1,4 +1,4 @@
-// Naina Android — Version 17
+// Naina Android — Version 22
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -6,6 +6,8 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -70,7 +72,9 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     @Volatile private var speakingUntil = 0L
     @Volatile private var liveMode = false // seedhi baat chal rahi hai: awaaz seedhe page (Gemini Live) ko
     @Volatile private var bargeAt = 0L // user ne beech mein bol kar Naina ko kab roka
-    @Volatile private var echoFloor = 0.0 // Naina ki apni awaaz ki goonj mic mein kitni aati hai
+    @Volatile private var echoFloor = 0.0 // Naina ki apni awaaz ki goonj mic mein kitni aati hai (ausat)
+    @Volatile private var echoPeak = 0.0 // goonj ki haal ki sabse oonchi awaaz (dheere dheere ghatti hai)
+    @Volatile private var speakStart = 0L // Naina ne bolna kab shuru kiya
     private var lastState = ""
 
     private val modelDir get() = File(ctx.filesDir, "vosk-hi")
@@ -143,8 +147,8 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     /** Naina bolna shuru/khatam (MainActivity ka TTS) */
     fun onSpeaking(on: Boolean) {
         if (on) {
+            if (speakingUntil != Long.MAX_VALUE) { echoFloor = 0.0; echoPeak = 0.0; speakStart = System.currentTimeMillis() }
             speakingUntil = Long.MAX_VALUE
-            echoFloor = 0.0
         } else {
             // Abhi abhi user ne beech mein bol kar roka ho to uski awaaz turant aage jaaye (400 ms ki rok nahi)
             speakingUntil = if (System.currentTimeMillis() - bargeAt < 1500) 0L else System.currentTimeMillis() + 400
@@ -233,13 +237,25 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     private fun loop() {
         val minBuf = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         @SuppressLint("MissingPermission")
-        val rec = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+        // VOICE_COMMUNICATION = phone ka "call wala" mic: speaker ki goonj (Naina ki apni awaaz) khud kaat deta hai.
+        // Kisi phone par na khule to purana VOICE_RECOGNITION.
+        var rec = AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME * 4))
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            rec.release()
+            @SuppressLint("MissingPermission")
+            val r2 = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, FRAME * 4))
+            rec = r2
+        }
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             state("error", "Mic nahi khula — 🎤 button se bolo")
             running = false
             return
         }
+        // Goonj kaatna (AEC) aur shor kam karna — jahan phone mein ho
+        val aec = try { if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(rec.audioSessionId)?.also { it.enabled = true } else null } catch (_: Exception) { null }
+        val ns = try { if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(rec.audioSessionId)?.also { it.enabled = true } else null } catch (_: Exception) { null }
         val recognizer = Recognizer(model, RATE.toFloat())
         val frame = ShortArray(FRAME)
         val preroll = ArrayDeque<ShortArray>()
@@ -274,13 +290,21 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 if (now < speakingUntil || now < alertSpeakingUntil || awaitingReply) {
                     if (inSpeech) { utt.clear(); inSpeech = false; recognizer.reset() }
                     preroll.clear(); loudRun = 0
-                    // Seedhi baat mein Naina bol rahi hai: user beech mein bola (goonj se kaafi zor, ~0.3 sec) to use chup karao
+                    // Seedhi baat mein Naina bol rahi hai: user beech mein bola to use chup karao.
+                    // Naina ki apni goonj se galti se na ruke: pehle 0.8 sec sirf goonj seekho; phir "user ki awaaz" tabhi
+                    // jab goonj ke ausat se 4 guna aur haal ki sabse oonchi goonj se 1.5 guna zor ki ho, lagataar ~0.5 sec.
                     if (liveMode && now < speakingUntil && !awaitingReply) {
                         val r = rms(frame, n)
                         bargeBuf.addLast(frame.copyOf(n)); if (bargeBuf.size > 6) bargeBuf.removeFirst()
-                        if (echoFloor <= 0.0) echoFloor = maxOf(r, 150.0) else if (r < echoFloor * 2) echoFloor = echoFloor * 0.9 + r * 0.1
-                        bargeRun = if (r > maxOf(echoFloor * 3, 1100.0)) bargeRun + 1 else 0
-                        if (bargeRun >= 3) {
+                        val warm = now - speakStart < 800
+                        val thr = maxOf(echoFloor * 4.0, echoPeak * 1.5, 2000.0)
+                        val userLoud = !warm && echoFloor > 0.0 && r > thr
+                        if (!userLoud) { // sirf goonj jaisi awaaz se seekho
+                            echoFloor = if (echoFloor <= 0.0) maxOf(r, 150.0) else echoFloor * 0.92 + r * 0.08
+                            echoPeak = maxOf(r, echoPeak * 0.97)
+                        }
+                        bargeRun = if (userLoud) bargeRun + 1 else 0
+                        if (bargeRun >= 5) {
                             bargeRun = 0; bargeAt = now; speakingUntil = 0
                             cb.onBargeIn()
                             for (b in bargeBuf) cb.onLiveAudio(pcmBytes(b, b.size), true) // user ki baat shuru se
@@ -350,6 +374,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         } catch (_: Exception) {
         } finally {
             try { rec.stop() } catch (_: Exception) {}
+            try { aec?.release(); ns?.release() } catch (_: Exception) {}
             rec.release()
             recognizer.close()
         }

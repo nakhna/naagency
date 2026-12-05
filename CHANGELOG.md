@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 22 — 2026-12-05 (Phone: Naina apni hi awaaz par na ruke; app khula ho to screen on)
+- **Naina apni hi awaaz par chup ho jaati thi aur uski awaaz "user ki baat" ban kar likhi jaati thi** — teen sudhaar:
+  - Phone ka **"call wala" mic** (VOICE_COMMUNICATION) aur goonj kaatne wala hissa (AEC — Acoustic Echo Canceller) + shor kam karna, jahan phone mein ho: speaker se nikli Naina ki awaaz mic mein bahut kam aati hai
+  - **Beech mein bolna (barge-in) ab sakht**: Naina ke bolne ke pehle 0.8 sec sirf goonj seekhti hai; "aap bole" tabhi maana jaata hai jab awaaz goonj ke ausat se 4 guna aur haal ki sabse oonchi goonj se 1.5 guna zor ki ho, lagataar ~0.5 sec (pehle 0.3 sec, 3 guna)
+  - Naina ka bolna khatam hone par mic phone ke speaker ki der (output latency) jitna ruk kar khulta hai — uski aakhri awaaz mic mein nahi jaati
+- **App khula ho to screen band nahi hoti** (baat ho rahi ho ya na ho); minimize karo ya doosra app kholo to phone pehle ki tarah apne aap sleep
+- Naya APK chahiye (v22) — purane app ke upar seedha install hota hai
+
 ## Version 21 — 2026-12-05 (Admin setup ki gadbad theek)
 - Pehli baar "Admin banao" mein purana Hub Code "nahi chala" aata tha jab VPS par Reporter abhi laga na ho (pehchaan sirf accounts/trades se hoti thi). Ab baat-cheet, alerts, strategy files, saar ya .set file — koi bhi purana istemaal ho to code maan liya jaata hai
 

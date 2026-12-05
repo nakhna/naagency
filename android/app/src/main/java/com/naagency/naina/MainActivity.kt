@@ -1,4 +1,4 @@
-// Naina Android — Version 18
+// Naina Android — Version 22
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -20,6 +20,7 @@ import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
@@ -63,6 +64,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // App saamne khula ho tab screen band na ho; minimize / doosra app = phone apne aap sleep (yeh flag sirf is screen par lagta hai)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
             // Naina bol rahi ho tab mic na sune; bolna khatam = 10 second ki ghadi chalu

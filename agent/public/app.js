@@ -1,9 +1,9 @@
-// Naina app — Version 19
+// Naina app — Version 22
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 19;
+const APP_VERSION = 22;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -356,10 +356,20 @@ function geminiSay(text, langName) {
     s.ws.send(JSON.stringify({ realtimeInput: { text: "Read this text aloud exactly as written" + (langName ? " (" + langName + ")" : "") + ", without adding anything:\n" + text } }));
   }));
 }
+/** Phone: Naina bol rahi hai / chup hui. Speaker awaaz thodi der se nikalta hai (output latency) — bolna khatam hone par
+ *  mic utna ruk kar khulta hai, warna uski aakhri awaaz mic mein aakar "user ki baat" ban jaati (aur likhi jaati). */
+let spkOffT = 0;
+function androidSpeaking(on) {
+  clearTimeout(spkOffT);
+  if (on) { safe(() => bridge.setSpeaking(true)); return; }
+  const ctx = GEM.ctx;
+  const lat = ctx ? (Number(ctx.outputLatency) || 0) + (Number(ctx.baseLatency) || 0) : 0;
+  spkOffT = setTimeout(() => safe(() => bridge.setSpeaking(false)), Math.min(800, Math.round(lat * 1000) + 150));
+}
 function setSpeaking(on) {
   HUD.speaking = on; hudUpdate();
   if (on) { LS.echoFloor = 0; LS.bargeRun = 0; }
-  if (isAndroid) { safe(() => bridge.setSpeaking(on)); return; }
+  if (isAndroid) { androidSpeaking(on); return; }
   LS.speaking = on;
   if (!on) { LS.speakTail = Date.now() + 400; listenReplyDone(); }
 }
@@ -570,7 +580,7 @@ function liveSpeaking(on) {
   HUD.speaking = on; hudUpdate();
   if (on && SPK.vad.inSeg) spkSegEnd(); // aapki baat poori — Naina bolne lagi
   if (on) { LS.echoFloor = 0; LS.bargeRun = 0; }
-  if (isAndroid) { safe(() => bridge.setSpeaking(on)); return; }
+  if (isAndroid) { androidSpeaking(on); return; }
   LS.speaking = on;
   if (!on) LS.speakTail = Date.now() + 400;
 }
