@@ -1,9 +1,9 @@
-// Naina app — Version 17
+// Naina app — Version 18
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -33,7 +33,6 @@ function start() {
   if (!S.hub) { $("setup").hidden = false; $("app").hidden = true; return; }
   $("setup").hidden = true; $("app").hidden = false;
   if (isAndroid) safe(() => bridge.setConfig(location.origin, S.hub));
-  $("srvUrl").textContent = location.origin;
   $("hubCode").textContent = S.hub;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
   $("footVer").textContent = `NAINA v${APP_VERSION} · N.A. AGENCY`;
@@ -57,7 +56,6 @@ $("logout").onclick = () => {
   location.reload();
 };
 
-if (isAndroid) { $("resetServer").hidden = false; $("resetServer").onclick = () => safe(() => bridge.resetServer()); }
 
 // ---------- Agent se judaav ----------
 function connect() {
@@ -88,6 +86,7 @@ function onMsg(m) {
       // Aaj beech mein aayi khabrein alerts ke saath (kind "news")
       S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
       if (NEWS.brief) S.chat.push(NEWS.brief.msg); // reconnect par aaj ki headlines log mein bani rahein
+      spkSetList(m.voices || []); if (SPK.list.length || (S.settings && S.settings.voiceLock)) setTimeout(spkLoad, 3000);
       renderAll(); hudToday(); newsMaybeBrief(); setTimeout(welcomeMaybe, 600); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
     case "alert":
@@ -99,7 +98,13 @@ function onMsg(m) {
       for (const n of m.items || []) { const a = newsAsAlert(n); S.alerts.unshift(a); newsAnnounce(a); }
       if (S.alerts.length > 300) S.alerts.length = 300;
       renderAlerts(); break;
-    case "settings": S.settings = m.settings; renderSettings(); renderLive(); break;
+    case "settings": {
+      const was = !!(S.settings && S.settings.voiceLock);
+      S.settings = m.settings; renderSettings(); renderLive();
+      if (was !== !!m.settings.voiceLock) spkLockChanged();
+      break;
+    }
+    case "voices": if (!SPK.dirty) spkSetList(m.voices || []); break;
     case "docs": S.docs = m.docs; renderDocs(); break;
     case "summary": if (!S.days.includes(m.day)) { S.days.unshift(m.day); renderDays(); } break;
     case "report": if (m.hud) renderHudToday(m.items); else renderReport(m.day, m.items); break;
@@ -349,7 +354,8 @@ function wavB64ToPcmB64(b64) { try { return btoa(atob(b64).slice(44)); } catch {
 function liveOpen() {
   if (liveActive()) return LIVE.s;
   const s = { closed: false, ws: null, ready: false, queue: [], queueLen: 0, speaking: false, sources: new Set(), next: 0,
-    user: "", naina: "", lastActivity: Date.now(), convo: false, turnDone: false, onFail: null, born: Date.now() };
+    user: "", naina: "", lastActivity: Date.now(), convo: false, turnDone: false, onFail: null, born: Date.now(),
+    held: [], holdT: 0, turnGate: "", openTurn: false, commitLater: false, notes: new Map(), noted: new Map(), deniedSeq: -1 };
   LIVE.s = s; LIVE.lastOpen = Date.now();
   liveToken(true).then((tk) => {
     if (s.closed) return;
@@ -368,6 +374,15 @@ function liveOpen() {
         name: "khabar_dhundo",
         description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
         parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today'" } }, required: ["query"] },
+      }, {
+        // Awaaz pehchaan: naam + awaaz yaad rakhna (malik / mehmaan)
+        name: "naam_yaad_rakho",
+        description: "Kisi insaan ka naam aur awaaz yaad rakho. Jab koi apna naam bataye, ya malik kisi ka parichay de / kahe 'inse baat karo'.",
+        parameters: { type: "OBJECT", properties: {
+          naam: { type: "STRING", description: "Us insaan ka naam, jaise 'Rahul'" },
+          rishta: { type: "STRING", description: "'malik' sirf tab jab malik khud kahein ki yeh bhi malik hain; baaki sab 'mehmaan'" },
+          kaun: { type: "STRING", description: "'bolne_wala' = jo abhi bol raha hai woh apna naam bata raha hai; 'doosra' = jiska parichay diya ja raha hai ya jisse baat karne ko kaha gaya" },
+        }, required: ["naam", "rishta", "kaun"] },
       }] }],
     } }));
     ws.onmessage = async (e) => {
@@ -405,6 +420,7 @@ function liveToolCall(s, tc) {
       if (s.closed || !s.ws || s.ws.readyState !== 1) return;
       s.ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result } }] } }));
     };
+    if (fc.name === "naam_yaad_rakho") { spkRemember(fc.args || {}).then(done, () => done({ ok: false, note: "abhi yaad nahi ho paaya" })); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }
@@ -420,7 +436,9 @@ function liveSend(msg) {
   liveSendRaw(s, msg);
 }
 function liveFeed(b64) {
-  if (b64) liveSend(JSON.stringify({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } } }));
+  if (!b64) return;
+  liveSend(JSON.stringify({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64 } } }));
+  spkFeedPcm(b64); // wahi awaaz jo Gemini ne suni — kaun bol raha hai
 }
 /** Baat shuru hote hi Naina ko abhi ka taaza haal (judaav pehle se khula tha, tab ka data purana ho sakta hai) */
 function liveCtxMsg() {
@@ -446,14 +464,30 @@ function liveOnContent(s, sc) {
   if (s.closed) return;
   for (const part of (sc.modelTurn && sc.modelTurn.parts) || []) {
     const d = part && part.inlineData && part.inlineData.data;
-    if (typeof d === "string") { s.generating = true; livePlay(s, d); }
+    if (typeof d === "string") { s.generating = true; liveGateAudio(s, d); }
   }
   let changed = false;
   if (liveText(s, "user", sc.inputTranscription)) { s.lastActivity = Date.now(); changed = true; }
   if (liveText(s, "naina", sc.outputTranscription)) changed = true;
   if (changed) liveDraft(s);
-  if (sc.interrupted) { s.generating = false; s.dropOld = false; liveStopPlayback(s); }
-  if (sc.turnComplete) { s.turnDone = true; s.muteTurn = false; s.generating = false; s.dropOld = false; LIVE.welcoming = 0; liveCommit(s); liveMaybeQuiet(s); }
+  if (sc.interrupted) {
+    s.generating = false; s.dropOld = false; liveStopPlayback(s);
+    if (s.turnGate === "drop") { s.user = ""; s.naina = ""; LIVE.draft = null; renderChat(); } // bina ijazat wali baat log mein nahi
+    s.turnGate = ""; s.openTurn = false;
+  }
+  if (sc.turnComplete) {
+    s.turnDone = true; s.muteTurn = false; s.generating = false; s.dropOld = false; LIVE.welcoming = 0;
+    if (s.held.length) s.commitLater = true; // awaaz-lock: pehchaan ka faisla aane par
+    else liveTurnEnd(s);
+    liveMaybeQuiet(s);
+  }
+}
+/** Naina ka ek jawab poora: likhi baat save, lock ka faisla saaf, aur "kaun bol raha hai" ki khabar Gemini ko (ab woh kuch bana nahi rahi) */
+function liveTurnEnd(s) {
+  if (s.turnGate === "drop") { s.user = ""; s.naina = ""; LIVE.draft = null; renderChat(); } // bina ijazat wali baat log mein nahi
+  s.commitLater = false; s.turnGate = ""; s.openTurn = false;
+  liveCommit(s);
+  spkFlushNotes(s);
 }
 function livePlay(s, d) {
   if (s.muteTurn || s.dropOld) return; // "Chup karo" dabaya / user beech mein bola — purane jawab ka baaki hissa nahi
@@ -473,13 +507,14 @@ function livePlay(s, d) {
 /** Naina bol rahi ho tab mic Gemini ko nahi jaata (apni hi awaaz na sune) — pehle wala qaida */
 function liveSpeaking(on) {
   HUD.speaking = on; hudUpdate();
+  if (on && SPK.vad.inSeg) spkSegEnd(); // aapki baat poori — Naina bolne lagi
   if (on) { LS.echoFloor = 0; LS.bargeRun = 0; }
   if (isAndroid) { safe(() => bridge.setSpeaking(on)); return; }
   LS.speaking = on;
   if (!on) LS.speakTail = Date.now() + 400;
 }
 function liveMaybeQuiet(s) {
-  if (!s.turnDone || s.sources.size) return;
+  if (!s.turnDone || s.sources.size || s.held.length) return;
   s.turnDone = false;
   if (s.speaking) { s.speaking = false; liveSpeaking(false); }
   s.lastActivity = Date.now(); // ab 10 second ki ghadi
@@ -487,14 +522,20 @@ function liveMaybeQuiet(s) {
 function liveStopPlayback(s) {
   s.sources.forEach((x) => { try { x.stop(); } catch { /* */ } });
   s.sources.clear(); s.next = 0;
+  if (s.held.length || s.holdT) { // roka hua jawab (awaaz-lock) bhi chhodo — uski likhi baat bhi
+    clearTimeout(s.holdT); s.holdT = 0; s.held = [];
+    if (s.commitLater) { s.commitLater = false; s.turnGate = ""; s.user = ""; s.naina = ""; LIVE.draft = null; }
+  }
   if (s.speaking) { s.speaking = false; liveSpeaking(false); }
 }
 function liveDraft(s) {
-  LIVE.draft = { user: s.user, naina: s.naina, committed: false };
+  const hide = s.turnGate === "hold" || s.turnGate === "drop"; // awaaz-lock: faisle se pehle / bina ijazat — Naina ka jawab nahi dikhe
+  LIVE.draft = { user: s.user, naina: hide ? "" : s.naina, committed: false };
   if (!LIVE.raf) LIVE.raf = requestAnimationFrame(() => { LIVE.raf = 0; renderChat(); });
 }
 /** Ek baat poori: likhi hui baat server ko (wahan save hoti hai, bhasha ka lock aage badhta hai) */
 function liveCommit(s) {
+  if (s.held.length || s.turnGate === "drop") { s.user = ""; s.naina = ""; LIVE.draft = null; return; } // awaaz-lock: bina faisle / bina ijazat wali baat save nahi
   const user = s.user.trim(), naina = s.naina.trim();
   s.user = ""; s.naina = "";
   if (!user && !naina) return;
@@ -525,7 +566,7 @@ function liveTick() {
 }
 /** Baat khatam — par judaav band nahi; wapas "Naina" naam ka intezaar */
 function liveEndConvo(s) {
-  liveCommit(s);
+  liveCommit(s); spkReset();
   s.convo = false; s.onFail = null; s.lastActivity = Date.now();
   LS.convo = false; LS.awaiting = false;
   if (isAndroid) safe(() => bridge.setLive(false));
@@ -548,7 +589,7 @@ function liveFail(s, err) {
 function liveClose(s, reason) {
   if (!s || s.closed) return;
   s.closed = true;
-  liveCommit(s);
+  liveCommit(s); spkReset();
   liveStopPlayback(s);
   try { if (s.ws && s.ws.readyState < 2) s.ws.close(1000); } catch { /* */ }
   if (LIVE.s === s) LIVE.s = null;
@@ -563,6 +604,7 @@ function liveClose(s, reason) {
 function liveBegin(initial, onFail) {
   const s = liveOpen();
   s.convo = true; s.onFail = onFail || null; s.lastActivity = Date.now();
+  spkReset(); SPK.last = null; spkLoad(); // nayi baat: pehli awaaz se pehchaan
   liveSend(liveCtxMsg()); // pehle taaza data, phir aapki awaaz
   for (const b of initial) liveFeed(b);
   return s;
@@ -571,6 +613,367 @@ function liveBegin(initial, onFail) {
 window.onAndroidMic = (b64, loud) => { const s = LIVE.s; if (!s || s.closed || !s.convo) return; if (loud) s.lastActivity = Date.now(); hudMic(loud ? 0.12 : 0.01); liveFeed(b64); };
 window.onAndroidWakeEarly = () => { if (!LS.convo && !liveActive() && liveAvailable()) liveOpen(); }; // naam suna — judaav pehle se bana lo
 LIVE.timer = setInterval(liveTick, 500);
+
+// ---------- Awaaz pehchaan (v18): kaun bol raha hai — malik / mehmaan / anjaan ----------
+// Jo awaaz Gemini ko jaati hai, wahi yahan (phone/laptop par hi) pehchaani jaati hai: har baat ka awaaz-"fingerprint"
+// (512 ankon ki list) banta hai aur yaad kiye logon se milaya jaata hai. Sabse pehli awaaz = malik (3 tak).
+// Awaaz-lock (Settings) chalu ho to Naina ka jawab tabhi sunaya jaata hai jab bolne wala malik ho, ya woh mehmaan
+// jisse malik ne "inse baat karo" kaha (30 min tak). Misal: lock chalu, koi anjaan "Naina, gold kitna hai?" poochhe —
+// jawab roka jaata hai aur Naina ko bata diya jaata hai ki chup rahe.
+const SPK = {
+  list: [], ready: false, loadP: null, failUntil: 0, dirty: false, saveT: 0, lockWarned: false,
+  vad: { floor: 0.006, inSeg: false, buf: [], segMs: 0, speechMs: 0, quietMs: 0, loudMs: 0, pre: [], preMs: 0 },
+  seq: 0, busy: 0,
+  last: null,         // abhi ki (sabse nayi) baat ka faisla: { seq, state: pending|allow|deny, who }
+  cur: null,          // aakhri pehchaana bolne wala: { who (null = anjaan), ts }
+  unknown: null,      // abhi ki anjaan awaaz: { e, n, ts }
+  pendingGuest: null, // malik ne kaha "inse baat karo" par unki awaaz abhi aani hai: { name, role, allow, until }
+  allow: new Map(),   // mehmaan id -> baat ki ijazat kab tak (ms)
+};
+const SPK_MATCH = 0.5, SPK_NEAR = 0.45, SPK_NEW = 0.4, SPK_MERGE = 0.55, SPK_CHAIN = 0.35, SPK_GUEST_MS = 30 * 60000, SPK_MAX = 13, SPK_MAX_MALIK = 3;
+function spkLoad() {
+  if (SPK.ready) return Promise.resolve(true);
+  if (SPK.loadP) return SPK.loadP;
+  if (Date.now() < SPK.failUntil) return Promise.resolve(false);
+  const p = new Promise((res, rej) => {
+    if (window.VoiceID) { res(); return; }
+    const sc = document.createElement("script"); sc.src = "/voiceid.js?v=18"; sc.onload = () => res(); sc.onerror = () => rej(new Error("voiceid"));
+    document.head.appendChild(sc);
+  }).then(() => window.VoiceID.init())
+    .then(() => { SPK.ready = true; renderVoices(); return true; })
+    .catch(() => { SPK.failUntil = Date.now() + 120000; return false; })
+    .finally(() => { if (SPK.loadP === p) SPK.loadP = null; });
+  SPK.loadP = p;
+  return p;
+}
+function f32ToB64(v) { const b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); }
+function b64ToF32(b64) { const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return new Float32Array(u.buffer, 0, u.length >> 2); }
+function pcmB64ToF32(b64) {
+  let bin; try { bin = atob(b64); } catch { return null; }
+  const n = bin.length >> 1, out = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; out[i] = v / 32768; }
+  return out;
+}
+function spkNorm(v) { let n = 0; for (let i = 0; i < v.length; i++) n += v[i] * v[i]; n = Math.sqrt(n) || 1; for (let i = 0; i < v.length; i++) v[i] /= n; return v; }
+/** Server se aayi list (dono device ek hi list rakhte hain) */
+function spkSetList(voices) {
+  const old = new Map(SPK.list.map((p) => [p.id, p]));
+  SPK.list = (voices || []).map((v) => {
+    const o = old.get(v.id);
+    const e = o && o.emb === v.emb ? o.e : safe(() => b64ToF32(v.emb));
+    if (!e || e.length !== 512) return null;
+    const next = { ...v, named: v.named !== false, e };
+    return o ? Object.assign(o, next) : next; // wahi object rahe (abhi bolne wale ki pehchaan na toote)
+  }).filter(Boolean);
+  if (SPK.cur && SPK.cur.who && !SPK.list.includes(SPK.cur.who)) SPK.cur = null;
+  for (const id of [...SPK.allow.keys()]) if (!SPK.list.some((p) => p.id === id)) SPK.allow.delete(id);
+  renderVoices();
+}
+/** List server par (dono device + agli baar ke liye). now=false: thodi der baad (seekhna chalta rehta hai) */
+function spkSave(now) {
+  clearTimeout(SPK.saveT); SPK.dirty = true;
+  const go = () => {
+    SPK.saveT = 0;
+    for (const p of SPK.list) p.emb = f32ToB64(p.e);
+    const voices = SPK.list.map(({ e, ...p }) => p);
+    if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify({ t: "voices_save", voices })); SPK.dirty = false; }
+    else SPK.saveT = setTimeout(go, 15000); // judaav nahi — phir koshish
+  };
+  if (now) go(); else SPK.saveT = setTimeout(go, 20000);
+  renderVoices();
+}
+function spkReset() { const V = SPK.vad; V.inSeg = false; V.buf = []; V.pre = []; V.preMs = 0; V.loudMs = 0; }
+function spkAllowed(p) { return !!p && (p.role === "malik" || (SPK.allow.get(p.id) || 0) > Date.now()); }
+/** Lock tabhi chalta hai jab Settings mein chalu ho, koi malik pehchaana ja chuka ho aur pehchaan wala hissa taiyaar ho */
+function spkLockActive() {
+  if (!(S.settings && S.settings.voiceLock)) return false;
+  if (!SPK.list.some((p) => p.role === "malik")) return false; // abhi koi malik nahi — pehli awaaz malik banegi
+  if (!SPK.ready) {
+    if (!SPK.lockWarned) { SPK.lockWarned = true; toast("Awaaz-lock taiyaar ho raha hai — tab tak Naina sabki sunegi"); }
+    spkLoad(); return false;
+  }
+  return true;
+}
+function spkLockChanged() {
+  SPK.lockWarned = false;
+  const on = !!(S.settings && S.settings.voiceLock);
+  if (on) spkLoad();
+  renderVoices();
+  const s = LIVE.s; if (!s || s.closed) return;
+  if (!s.convo) { liveClose(s, "rotate"); return; } // khula judaav naye qaide ke saath dobara banega
+  spkNote("lock", "lock" + on, on
+    ? `[AWAAZ PEHCHAAN — iska jawab mat do] Awaaz-lock ab CHALU hai: sirf malik se aur jinse malik ne baat karne ko kaha, unse baat karo; baaki awaaz par chup raho.`
+    : `[AWAAZ PEHCHAAN — iska jawab mat do] Awaaz-lock ab BAND hai: sabse baat karo.`);
+}
+
+// --- Baat ke tukde: 0.2 sec lagataar awaaz = baat shuru, 0.6 sec chup (ya 8 sec) = tukda poora ---
+function spkFeedPcm(b64) {
+  if (!SPK.ready) return;
+  const x = pcmB64ToF32(b64); if (!x) return;
+  for (let o = 0; o < x.length; o += 1600) spkChunk(x.subarray(o, Math.min(x.length, o + 1600)));
+}
+function spkChunk(x) {
+  const V = SPK.vad, ms = x.length / 16;
+  if (!ms) return;
+  let sq = 0; for (let i = 0; i < x.length; i++) sq += x[i] * x[i];
+  const r = Math.sqrt(sq / x.length), loud = r > Math.max(V.floor * 2.5, 0.008);
+  if (!V.inSeg) {
+    V.pre.push({ x, loud }); V.preMs += ms;
+    while (V.preMs > 300 && V.pre.length > 1) V.preMs -= V.pre.shift().x.length / 16;
+    if (!loud) { V.floor = Math.max(0.0005, V.floor * 0.95 + r * 0.05); V.loudMs = 0; return; }
+    V.loudMs += ms;
+    if (V.loudMs < 200) return;
+    V.inSeg = true; V.buf = V.pre; V.segMs = V.preMs; V.pre = []; V.preMs = 0; V.speechMs = V.loudMs; V.quietMs = 0;
+    SPK.seq++;
+    SPK.last = { seq: SPK.seq, state: "pending", who: null, ts: Date.now() };
+    return;
+  }
+  V.buf.push({ x, loud }); V.segMs += ms;
+  if (loud) { V.speechMs += ms; V.quietMs = 0; } else V.quietMs += ms;
+  if (V.quietMs >= 600 || V.segMs >= 8000) spkSegEnd();
+}
+function spkSegEnd() {
+  const V = SPK.vad; V.inSeg = false; V.loudMs = 0;
+  const buf = V.buf, speechMs = V.speechMs, seq = SPK.seq; V.buf = [];
+  if (speechMs < 800 || !SPK.ready) { spkVerdict(seq, spkContinuity()); return; } // chhoti si baat ("haan") — wahi bolne wala maano
+  // Sirf bolne wala hissa (aage-peechhe ki khamoshi hata kar, 0.1 sec ki gunjaish) — khamoshi pehchaan bigaadti hai
+  let a = buf.findIndex((b) => b.loud), z = buf.length - 1; while (z > a && !buf[z].loud) z--;
+  const part = buf.slice(Math.max(0, a - 1), Math.min(buf.length, z + 2));
+  let n = 0; for (const b of part) n += b.x.length;
+  const x = new Float32Array(n); let o = 0; for (const b of part) { x.set(b.x, o); o += b.x.length; }
+  SPK.busy++;
+  window.VoiceID.embed(x)
+    .then((e) => { if (e) spkIdentify(e, seq, speechMs, x); else spkVerdict(seq, spkContinuity()); })
+    .catch(() => spkVerdict(seq, spkContinuity()))
+    .finally(() => { SPK.busy--; });
+}
+/** Pakki pehchaan na ho sake to: pichhle 1 minute mein jo bola tha wahi maano */
+function spkContinuity() {
+  const c = SPK.cur;
+  if (c && Date.now() - c.ts < 60000) return { who: c.who, state: spkAllowed(c.who) ? "allow" : "deny", carry: true };
+  return { who: null, state: "deny", carry: true };
+}
+function spkVerdict(seq, v) {
+  const now = Date.now();
+  if (!v.carry) SPK.cur = { who: v.who, ts: now }; else if (SPK.cur) SPK.cur.ts = now;
+  if (v.who && v.who.role === "mehmaan" && v.state === "allow") SPK.allow.set(v.who.id, now + SPK_GUEST_MS); // baat chalti rahe to ijazat aage badhe
+  if (seq === SPK.seq) { SPK.last = { seq, state: v.state, who: v.who, ts: now }; spkGateUpdate(); }
+}
+function spkIdentify(e, seq, speechMs, x) {
+  const now = Date.now(), lock = !!(S.settings && S.settings.voiceLock);
+  let best = null, score = -1;
+  for (const p of SPK.list) { const c = window.VoiceID.cos(e, p.e); if (c > score) { score = c; best = p; } }
+  if (best && score >= SPK_MATCH) { // pehchaana insaan
+    if (score >= SPK_MERGE && speechMs >= 1500) spkLearn(best, e);
+    spkVerdict(seq, { who: best, state: spkAllowed(best) ? "allow" : "deny" });
+    spkNoteWho(best);
+    return;
+  }
+  if (best && score >= SPK_NEW) { // pakka nahi
+    const c = spkContinuity();
+    if (score >= SPK_NEAR && c.who === best) spkVerdict(seq, { who: best, state: spkAllowed(best) ? "allow" : "deny" }); // abhi-abhi yahi bol rahe the
+    else spkVerdict(seq, lock ? { who: null, state: "deny", carry: true } : c); // lock mein shak = chup; warna pichhla bolne wala
+    return;
+  }
+  // Nayi awaaz: lagataar boli baatein milakar ek "anjaan" ki awaaz banti hai (lambi awaaz = pakki pehchaan)
+  const u = spkUnknownAdd(e, x);
+  if (!SPK.list.length) { // sabse pehli awaaz = malik (~2.5 sec awaaz jamaa hone par; naam baad mein poochha jaata hai)
+    spkVerdict(seq, { who: null, state: "allow", carry: true });
+    if (u.ms >= 2500) spkUnknownEmbed(u).then(() => {
+      if (SPK.list.length || SPK.unknown !== u) return;
+      const p = spkAdd("Malik", "malik", u.e, u.parts.length, false);
+      SPK.unknown = null; SPK.cur = { who: p, ts: Date.now() };
+      spkNoteWho(p);
+    });
+    return;
+  }
+  const g = SPK.pendingGuest;
+  if (g && g.until > now) { // malik ne inka parichay pehle hi de diya tha — agli nayi awaaz yahi
+    SPK.pendingGuest = null;
+    const p = spkAdd(g.name, g.role, u.e, u.parts.length, true);
+    SPK.unknown = null;
+    if (g.allow && p.role === "mehmaan") SPK.allow.set(p.id, now + SPK_GUEST_MS);
+    spkVerdict(seq, { who: p, state: spkAllowed(p) ? "allow" : "deny" });
+    spkNoteWho(p);
+    if (u.dirty) spkUnknownEmbed(u).then(() => { p.e = new Float32Array(u.e); spkSave(false); }); // poori jamaa awaaz se pakka
+    return;
+  }
+  spkVerdict(seq, { who: null, state: "deny" });
+  if (u.dirty) spkUnknownEmbed(u);
+  if (!lock) spkNote("spk", "?", `[AWAAZ PEHCHAAN — iska jawab mat do] Abhi ek nayi awaaz bol rahi hai jise main nahi pehchaanti${SPK.list.length ? " (pehchaane log: " + SPK.list.map((p) => p.name).join(", ") + ")" : ""}. Inse aaram se baat karo; mauka lage to ek baar naam poochh lo aur naam batayein to naam_yaad_rakho bulao (rishta "mehmaan", kaun "bolne_wala").`);
+}
+/** Anjaan awaaz ke khate mein naya tukda (milti-julti ho to jodo, warna naya khata) */
+function spkUnknownAdd(e, x) {
+  const now = Date.now(); let u = SPK.unknown;
+  if (u && now - u.ts < 300000 && window.VoiceID.cos(e, u.e) >= SPK_CHAIN) {
+    u.parts.push(x); u.ms += x.length / 16; u.ts = now; u.dirty = true;
+    while (u.ms > 10000 && u.parts.length > 1) u.ms -= u.parts.shift().length / 16; // aakhri ~10 sec
+  } else u = SPK.unknown = { parts: [x], ms: x.length / 16, e: new Float32Array(e), ts: now, dirty: false };
+  return u;
+}
+/** Jamaa awaaz (sab tukde jod kar) ka ek fingerprint */
+function spkUnknownEmbed(u) {
+  if (!u.dirty) return Promise.resolve(u);
+  u.dirty = false;
+  let n = 0; for (const p of u.parts) n += p.length;
+  const x = new Float32Array(n); let o = 0; for (const p of u.parts) { x.set(p, o); o += p.length; }
+  SPK.busy++;
+  return window.VoiceID.embed(x).then((e) => { if (e) u.e = e; return u; }).catch(() => u).finally(() => { SPK.busy--; });
+}
+/** Pehchaani awaaz se aur seekho (awaaz ka ausat) — taaki din-ba-din pehchaan pakki ho */
+function spkLearn(p, e) {
+  const k = Math.min(p.n, 20);
+  for (let i = 0; i < 512; i++) p.e[i] = p.e[i] * k + e[i];
+  spkNorm(p.e); p.n = Math.min(50, p.n + 1); p.ts = Date.now();
+  spkSave(false);
+}
+function spkAdd(name, role, e, n, named) {
+  if (role === "malik" && SPK.list.filter((p) => p.role === "malik").length >= SPK_MAX_MALIK) role = "mehmaan";
+  while (SPK.list.length >= SPK_MAX) { // jagah nahi — sabse purana mehmaan hatao
+    const old = SPK.list.filter((p) => p.role === "mehmaan").sort((a, b) => a.ts - b.ts)[0];
+    if (!old) break;
+    SPK.list.splice(SPK.list.indexOf(old), 1); SPK.allow.delete(old.id);
+  }
+  const p = { id: "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, role, e: new Float32Array(e), n: n || 1, ts: Date.now(), named: named !== false, emb: "" };
+  SPK.list.push(p); spkSave(true);
+  return p;
+}
+function spkNoteWho(p) {
+  if (!p || (spkLockActive() && !spkAllowed(p))) return; // lock mein bina ijazat — uska alag sandesh (spkDenied)
+  spkNote("spk", p.id + (p.named ? "" : "?"), p.named
+    ? `[AWAAZ PEHCHAAN — iska jawab mat do] Abhi ${p.name} (${p.role}) bol rahe hain — unhe naam se bulao.`
+    : `[AWAAZ PEHCHAAN — iska jawab mat do] Yeh aapke malik hain (sabse pehli pehchaani awaaz), par inka naam abhi nahi pata. Agle jawab ke saath pyaar se ek baar naam poochh lo; naam batayein to naam_yaad_rakho bulao (rishta "malik", kaun "bolne_wala").`);
+}
+/** Gemini ko "kaun bol raha hai" — jawab banate waqt bhejne se jawab toot jaata, isliye jawab poora hone par (liveTurnEnd) */
+function spkNote(kind, key, text) {
+  const s = LIVE.s; if (!s || s.closed) return;
+  if (s.noted.get(kind) === key) { s.notes.delete(kind); return; }
+  s.notes.set(kind, { key, text });
+}
+function spkFlushNotes(s) {
+  if (!s.notes.size || s.closed) return;
+  const parts = [];
+  for (const [kind, n] of s.notes) if (s.noted.get(kind) !== n.key) { parts.push({ text: n.text }); s.noted.set(kind, n.key); }
+  s.notes.clear();
+  if (parts.length) liveSendRaw(s, JSON.stringify({ clientContent: { turns: [{ role: "user", parts }], turnComplete: false } }));
+}
+
+// --- Awaaz-lock ka darwaza: Naina ka jawab chalao / roko (faisla aane tak, 3 sec) / chhodo ---
+function spkGate(s) {
+  if (s.openTurn || !spkLockActive()) return "open";
+  const L = SPK.last;
+  if (!L || L.state === "pending") return "hold";
+  return L.state === "allow" ? "open" : "drop";
+}
+function liveGateAudio(s, d) {
+  const g = spkGate(s);
+  if (g === "hold") {
+    s.held.push(d); s.turnGate = "hold";
+    if (!s.holdT) s.holdT = setTimeout(() => spkHoldTimeout(s), 3000);
+    return;
+  }
+  const flush = s.held; s.held = []; clearTimeout(s.holdT); s.holdT = 0;
+  s.turnGate = g;
+  if (g === "open") { for (const x of flush) livePlay(s, x); livePlay(s, d); }
+  else spkDenied(s);
+}
+/** Pehchaan ka faisla aa gaya — roka hua jawab chalao ya chhodo */
+function spkGateUpdate() {
+  const s = LIVE.s; if (!s || s.closed || !s.held.length) return;
+  const g = spkGate(s); if (g === "hold") return;
+  const flush = s.held; s.held = []; clearTimeout(s.holdT); s.holdT = 0;
+  s.turnGate = g;
+  if (g === "open") for (const x of flush) livePlay(s, x);
+  else spkDenied(s);
+  liveDraft(s);
+  if (s.commitLater) liveTurnEnd(s);
+  liveMaybeQuiet(s);
+}
+function spkHoldTimeout(s) {
+  s.holdT = 0;
+  if (s.closed || !s.held.length) return;
+  const L = SPK.last;
+  if (!L || L.state === "pending") { const c = spkContinuity(); SPK.last = { seq: SPK.seq, state: c.state, who: c.who, ts: Date.now() }; }
+  spkGateUpdate();
+}
+/** Bina ijazat wali awaaz: jawab nahi sunaya — Naina ko batao ki chup rahe (yeh sandesh uska adhoora jawab bhi rok deta hai) */
+function spkDenied(s) {
+  const L = SPK.last, key = L ? L.seq : -1;
+  if (s.deniedSeq === key) return;
+  s.deniedSeq = key;
+  const who = L && L.who;
+  liveSendRaw(s, JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text:
+    `[AWAAZ PEHCHAAN — iska jawab mat do] Abhi ${who ? who.name + " (mehmaan, abhi baat ki ijazat nahi) ki" : "ek anjaan"} awaaz thi aur awaaz-lock chalu hai, isliye tumhara jawab nahi sunaya gaya. Jab tak malik "inse baat karo" na kahein, is awaaz ki baat ka jawab mat do — chup raho.` }] }], turnComplete: false } }));
+}
+
+/** Naina ne naam_yaad_rakho bulaya. kaun: bolne_wala (apna naam) / doosra (malik ne parichay diya, "inse baat karo") */
+async function spkRemember(a) {
+  const naam = String(a.naam || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  const want = /malik|owner|maalik/i.test(String(a.rishta || "")) ? "malik" : "mehmaan";
+  const self = !/doosr|dusr|other/i.test(String(a.kaun || ""));
+  if (!naam) return { ok: false, note: "naam nahi mila" };
+  if (!SPK.ready) return { ok: false, note: "awaaz pehchaan abhi taiyaar ho rahi hai — thodi der baad" };
+  for (let i = 0; i < 15 && (SPK.busy || SPK.vad.inSeg); i++) await new Promise((r) => setTimeout(r, 100)); // abhi ki baat ki pehchaan poori hone do
+  const now = Date.now();
+  const req = SPK.cur && now - SPK.cur.ts < 120000 ? SPK.cur.who : null; // kisne kaha (null = anjaan)
+  const maliks = SPK.list.filter((p) => p.role === "malik");
+  const reqMalik = !!(req && req.role === "malik");
+  const canMalik = want === "malik" && (reqMalik || !maliks.length) && maliks.length < SPK_MAX_MALIK;
+  const same = SPK.list.find((p) => p.name.toLowerCase() === naam.toLowerCase());
+  const u = SPK.unknown && now - SPK.unknown.ts < 180000 ? SPK.unknown : null;
+  if (self) {
+    if (req) { // pehchaani awaaz ne apna naam bataya
+      req.name = naam; req.named = true; req.ts = now; spkSave(true);
+      return { ok: true, note: `${naam} (${req.role}) yaad ho gaya` };
+    }
+    if (!u) return { ok: false, note: "awaaz abhi saaf nahi mili — thodi aur baat ke baad dobara bulao" };
+    await spkUnknownEmbed(u);
+    const p = spkAdd(naam, maliks.length ? "mehmaan" : "malik", u.e, u.parts.length, true);
+    SPK.unknown = null; SPK.cur = { who: p, ts: now };
+    return { ok: true, note: `${naam} (${p.role}) ki awaaz yaad ho gayi` };
+  }
+  // doosra: sirf malik ke kehne par baat ki ijazat milti hai
+  if (same) {
+    if (canMalik && same.role !== "malik") same.role = "malik";
+    if (reqMalik && same.role === "mehmaan") SPK.allow.set(same.id, now + SPK_GUEST_MS);
+    same.ts = now; spkSave(true);
+    return { ok: true, note: reqMalik ? `${naam} ko pehchaanti hoon — ab unse baat kar sakti ho` : `${naam} ko pehchaanti hoon` };
+  }
+  if (u && req) { // jo anjaan awaaz abhi boli thi, wahi yeh hain
+    await spkUnknownEmbed(u);
+    const p = spkAdd(naam, canMalik ? "malik" : "mehmaan", u.e, u.parts.length, true);
+    SPK.unknown = null;
+    if (reqMalik && p.role === "mehmaan") SPK.allow.set(p.id, now + SPK_GUEST_MS);
+    return { ok: true, note: `${naam} (${p.role}) ki awaaz yaad ho gayi${reqMalik ? " — ab unse baat kar sakti ho" : ""}` };
+  }
+  SPK.pendingGuest = { name: naam, role: canMalik ? "malik" : "mehmaan", allow: reqMalik, until: now + 180000 };
+  return { ok: true, note: `Theek hai — ${naam} jab bolenge tab unki awaaz yaad ho jaayegi${reqMalik ? " aur unse baat kar sakti ho" : ""}` };
+}
+/** Settings: pehchaani awaazein + awaaz-lock */
+function renderVoices() {
+  if (!$("voiceList")) return;
+  const lock = !!(S.settings && S.settings.voiceLock);
+  $("vLock").checked = lock;
+  $("voiceList").innerHTML = SPK.list.map((p) => `<li><span>${esc(p.name)} <span class="muted small">(${p.role === "malik" ? "👑 malik" : "mehmaan"}${p.named ? "" : " — naam abhi nahi pata"})</span></span><button data-vdel="${esc(p.id)}">Hatao</button></li>`).join("")
+    || '<li class="muted small">Abhi koi awaaz yaad nahi — Naina se baat karo, sabse pehli awaaz malik ban jaayegi.</li>';
+  const maliks = SPK.list.filter((p) => p.role === "malik").length;
+  $("voiceNote").textContent = lock && !maliks ? "Lock chalu hai par abhi koi malik nahi — jo pehle bolega woh malik banega, tab se lock kaam karega."
+    : !SPK.ready ? "Pehli baar awaaz pehchaanne ke liye ~30 MB ek hi baar download hota hai (baat shuru hote hi, apne aap)." : "";
+}
+$("vLock").onchange = () => {
+  const on = $("vLock").checked;
+  if (!sendWs({ t: "set_settings", settings: { voiceLock: on } })) { $("vLock").checked = !on; return; }
+  toast(on ? "🔒 Awaaz-lock chalu — Naina sirf malik (aur jinse malik kahein) se baat karegi" : "Awaaz-lock band — Naina sabse baat karegi");
+};
+$("voiceList").onclick = (e) => {
+  const b = e.target.closest("[data-vdel]"); if (!b) return;
+  const p = SPK.list.find((x) => x.id === b.dataset.vdel); if (!p) return;
+  if (p.role === "malik" && SPK.list.filter((x) => x.role === "malik").length === 1
+      && !confirm(`${p.name} akele malik hain. Hatane par jo pehle bolega woh malik ban jaayega. Hatayein?`)) return;
+  SPK.list.splice(SPK.list.indexOf(p), 1); SPK.allow.delete(p.id);
+  if (SPK.cur && SPK.cur.who === p) SPK.cur = null;
+  spkSave(true);
+};
 
 /** Bolo: bcp47 = kis bhasha mein (alerts "en-IN", baat-cheet usi bhasha mein) */
 function speak(text, bcp47 = "en-IN", force = false) {
@@ -1127,8 +1530,11 @@ function welcomeMaybe() {
   if (isAndroid && !safe(() => bridge.setLive(true))) return;
   WEL.needed = false; LIVE.welcoming = Date.now();
   LS.convo = true; if (!isAndroid) setListenUi("convo");
-  liveBegin([], () => { if (isAndroid) safe(() => bridge.liveFallback(false)); else listenForceConvo(); });
-  liveSend(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: WELCOME_PROMPT }] }], turnComplete: true } }));
+  const s = liveBegin([], () => { if (isAndroid) safe(() => bridge.liveFallback(false)); else listenForceConvo(); });
+  s.openTurn = true; // swagat app ne maanga hai — awaaz-lock ise nahi rokta
+  const maliks = SPK.list.filter((p) => p.role === "malik" && p.named);
+  const who = maliks.length === 1 ? ` Malik ka naam ${maliks[0].name} hai — swagat unke naam se karo (jaise "Namaste ${maliks[0].name} ji!").` : "";
+  liveSend(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: WELCOME_PROMPT + who }] }], turnComplete: true } }));
   hudUpdate();
 }
 // App ~5 min se zyada peechhe raha to wapas aane par phir swagat
@@ -1152,6 +1558,7 @@ function renderSettings() {
     <b>${esc(a.login)} · ${esc(a.server)}</b>
     <div class="grid2"><div><label>Naam</label><input data-f="name" value="${esc(s.accountNames?.[a.id] || "")}" placeholder="jaise: Client Raju"></div>
     <div><label>Alag had (khaali = upar wali)</label><input data-f="limit" type="number" value="${esc(s.floatLimits?.[a.id] ?? "")}"></div></div></div>`).join("");
+  renderVoices();
 }
 $("saveSettings").onclick = () => {
   const magic = {};

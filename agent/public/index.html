@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=17">
+<link rel="stylesheet" href="/app.css?v=18">
 </head>
 <body>
-<!-- Version 17 -->
+<!-- Version 18 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -133,6 +133,14 @@
       </div>
 
       <div class="box">
+        <h2>Awaaz pehchaan</h2>
+        <label class="chk"><input type="checkbox" id="vLock"> 🔒 Awaaz-lock — Naina sirf malik se (aur jinse malik "inse baat karo" kahein) baat kare</label>
+        <p class="muted small">Naina baat-cheet se khud awaaz pehchaanti hai — sabse pehli awaaz malik (3 malik tak), aur sabko naam se bulati hai. Misal: lock chalu ho aur koi mehmaan "Naina, gold kitna hai?" poochhe to Naina chup rahegi; aap kahein "Naina, yeh Rahul hain, inse baat karo" to woh Rahul se baat karegi (30 minute tak) aur unka naam-awaaz yaad rakhegi. Lock band = sabse baat. Alerts har haal mein bole jaate hain.</p>
+        <ul id="voiceList" class="docs"></ul>
+        <p id="voiceNote" class="muted small"></p>
+      </div>
+
+      <div class="box">
         <h2>Floating ki had</h2>
         <label for="sFloat">Sab accounts ki had (minus mein, jaise -200)</label>
         <input id="sFloat" type="number" step="1" inputmode="numeric">
@@ -185,14 +193,12 @@
     <section id="tab-link" class="tab" hidden>
       <div class="box">
         <h2>Naya VPS / account jodna</h2>
-        <p>VPS par <b>Naina Reporter</b> app chalao aur pehli baar yeh do cheezein daalo:</p>
-        <label>Server</label>
-        <div class="copyrow"><code id="srvUrl"></code><button data-copy="srvUrl">Copy</button></div>
+        <p>VPS par <b>Naina Reporter</b> app chalao aur pehli baar sirf yeh Hub Code daalo:</p>
         <label>Hub Code</label>
         <div class="copyrow"><code id="hubCode"></code><button data-copy="hubCode">Copy</button></div>
         <ol class="steps">
           <li>VPS par MT5 chalu rakho (jitne bhi terminal hon).</li>
-          <li><b>Naina_Reporter.exe</b> chalao → Server aur Hub Code daalo → Save.</li>
+          <li><b>Naina_Reporter.exe</b> chalao → Hub Code daalo → Save.</li>
           <li>Ghadi ke paas hara icon aa jayega. Kuch second mein account "Live" mein dikhega.</li>
         </ol>
         <p class="muted small">Doosre phone / computer par yahi app kholo aur yahi Hub Code daalo — sab jagah ek jaisa dikhega.</p>
@@ -200,7 +206,6 @@
       <div class="box">
         <h2>Is device ko hatao</h2>
         <button id="logout">Hub Code badlo / bahar niklo</button>
-        <button id="resetServer" hidden>Server ka pata badlo (Android)</button>
       </div>
       <p class="muted small" id="verInfo"></p>
     </section>
@@ -221,6 +226,6 @@
   <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=17"></script>
+<script src="/app.js?v=18"></script>
 </body>
 </html>

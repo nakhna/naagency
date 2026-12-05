@@ -1,4 +1,4 @@
-// Naina Android — Version 6
+// Naina Android — Version 18
 package com.naagency.naina
 
 import android.content.Context
@@ -11,8 +11,10 @@ object Prefs {
 
     private fun sp(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun server(c: Context): String = sp(c).getString("server", "") ?: ""
-    fun setServer(c: Context, v: String) = sp(c).edit().putString("server", v.trimEnd('/')).apply()
+    /** Hamara server — app ke andar pakka (client ko sirf Hub Code daalna hota hai, server ka koi option nahi) */
+    const val DEFAULT_SERVER = "https://naina-trade.nakhan1523.workers.dev"
+
+    fun server(@Suppress("UNUSED_PARAMETER") c: Context): String = DEFAULT_SERVER
 
     fun hub(c: Context): String = sp(c).getString("hub", "") ?: ""
     fun setHub(c: Context, v: String) = sp(c).edit().putString("hub", v).apply()

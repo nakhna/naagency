@@ -1,4 +1,4 @@
-// Naina Android — Version 17
+// Naina Android — Version 18
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -11,21 +11,26 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
-import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -42,6 +47,13 @@ class MainActivity : Activity() {
     private var engine: VoiceEngine? = null
     private var resumed = false
     private var pausedAt = 0L
+    // Server na khule to apni saaf screen (WebView ka angrezi "Webpage not available" nahi) + apne aap dobara koshish
+    private var errBox: View? = null
+    private var errInfo: TextView? = null
+    private var loadFailed = false
+    private var retryDelay = 5000L
+    private val ui = Handler(Looper.getMainLooper())
+    private val retryRun = Runnable { retryLoad() }
 
     companion object {
         private const val REQ_FILE = 10
@@ -81,7 +93,7 @@ class MainActivity : Activity() {
                 }
             }
         })
-        if (Prefs.server(this).isBlank()) showServerSetup() else showWeb()
+        showWeb() // server ka pata app ke andar pehle se hai (Prefs.DEFAULT_SERVER)
         askNotificationPermission()
     }
 
@@ -90,6 +102,7 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         startListeningIfAllowed()
+        if (loadFailed) retryLoad() // peechhe rahte server nahi khula tha — ab phir koshish
         // App wapas saamne aaya: ~5 min se zyada door raha ho to page phir swagat kare
         val away = if (pausedAt > 0) System.currentTimeMillis() - pausedAt else 0L
         web?.evaluateJavascript("window.onAndroidResume && window.onAndroidResume($away)", null)
@@ -112,44 +125,12 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        ui.removeCallbacks(retryRun)
         engine?.stop()
         AlertService.onModeChanged = null
         tts?.shutdown()
         web?.destroy()
         super.onDestroy()
-    }
-
-    // ---------- Pehli baar: server ka pata ----------
-    private fun showServerSetup() {
-        val pad = (20 * resources.displayMetrics.density).toInt()
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad * 3, pad, pad)
-            setBackgroundColor(Color.parseColor("#0f1a15"))
-            gravity = Gravity.CENTER_HORIZONTAL
-        }
-        val tvTitle = TextView(this).apply { text = "Naina"; textSize = 28f; setTextColor(Color.WHITE) }
-        val tvInfo = TextView(this).apply {
-            text = "Server ka pata daalo (jaise https://naina-trade.aapka-naam.workers.dev)"
-            setTextColor(Color.parseColor("#b5c4ba")); textSize = 15f; setPadding(0, pad, 0, pad / 2)
-        }
-        val input = EditText(this).apply {
-            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            hint = "https://…"; setText(Prefs.server(this@MainActivity))
-        }
-        val btn = Button(this).apply { text = "Aage badho" }
-        btn.setOnClickListener {
-            val v = input.text.toString().trim().trimEnd('/')
-            if (!v.startsWith("https://") && !v.startsWith("http://")) {
-                Toast.makeText(this, "https:// se shuru karo", Toast.LENGTH_LONG).show()
-            } else {
-                Prefs.setServer(this, v); showWeb()
-            }
-        }
-        box.addView(tvTitle); box.addView(tvInfo)
-        box.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        box.addView(btn)
-        setContentView(box)
     }
 
     // ---------- App ki screens (WebView) ----------
@@ -166,10 +147,14 @@ class MainActivity : Activity() {
         w.setBackgroundColor(Color.parseColor("#0f1a15"))
         w.addJavascriptInterface(Bridge(), "AndroidBridge")
         w.webViewClient = object : WebViewClient() {
-            override fun onReceivedError(view: WebView, req: android.webkit.WebResourceRequest, err: android.webkit.WebResourceError) {
-                if (req.isForMainFrame) {
-                    Toast.makeText(this@MainActivity, "Server nahi khula — internet ya pata dekho", Toast.LENGTH_LONG).show()
-                }
+            override fun onReceivedError(view: WebView, req: WebResourceRequest, err: android.webkit.WebResourceError) {
+                if (req.isForMainFrame) showLoadError(err.description?.toString() ?: "error ${err.errorCode}")
+            }
+            override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, resp: WebResourceResponse) {
+                if (req.isForMainFrame && resp.statusCode >= 500) showLoadError("server ne ${resp.statusCode} lautaya")
+            }
+            override fun onPageFinished(view: WebView, url: String?) {
+                if (!loadFailed) { errBox?.visibility = View.GONE; retryDelay = 5000L }
             }
         }
         w.webChromeClient = object : WebChromeClient() {
@@ -199,10 +184,55 @@ class MainActivity : Activity() {
             }
         }
         AlertService.onModeChanged = { m -> runOnUiThread { w.evaluateJavascript("window.onAndroidModeChanged && window.onAndroidModeChanged(${JSONObject.quote(m)})", null) } }
-        setContentView(w)
+        val root = FrameLayout(this)
+        root.addView(w, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        val eb = buildErrorBox(); eb.visibility = View.GONE; errBox = eb
+        root.addView(eb, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        loadFailed = false; retryDelay = 5000L
         w.loadUrl(Prefs.server(this) + "/")
         AlertService.start(this)
         startListeningIfAllowed()
+    }
+
+    // ---------- Server nahi khula: saaf screen, apne aap dobara koshish ----------
+    private fun buildErrorBox(): View {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad * 3, pad, pad)
+            setBackgroundColor(Color.parseColor("#0f1a15"))
+            gravity = Gravity.CENTER_HORIZONTAL
+            isClickable = true // peechhe ka page na dabe
+        }
+        val title = TextView(this).apply { text = "Naina"; textSize = 28f; setTextColor(Color.WHITE) }
+        val msg = TextView(this).apply {
+            text = "Server se judaav nahi ho pa raha.\nInternet (data / Wi-Fi) chalu hai na? Naina thodi der mein apne aap phir koshish karegi."
+            setTextColor(Color.parseColor("#d8f3ff")); textSize = 16f; setPadding(0, pad, 0, pad / 2); gravity = Gravity.CENTER
+        }
+        val info = TextView(this).apply { setTextColor(Color.parseColor("#6f93a8")); textSize = 12f; setPadding(0, 0, 0, pad); gravity = Gravity.CENTER }
+        errInfo = info
+        val retry = Button(this).apply { text = "Phir koshish karo" }
+        retry.setOnClickListener { retryDelay = 5000L; retryLoad() }
+        box.addView(title); box.addView(msg); box.addView(info); box.addView(retry)
+        return box
+    }
+
+    private fun showLoadError(reason: String) {
+        loadFailed = true
+        errInfo?.text = "Kharabi: $reason"
+        errBox?.visibility = View.VISIBLE
+        ui.removeCallbacks(retryRun)
+        ui.postDelayed(retryRun, retryDelay)
+        retryDelay = minOf(retryDelay * 2, 30000L) // 5, 10, 20, 30 sec…
+    }
+
+    private fun retryLoad() {
+        ui.removeCallbacks(retryRun)
+        val w = web ?: return
+        if (!resumed) return // app peechhe hai — saamne aane par (onResume)
+        loadFailed = false
+        w.loadUrl(Prefs.server(this) + "/")
     }
 
     override fun onBackPressed() {
@@ -272,14 +302,8 @@ class MainActivity : Activity() {
             if (hub.isBlank()) AlertService.stop(ctx) else AlertService.start(ctx)
         }
 
-        /** "Server badlo": server bhool kar pehli screen par wapas */
-        @JavascriptInterface fun resetServer() {
-            val ctx = this@MainActivity
-            AlertService.stop(ctx)
-            engine?.stop()
-            Prefs.setServer(ctx, "")
-            runOnUiThread { web?.destroy(); web = null; showServerSetup() }
-        }
+        /** Purane page ka "Server badlo" — ab server app ke andar pakka hai, isliye kuch nahi karta */
+        @JavascriptInterface fun resetServer() {}
 
         /** Baat-cheet ka jawab usi bhasha mein, ladki ki awaaz mein bolo (mode ka faisla page karta hai) */
         @JavascriptInterface fun speak(text: String, bcp47: String) {

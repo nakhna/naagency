@@ -22,7 +22,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 17
+VERSION = 18
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -30,8 +30,11 @@ CONFIG_PATH = os.path.join(APP_DIR, "config.json")
 STATE_PATH = os.path.join(APP_DIR, "state.json")
 LOG_PATH = os.path.join(APP_DIR, "reporter.log")
 
+# Hamara server — app ke andar pakka (client ko sirf Hub Code daalna hota hai)
+SERVER = "https://naina-trade.nakhan1523.workers.dev"
+
 DEFAULT_CONFIG = {
-    "server": "",            # jaise https://naina-trade.<naam>.workers.dev
+    "server": SERVER,        # pakka — config.json mein kuch bhi likha ho, yahi chalta hai
     "hub": "",               # Hub Code (app ke "Jodna" tab mein milta hai)
     "interval_sec": 5,       # har kitne second mein bheje (floating isi raftaar se jama hota hai)
     "extra_data_dirs": [],   # portable MT5 ka data folder haath se (aam taur par khaali)
@@ -382,7 +385,7 @@ class Reporter:
 
     def send(self, body):
         import requests
-        url = self.cfg["server"].rstrip("/") + "/api/ingest/" + self.cfg["hub"]
+        url = SERVER + "/api/ingest/" + self.cfg["hub"]
         r = requests.post(url, json=body, timeout=20)
         if r.status_code != 200:
             raise RuntimeError(f"server {r.status_code}: {r.text[:200]}")
@@ -398,8 +401,8 @@ class Reporter:
     def loop(self):
         while not self.stop.is_set():
             t0 = time.time()
-            if not self.cfg.get("server") or not self.cfg.get("hub"):
-                self.status, self.ok = "Server / Hub Code nahi daala", False
+            if not self.cfg.get("hub"):
+                self.status, self.ok = "Hub Code nahi daala", False
             else:
                 try:
                     if self.pending is None:
@@ -423,32 +426,25 @@ class Reporter:
 
 # ---------------------------------------------------------------- Windows UI (tray + settings)
 def settings_dialog(cfg):
-    """Server aur Hub Code daalne ki chhoti khidki."""
+    """Hub Code daalne ki chhoti khidki (server pakka hai)."""
     import tkinter as tk
     from tkinter import messagebox
 
     res = {"saved": False}
     root = tk.Tk()
     root.title(f"Naina Reporter v{VERSION} — Settings")
-    root.geometry("460x250")
-    tk.Label(root, text="Server (app ke 'Jodna' tab se copy karo)").pack(anchor="w", padx=12, pady=(12, 2))
-    e1 = tk.Entry(root, width=60)
-    e1.insert(0, cfg.get("server", ""))
-    e1.pack(padx=12, fill="x")
-    tk.Label(root, text="Hub Code").pack(anchor="w", padx=12, pady=(10, 2))
+    root.geometry("460x170")
+    tk.Label(root, text="Hub Code (Naina app ke 'Jodna' tab se copy karo)").pack(anchor="w", padx=12, pady=(14, 2))
     e2 = tk.Entry(root, width=60)
     e2.insert(0, cfg.get("hub", ""))
     e2.pack(padx=12, fill="x")
 
     def save():
-        srv, hub = e1.get().strip().rstrip("/"), e2.get().strip()
-        if not srv.startswith("http"):
-            messagebox.showerror("Naina Reporter", "Server https:// se shuru hona chahiye")
-            return
+        hub = e2.get().strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", hub):
             messagebox.showerror("Naina Reporter", "Hub Code galat hai (12–64 akshar)")
             return
-        cfg["server"], cfg["hub"] = srv, hub
+        cfg["server"], cfg["hub"] = SERVER, hub
         save_json(CONFIG_PATH, cfg)
         res["saved"] = True
         root.destroy()
@@ -499,9 +495,7 @@ def tray_icon_image(ok):
 
 
 def open_app(cfg):
-    url = cfg.get("server") or ""
-    if not url:
-        return
+    url = SERVER
     edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
     if IS_WIN and os.path.isfile(edge):
         import subprocess
@@ -512,7 +506,7 @@ def open_app(cfg):
 
 def main():
     rep = Reporter()
-    if not rep.cfg.get("server") or not rep.cfg.get("hub"):
+    if not rep.cfg.get("hub"):
         if not settings_dialog(rep.cfg):
             return
         rep.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
@@ -543,7 +537,7 @@ def main():
         pystray.MenuItem(lambda _: f"Terminal mile: {rep.terminals_seen}", None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("App kholo", lambda i, _: open_app(rep.cfg), default=True),
-        pystray.MenuItem("Server / Hub Code badlo", on_settings),
+        pystray.MenuItem("Hub Code badlo", on_settings),
         pystray.MenuItem("Windows ke saath chalu ho", on_autostart, checked=lambda _: is_autostart()),
         pystray.MenuItem("Log file kholo", lambda i, _: os.startfile(LOG_PATH) if IS_WIN else None),
         pystray.Menu.SEPARATOR,

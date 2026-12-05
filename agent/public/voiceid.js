@@ -64,13 +64,28 @@
   function loadScript(src) {
     return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("load " + src)); document.head.appendChild(s); });
   }
+  /** Model (~30 MB, do hisse) — pehli baar download, phir phone/laptop mein hi rakha (Cache) */
+  async function loadModel() {
+    const parts = ["/models/campplus.part1?v=1", "/models/campplus.part2?v=1"];
+    let cache = null;
+    try { cache = await caches.open("naina-voiceid-v1"); } catch { /* cache na ho to seedha */ }
+    const bufs = [];
+    for (const u of parts) {
+      let r = cache ? await cache.match(u) : null;
+      if (!r) { r = await fetch(u); if (!r.ok) throw new Error("model " + r.status); if (cache) { try { await cache.put(u, r.clone()); } catch { /* */ } } }
+      bufs.push(new Uint8Array(await r.arrayBuffer()));
+    }
+    const all = new Uint8Array(bufs[0].length + bufs[1].length);
+    all.set(bufs[0], 0); all.set(bufs[1], bufs[0].length);
+    return all;
+  }
   async function init() {
     if (initP) return initP;
     initP = (async () => {
       if (!window.ort) await loadScript(ORT_BASE + "ort.wasm.min.js");
       window.ort.env.wasm.wasmPaths = ORT_BASE;
       window.ort.env.wasm.numThreads = 1;
-      session = await window.ort.InferenceSession.create("/models/campplus_int8.onnx?v=1", { executionProviders: ["wasm"] });
+      session = await window.ort.InferenceSession.create(await loadModel(), { executionProviders: ["wasm"] });
       return true;
     })();
     initP.catch(() => { initP = null; });

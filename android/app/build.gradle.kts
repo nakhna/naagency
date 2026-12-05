@@ -11,15 +11,30 @@ android {
         applicationId = "com.naagency.naina"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "17"
+        versionCode = 18
+        versionName = "18"
         // Sirf aaj ke phones (APK chhoti rahe)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
+    // Har APK ek hi sign (digital mohar) se — taaki naya version purane app ke upar seedha install ho.
+    // Chaabi (naina-sign.jks) sirf is private repo mein hai; ise kabhi badalna/khona nahi, warna update nahi chadhega.
+    signingConfigs {
+        create("naina") {
+            storeFile = file("naina-sign.jks")
+            storePassword = "NainaNA-7eHLtrfAihW3i0"
+            keyAlias = "naina"
+            keyPassword = "NainaNA-7eHLtrfAihW3i0"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("naina")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("naina")
         }
     }
     compileOptions {

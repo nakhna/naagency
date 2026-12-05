@@ -1,5 +1,26 @@
 # Naina — Changelog
 
+## Version 18 — 2026-12-05 (Awaaz pehchaan + awaaz-lock; Android app ki "Webpage not available" gadbad theek)
+- **Awaaz pehchaan**: Naina baat-cheet se khud awaaz pehchaanti hai — koi alag training nahi
+  - **Sabse pehli awaaz = malik** (kul 3 malik tak); Naina pyaar se ek baar naam poochhti hai aur yaad rakhti hai, phir naam se bulati hai (misal: "Ji Noor ji")
+  - Koi nayi awaaz apna naam bataye, ya malik kisi ka parichay de ("yeh Rahul hain") to Naina uska naam aur awaaz yaad rakhti hai (mehmaan)
+  - Malik hi kisi ko malik bana sakte hain; mehmaan khud ko malik nahi bana sakta
+  - Har baat ke saath pehchaan pakki hoti jaati hai; list phone aur laptop dono par ek hi (server par)
+  - Pehchaan phone/laptop par hi hoti hai; pehli baar ~30 MB ek hi baar download (baat shuru hote hi, apne aap)
+  - Naina kabhi nahi batati ki awaaz kaise pehchaanti hai
+- **Settings → "Awaaz pehchaan"**: pehchaani awaazon ki list (👑 malik / mehmaan), har ek ke saath "Hatao"; akele malik ko hatane se pehle poochhti hai
+- **🔒 Awaaz-lock (Settings mein, jab chaho chalu/band)**: chalu ho to Naina sirf malik se baat karti hai, aur unse jinke liye malik ne kaha "inse baat karo"
+  - Misal: lock chalu, koi anjaan "Naina, gold kitna hai?" poochhe — Naina chup; aap kahein "Naina, yeh Rahul hain, inse baat karo" — Naina Rahul se baat karti hai aur unka naam-awaaz yaad rakhti hai
+  - Mehmaan ki ijazat 30 minute tak (baat chalti rahe to aage badhti hai); app band karke kholne par phir malik ki ijazat
+  - Pehchaan pakki na ho to lock mein Naina chup rehti hai (malik dobara bolein); anjaan ka jawab na sunaya jaata hai, na likha jaata hai
+  - Alerts har haal mein bole jaate hain; likh kar baat-cheet par lock nahi
+  - Lock tab tak kaam nahi karta jab tak koi malik pehchaana na gaya ho (pehli awaaz malik banti hai)
+- **Android app (naya APK)**:
+  - **Gadbad**: pehli screen par jo misal wala pata likha tha (`naina-trade.aapka-naam.workers.dev`) wahi save ho jaata tha → "Webpage not available". Ab **server ka koi option nahi** — pata app ke andar pakka hai; client sirf **Hub Code** daalta hai
+  - Internet na ho / server na khule to saaf Hindi screen ("Phir koshish karo"), aur Naina apne aap 5–30 sec mein phir koshish karti hai
+  - **Har APK ab ek hi sign se**: aage ke update purane app ke upar seedhe install honge. *Is baar ek baar purana app uninstall karna hoga* (purane APK har baar alag sign se bante the, isliye "App not installed" aata)
+- **Naina Reporter (VPS)**: server ka pata andar pakka — sirf Hub Code daalna hai; app ke "Jodna" tab mein bhi ab sirf Hub Code
+
 ## Version 17 — 2026-12-05 (Apne system ki jaankar Naina, swagat, beech mein bolo to chup)
 - **Naina apne app ki jaankar**: tabs, baat karne ka tareeqa, Mute/Meeting, saari Settings (floating had, kis par alert, magic naam, data, strategy files), naya VPS jodna, khabrein, .set file — client ko istemaal aur settings samjhati hai
   - **Gopniyata**: coding, source code, path, server/AI/service ke naam, andar ki banawat — kabhi nahi batati; poochhne par: "Yeh jaankari hamari agency N.A. Agency ke paas hai — main istemaal aur settings mein madad kar sakti hoon"

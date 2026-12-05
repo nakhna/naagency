@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 17)
+# Naina — Setup Guide (Version 18)
 
 Yeh system teen hisson mein hai:
 
@@ -60,7 +60,7 @@ Windows computer par alag app ki zaroorat nahi: wahi agent ka page Edge mein "ap
 
 **Chalana:**
 1. VPS par MT5 chalu rakho (jitne bhi terminal hon, sab apne aap mil jaayenge).
-2. `Naina_Reporter.exe` chalao, **Server** aur **Hub Code** daalo, phir **Save** dabao.
+2. `Naina_Reporter.exe` chalao, sirf **Hub Code** daalo, phir **Save** dabao. (Server ka pata Reporter ke andar pehle se hai.)
 3. Ghadi ke paas gol icon aayega: **hara** = data ja raha hai, **laal** = dikkat hai (icon par mouse rakhne se wajah dikhegi).
 4. Icon par right-click → **"Windows ke saath chalu ho"** tick karo, taake VPS restart ke baad apne aap chal jaaye.
 5. Kuch second mein app ke **Live** tab mein account dikh jaayega.
@@ -76,9 +76,10 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v17.apk` aur `Naina_Reporter_v17.exe`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v18.apk` aur `Naina_Reporter_v18.exe`) milenge. Download karo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
-5. App kholo → Server ka pata daalo → Hub Code daalo.
+   - **v18 se pehle ka Naina phone mein ho to ek baar use uninstall karo**, phir v18 install karo. (Purane APK har baar alag "sign" se bante the; v18 se sab ek hi sign se bante hain, isliye aage ke update purane app ke upar seedhe chadh jaayenge.)
+5. App kholo → sirf **Hub Code** daalo. Server ka pata app ke andar pehle se hai — koi pata type nahi karna. Internet na ho to app saaf screen dikhati hai ("Phir koshish karo") aur apne aap dobara koshish karti hai.
 6. **Notification** ki ijazat do, aur battery wale sawal par **"Allow"** do. Warna phone app ko band kar sakta hai.
 7. Upar hamesha ek chhota notification rahega ("Naina · Juda hua"). Usi par **"Meeting mode"** button hai.
 
