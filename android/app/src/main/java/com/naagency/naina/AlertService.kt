@@ -1,4 +1,4 @@
-// Naina Android — Version 19
+// Naina Android — Version 25
 package com.naagency.naina
 
 import android.app.Notification
@@ -91,6 +91,9 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
                 VoicePick.askInstallOnce(this, "en-IN")
                 notifyText("Voice not found", "Please install the English (India) voice in Text-to-speech settings", CH_NOTIFY)
             }
+            // Bolne ki raftaar pakki "normal" se thodi dheemi — phone ki apni (tez) setting par na chale
+            t.setSpeechRate(0.9f)
+            t.setPitch(1.0f)
             ttsReady = true
         }
     }
@@ -190,7 +193,12 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
         val voice = Prefs.mode(this) == Prefs.MODE_VOICE && !quiet
         notifyText(titleFor(kind), text, if (voice) CH_VOICE else CH_NOTIFY)
         if (voice && ttsReady) {
-            tts?.speak(text, TextToSpeech.QUEUE_ADD, null, "a${System.currentTimeMillis()}")
+            val t = tts ?: return
+            val id = System.currentTimeMillis()
+            // Speaker / awaaz ka rasta der se jaagta hai — pehle 0.4 sec khamoshi, taaki shuru ke shabd kat kar
+            // jhatke se tez na lagein; kai alert ek saath aayen to beech mein bhi chhota sa vakfa
+            t.playSilentUtterance(if (t.isSpeaking) 350L else 400L, TextToSpeech.QUEUE_ADD, "s$id")
+            t.speak(text, TextToSpeech.QUEUE_ADD, null, "a$id")
         }
     }
 

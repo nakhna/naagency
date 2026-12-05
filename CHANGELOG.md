@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 25 — 2026-12-06 (Phone: alert ki awaaz normal raftaar mein)
+- Alert (notification) bolte waqt awaaz bahut tez / jhatke se shuru hoti lagti thi
+  - Bolne ki raftaar ab pakki: normal se thodi dheemi (0.9) — phone ki apni TTS raftaar setting par nahi chalti
+  - Har alert se pehle 0.4 sec khamoshi: speaker jaagne mein jo shuru ke shabd kat-te the (aur awaaz jhatke se tez lagti thi), woh ab nahi
+  - Kai alert ek saath aayen to beech mein chhota vakfa — ek ke upar ek bhaagte hue nahi bolte
+- Sirf APK badla (v25) — purane app ke upar seedha install
+
 ## Version 24 — 2026-12-06 (Phone: doosre app / settings se lautne par Naina atki nahi rehti)
 - **Gadbad**: app se bahar (doosra app, phone ki settings, minimize) jaakar lautne par Naina "Naina" sunne ke baad bhi jawab nahi deti thi
   - Wajah: bahar jaate waqt Naina bol rahi ho to "Naina bol rahi hai" ki haalat atki reh jaati thi — mic us dauraan sunta hi nahi (taaki apni awaaz na sune), isliye lautne ke baad bhi bahra rehta tha. Kabhi purana mic chhoot-ne se pehle naya khulne ki koshish bhi fail hoti thi
