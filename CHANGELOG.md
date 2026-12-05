@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 11 — 2026-12-05 (Tezi: judaav hamesha taiyaar — Jarvis jaisa)
+- **Gemini ka baat-cheet wala judaav pehle se khula** rehta hai jab app saamne ho aur Mute na ho — "Naina" bolte hi naya judaav banane ke 3–4 sec bach gaye; jawab ~1 sec mein (jaanch: aapke chup hone ke 1.1 sec baad awaaz)
+  - Baat khatam (10 sec khamoshi) hone par bhi judaav khula rehta hai — agli baar bhi turant; ~8 min baad apne aap naya
+  - Baat shuru hote hi Naina ko abhi ka taaza data (accounts, floating, trades, alerts, aaj ka saar, bhasha) diya jaata hai — purana data nahi bolti
+  - "Chup hue" ko jaldi pakadna: END_SENSITIVITY_HIGH + 0.6 sec (Google ke "prewarmed Live" project aur Ultron se seekha)
+- **Bolne wala judaav bhi pehle se taiyaar** (alerts aur likhe jawab): bolna ~0.5 sec mein shuru (pehle ~2.5 sec); har baat apne saaf judaav par, bolte hi agla taiyaar
+- Mute / Meeting mode / app peechhe = judaav band (battery aur muft had bachane ke liye)
+
 ## Version 10 — 2026-12-05 (Windows: aadhi screen Naina, saath mein chat aur report)
 - **Windows/bada screen ka naya bantwara**: baayein **aadhi screen mein Naina ka gola**; daayein upar **baat-cheet**, daayein neeche **report** — teeno hamesha saath chalte hain
 - Report hisse mein teen cheezein ek saath, apne aap taaza:
