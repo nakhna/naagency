@@ -1,5 +1,14 @@
 # Naina — Changelog
 
+## Version 14 — 2026-12-05 (Khabrein + Search)
+- **Din mein pehli baar app khulne par aaj ki headlines (Hindi)** — Desh-duniya (current affairs), Sona (gold), Dollar, Pound, Euro, aur aaj ke bade aankde (US/UK/Euro: CPI, NFP, GDP, PMI, byaaj dar — aaya ho to asli aankda + anumaan, aana ho to samay)
+  - Har device par din mein ek baar (phone aur laptop dono); baat-cheet log mein bhi likhi aati hai
+  - Browser mein awaaz chalu na ho to pehle click par sunati hai; Meeting mode mein sirf likhi
+- **Beech mein nayi badi khabar ya aankda** — har 10 min jaanch (sirf jab koi app khuli ho); naya mila to Hindi mein bolti hai ("Nayi khabar …"), Alerts mein 📰 KHABAR ke saath; pehle batayi khabar dobara nahi
+- **Search**: baat-cheet (awaaz aur likh kar dono) mein koi bhi khabar, bhav, aankda ya taaza jaankari poochho — Naina Google Search se dhoondh kar batati hai; kisi khabar ka detail poochho to detail mein
+- Naina ko aaj ki khabrein yaad rehti hain (headlines ke baad "is khabar ka detail batao" kaam karta hai)
+- Alerts ke filter mein "Khabar"
+
 ## Version 13 — 2026-12-05 (Laptop par dheemi awaaz ki asli wajah theek)
 - Wajah mili: page par "Awaaz chalu karo" dabaya nahi gaya tha — isliye "Naina" wala sunna aur tez seedhi baat band thi, aur 🎤 button purane dheeme tareeqe (awaaz → likhna → jawab → bolna, 7+ sec) se chal raha tha
 - **🎤 button ab seedhi tez baat (Gemini Live) shuru karta hai** — awaaz/mic band ho to khud chalu karke; jawab ~1 sec mein, saath saath likha hua

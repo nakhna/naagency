@@ -1,9 +1,9 @@
-// Naina app — Version 13
+// Naina app — Version 14
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -85,11 +85,19 @@ function onMsg(m) {
     case "snapshot":
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
-      renderAll(); hudToday(); break;
+      // Aaj beech mein aayi khabrein alerts ke saath (kind "news")
+      S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
+      if (NEWS.brief) S.chat.push(NEWS.brief.msg); // reconnect par aaj ki headlines log mein bani rahein
+      renderAll(); hudToday(); newsMaybeBrief(); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
     case "alert":
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
       renderAlerts(); announce(m.alert); hudTodaySoon(); break;
+    case "news_brief": newsShowBrief(m); break;
+    case "news":
+      for (const n of m.items || []) { const a = newsAsAlert(n); S.alerts.unshift(a); newsAnnounce(a); }
+      if (S.alerts.length > 300) S.alerts.length = 300;
+      renderAlerts(); break;
     case "settings": S.settings = m.settings; renderSettings(); renderLive(); break;
     case "docs": S.docs = m.docs; renderDocs(); break;
     case "summary": if (!S.days.includes(m.day)) { S.days.unshift(m.day); renderDays(); } break;
@@ -118,6 +126,37 @@ function onMsg(m) {
       break;
     case "chat_cleared": S.chat = []; renderChat(); break;
     case "thinking": $("thinking").hidden = !m.on; hudUpdate(); break;
+  }
+}
+
+// ---------- Khabrein (Hindi): din mein pehli baar khulne par headlines; beech mein nayi badi khabar / aankda ----------
+const NEWS = { asked: false, brief: null, pending: "" };
+const NEWS_TOPIC = { current: "Desh-duniya", gold: "Sona", usd: "Dollar", gbp: "Pound", eur: "Euro", data: "Aankde" };
+function newsLine(n) { return `${NEWS_TOPIC[n.topic] || "Khabar"}: ${n.headline}${n.figure ? " (" + n.figure + ")" : ""}${n.time && !n.figure ? " — " + n.time : ""}`; }
+function newsAsAlert(n) { return { id: "n" + n.ts + Math.random().toString(36).slice(2, 5), ts: n.ts, account: "", kind: "news", text: newsLine(n) }; }
+/** Is device par aaj pehli baar khula? Tab headlines maango */
+function newsMaybeBrief() {
+  if (NEWS.asked || !(S.ai && S.ai.gemini) || store.get("newsDay", "") === todayStr()) return;
+  NEWS.asked = true;
+  sendWs({ t: "news_brief" });
+}
+function newsShowBrief(m) {
+  if (!m.items || !m.items.length) { NEWS.asked = false; return; } // nahi mili — agli baar phir koshish
+  store.set("newsDay", todayStr());
+  const text = m.items.map(newsLine).join("\n");
+  const msg = { role: "assistant", text: "📰 Aaj ki khaas khabrein\n" + text, model: "Naina · Khabrein (Google Search)", ts: Date.now(), live: true };
+  NEWS.brief = { msg, items: m.items };
+  S.chat.push(msg); renderChat();
+  if (S.mode !== "voice") { toast("Aaj ki khabrein Baat-cheet mein"); return; }
+  const say = "Aaj ki khaas khabrein. " + m.items.map((n) => newsLine(n).replace(/\s*\(([^)]*)\)/, ", $1")).join(". ");
+  if (!isAndroid && !S.voiceUnlocked) { NEWS.pending = say; toast("Aaj ki khabrein taiyaar — page par click karte hi sunaungi"); }
+  else speak(say, "hi-IN");
+}
+function newsAnnounce(a) {
+  toast("📰 " + a.text);
+  if (S.mode === "voice" && (isAndroid || S.voiceUnlocked)) speak("Nayi khabar. " + a.text, "hi-IN");
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+    try { new Notification("Naina · Khabar", { body: a.text, tag: a.id, silent: S.mode === "voice" }); } catch { /* */ }
   }
 }
 
@@ -320,6 +359,7 @@ function liveOpen() {
       // Aap ~0.55 sec chup hue = aapki baat poori (END_SENSITIVITY_HIGH = khamoshi jaldi pakdo) — aapke Mark-LVI Jarvis jaisi setting
       realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 550, prefixPaddingMs: 150 } },
       inputAudioTranscription: {}, outputAudioTranscription: {},
+      tools: [{ googleSearch: {} }], // khabar / bhav / aankde — baat ke beech Google Search
     } }));
     ws.onmessage = async (e) => {
       let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch { return; }
@@ -360,7 +400,8 @@ function liveCtxMsg() {
   const alerts = S.alerts.slice(0, 8).map((a) => `${hm(a.ts)} ${a.text}`).join("\n");
   const text = `[TAAZA DATA — abhi ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}. Sirf jaankari ke liye: iska jawab mat do, user ki baat ka intezaar karo.]\n`
     + `Baat-cheet ki bhasha abhi: ${LANG_NATIVE[S.chatLang] || "हिन्दी"} (${S.chatLang || "hi"}) — isi mein jawab do (doosri bhasha par pehle poochhne wala qaida waisa hi).\n`
-    + `Accounts abhi: ${JSON.stringify(accounts)}\n` + (LIVE.today ? `Aaj ka saar: ${JSON.stringify(LIVE.today)}\n` : "") + (alerts ? `Haal ke alerts:\n${alerts}` : "");
+    + `Accounts abhi: ${JSON.stringify(accounts)}\n` + (LIVE.today ? `Aaj ka saar: ${JSON.stringify(LIVE.today)}\n` : "") + (alerts ? `Haal ke alerts aur khabrein:\n${alerts}\n` : "")
+    + (NEWS.brief ? `Aaj ki headlines (user ko sunayi ja chuki): ${NEWS.brief.items.map(newsLine).join(" | ")}` : "");
   return JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: false } });
 }
 function liveText(s, key, tr) {
@@ -558,6 +599,7 @@ function unlockAudio() {
   S.voiceUnlocked = true; $("unlock").hidden = true;
   gemAudioCtx();
   startListening();
+  if (NEWS.pending) { const t = NEWS.pending; NEWS.pending = ""; speak(t, "hi-IN"); } // aaj ki khabrein jo ruki thi
 }
 $("unlockBtn").onclick = () => {
   unlockAudio();
@@ -1180,7 +1222,7 @@ function renderHudAlerts() {
   if (!WIDE.matches) return;
   const name = (id) => S.accounts.get(id)?.name || id;
   const hm = (ts) => new Date(ts * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  $("hudAlerts").innerHTML = S.alerts.slice(0, 20).map((a) => `<li class="${esc(a.kind)}"><span class="t">${hm(a.ts)} · ${esc(name(a.account))}</span>${esc(a.text)}</li>`).join("")
+  $("hudAlerts").innerHTML = S.alerts.slice(0, 20).map((a) => `<li class="${esc(a.kind)}"><span class="t">${hm(a.ts)} · ${a.kind === "news" ? "📰 KHABAR" : esc(name(a.account))}</span>${esc(a.text)}</li>`).join("")
     || '<li class="muted">Abhi koi alert nahi.</li>';
 }
 

@@ -1,4 +1,4 @@
-/* Naina — Version 10 · HUD (Jarvis jaisa) interface */
+/* Naina — Version 14 · HUD (Jarvis jaisa) interface */
 :root{color-scheme:dark;
 --bg:#040a12;--bg2:#06111c;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--line2:#1b4a6b;
 --cy:#22d3ee;--cy2:#67e8f9;--acc:#22d3ee;--green:#34f5a0;--red:#ff3b5c;--amber:#fbbf24;--top:#030810;
@@ -248,3 +248,4 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .mini li.error,.mini li.float{border-left-color:var(--red)}.mini li.mt5{border-left-color:var(--amber)}.mini li.open{border-left-color:var(--cy)}.mini li.close{border-left-color:var(--green)}
 .mini .t{display:block;font-family:var(--mono);font-size:10px;color:var(--soft);letter-spacing:.04em}
 @media (min-width:1100px){#aiInfo,#chatLang,#listenInfo{display:none}} /* Windows: yahi baatein gole ke neeche (AI CORE / AWAAZ / BHASHA) dikhti hain */
+.alist li.news,.mini li.news{border-left-color:#a78bfa}

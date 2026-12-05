@@ -1,5 +1,5 @@
 // Naina — AI se jawab: pehle Gemini, free khatam ho to Workers AI
-// Version 6
+// Version 14
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -34,6 +34,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[]): Promi
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
+      tools: [{ google_search: {} }], // khabar / bhav / taaza jaankari ke liye Google Search (zaroorat ho tabhi)
       generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
     }),
   });

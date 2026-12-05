@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 13;
+const VERSION = 14;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -22,6 +22,13 @@ interface Env {
   GEMINI_LIVE_MODEL?: string; // saaf awaaz ke liye (Jarvis jaisa), jaise "gemini-3.8-live"
   GEMINI_VOICE?: string; // Gemini ki ladki ki awaaz, jaise "Kore"
   ASSETS?: Fetcher;
+}
+
+interface NewsItem {
+  topic: string; // current | gold | usd | gbp | eur | data
+  headline: string; // Hindi, ek line
+  figure?: string; // aankda (jaise "US CPI 3.1%, anumaan 3.0%")
+  time?: string; // IST
 }
 
 // ---------- Settings ----------
@@ -172,6 +179,8 @@ export class MonitorHub extends Agent<Env> {
     // Har minute: data ruka / MT5 band check. Roz raat: saar + safai.
     await this.scheduleEvery(60, "minuteCheck");
     await this.scheduleEvery(15 * 60, "dailyCheck");
+    // Har 10 min: nayi badi khabar / aankda (sirf jab koi app khuli ho)
+    await this.scheduleEvery(10 * 60, "newsCheck");
   }
 
   // ---------- Chhote madadgar ----------
@@ -601,6 +610,7 @@ export class MonitorHub extends Agent<Env> {
       chat: chat.reverse(),
       ai: { gemini: !!this.env.GEMINI_API_KEY, workers: !!this.env.AI },
       chatLang: this.langState().locked,
+      news: this.newsToday().items, // aaj beech mein aayi khabrein (alerts ke saath dikhti hain)
     });
   }
 
@@ -660,6 +670,11 @@ export class MonitorHub extends Agent<Env> {
       case "live_token":
         this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
         break;
+      case "news_brief": {
+        const b = await this.newsBrief();
+        this.send(c, { t: "news_brief", ...b });
+        break;
+      }
       case "live_turn":
         await this.liveTurn(String(m.user || "").slice(0, 4000), String(m.assistant || "").slice(0, 8000));
         break;
@@ -730,6 +745,108 @@ export class MonitorHub extends Agent<Env> {
     } catch (e) {
       return { error: "failed", detail: `network ${String(e).slice(0, 120)}` };
     }
+  }
+
+  // ---------- Khabrein: aaj ki headlines, beech mein nayi badi khabar / aankde (Google Search se) ----------
+  private nowIST(): { day: string; time: string } {
+    const s = this.settings();
+    const d = new Date(Date.now() + s.tzOffsetMin * 60000);
+    return { day: d.toISOString().slice(0, 10), time: d.toISOString().slice(11, 16) };
+  }
+
+  /** Gemini + Google Search se khabrein; jawab sirf JSON list. Galti par null. */
+  private async newsAsk(prompt: string): Promise<NewsItem[] | null> {
+    if (!this.env.GEMINI_API_KEY) return null;
+    const model = this.env.GEMINI_MODEL || "gemini-3.6-flash";
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": this.env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }],
+          generationConfig: { temperature: 0.2, maxOutputTokens: 2048 },
+        }),
+      });
+      if (!r.ok) return null;
+      const d = (await r.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+      const text = (d.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+      const a = text.indexOf("["), b = text.lastIndexOf("]");
+      if (a < 0 || b <= a) return [];
+      const arr = JSON.parse(text.slice(a, b + 1)) as NewsItem[];
+      return (Array.isArray(arr) ? arr : [])
+        .filter((x) => x && typeof x.headline === "string" && x.headline.trim())
+        .slice(0, 14)
+        .map((x) => ({ topic: String(x.topic || "current").slice(0, 12), headline: String(x.headline).slice(0, 220), figure: x.figure ? String(x.figure).slice(0, 120) : undefined, time: x.time ? String(x.time).slice(0, 20) : undefined }));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Aaj ki headlines (Hindi): current affairs, gold, USD/GBP/EUR, aaj ke bade aankde. ~45 min tak wahi (doosre device ke liye bhi) */
+  private async newsBrief(): Promise<{ day: string; ts: number; items: NewsItem[]; error?: string }> {
+    const { day, time } = this.nowIST();
+    try {
+      const c = JSON.parse(this.kvGet("news_brief") || "null") as { day: string; ts: number; items: NewsItem[] } | null;
+      if (c && c.day === day && Date.now() - c.ts < 45 * 60000 && c.items.length) return c;
+    } catch { /* naya lao */ }
+    const items = await this.newsAsk(
+      `Tum ek news desk ho. Google Search se aaj (${day}, abhi ${time} IST) ki sabse taaza khabrein dhoondo. Sirf ek JSON array lautao, aur kuch nahi.\n` +
+      `Topic: "current" = Bharat aur duniya ke 2 sabse bade current affairs; "gold" = sona/XAUUSD ki 1–2 khaas khabar (bhav ki chaal ho to uske saath); ` +
+      `"usd", "gbp", "eur" = in currencies par asar daalne wali 1 khaas khabar har ek; "data" = aaj ke US/UK/Eurozone ke bade aarthik aankde (CPI, NFP, GDP, PMI, byaaj dar, berozgari) — jo aa chuke hain unka asli aankda (aur anumaan) "figure" mein, jo aane wale hain unka samay "time" mein.\n` +
+      `Har item: {"topic": "...", "headline": "Hindi mein ek line, 18 shabd tak, Devanagari lipi mein", "figure": "aankda ho to (jaise 'US CPI 3.1%, anumaan 3.0%')", "time": "IST samay agar pata ho"}. Aaj se purani khabar mat do.`,
+    );
+    if (!items) return { day, ts: Date.now(), items: [], error: "news_failed" };
+    const out = { day, ts: Date.now(), items };
+    if (items.length) this.kvSet("news_brief", JSON.stringify(out));
+    return out;
+  }
+
+  /** Aaj beech mein aayi khabrein (din badla to khaali) */
+  private newsToday(): { day: string; items: Array<NewsItem & { ts: number }> } {
+    const { day } = this.nowIST();
+    try {
+      const t = JSON.parse(this.kvGet("news_today") || "null") as { day: string; items: Array<NewsItem & { ts: number }> } | null;
+      if (t && t.day === day) return t;
+    } catch { /* */ }
+    return { day, items: [] };
+  }
+
+  /** Har 10 min: pichhle ~30 min mein koi nayi BADI khabar ya aankda? Sirf jab koi app khuli ho (muft had bachao) */
+  async newsCheck() {
+    if (!this.env.GEMINI_API_KEY) return;
+    let open = 0;
+    for (const _c of this.getConnections()) { open++; break; }
+    if (!open) return;
+    const { day, time } = this.nowIST();
+    const today = this.newsToday();
+    let brief: NewsItem[] = [];
+    try { const b = JSON.parse(this.kvGet("news_brief") || "null"); if (b && b.day === day) brief = b.items || []; } catch { /* */ }
+    const told = [...brief, ...today.items].map((x) => x.headline).slice(-40);
+    const items = await this.newsAsk(
+      `Google Search se pichhle 30 minute (abhi ${time} IST, ${day}) mein aayi sirf NAYI aur BADI khabar dhoondo jo inme se kisi se judi ho: sona/gold, US dollar, British pound, Euro, ya bada current affair (Bharat/duniya); ` +
+      `aur US/UK/Eurozone ke bade aarthik aankde jo abhi jaari hue (asli aankda aur anumaan zaroor do).\n` +
+      `Ye pehle hi bataya ja chuka hai — inhe ya inki milti-julti khabar dobara mat do: ${JSON.stringify(told)}\n` +
+      `Kuch naya aur bada na ho to sirf [] lautao. Format: JSON array [{"topic": "current|gold|usd|gbp|eur|data", "headline": "Hindi, Devanagari, ek line", "figure": "aankda ho to", "time": "IST"}]. Aur kuch mat likho.`,
+    );
+    if (!items || !items.length) return;
+    const seen = new Set(told.map((h) => h.replace(/\s+/g, " ").trim().toLowerCase()));
+    const fresh = items.filter((x) => !seen.has(x.headline.replace(/\s+/g, " ").trim().toLowerCase())).slice(0, 4)
+      .map((x) => ({ ...x, ts: Math.floor(Date.now() / 1000) }));
+    if (!fresh.length) return;
+    today.items.push(...fresh);
+    if (today.items.length > 60) today.items = today.items.slice(-60);
+    this.kvSet("news_today", JSON.stringify(today));
+    this.all({ t: "news", items: fresh });
+  }
+
+  /** AI ke liye: aaj ki khabrein (headlines + beech wali) */
+  private newsForPrompt(): string {
+    const { day } = this.nowIST();
+    const lines: string[] = [];
+    try { const b = JSON.parse(this.kvGet("news_brief") || "null"); if (b && b.day === day) for (const x of b.items) lines.push(`[${x.topic}] ${x.headline}${x.figure ? " — " + x.figure : ""}`); } catch { /* */ }
+    for (const x of this.newsToday().items) lines.push(`[${x.topic}] ${x.headline}${x.figure ? " — " + x.figure : ""}`);
+    return lines.join("\n");
   }
 
   // ---------- Seedhi awaaz wali baat-cheet (Gemini Live) ----------
@@ -932,6 +1049,7 @@ export class MonitorHub extends Agent<Env> {
       "Jawab chhota aur saaf do, kyunki yeh bol kar bhi sunaya jaayega: lambi tables, markdown ke nishaan (*, #, |) mat use karo, seedhe vakya likho (sirf .set file ka ```set block iska apvaad hai). Naya shabd aaye to uska matlab misal ke saath batao.",
       "ZAROORI QAIDA: Tum MT5 mein kuch nahi badal sakte — na trade kholna/kaatna, na EA band karna, na settings badalna. Sirf data dekh kar batao aur salaah do. Kabhi mat kaho ki tumne MT5 mein kuch kar diya.",
       "Salaah data par tikii honi chahiye; andaza ho to saaf kaho ki yeh andaza hai. Data na ho to seedha bolo ki data nahi hai.",
+      "KHABAR / SEARCH: koi khabar, bhav, aankda (CPI, NFP, byaaj dar), current affair ya koi bhi taaza baat poochhi jaaye to Google Search se dhoondh kar batao — aankde ke saath, aur kahan se mila (source) chhota sa bolo. Kisi khabar ka detail maanga jaaye to detail mein batao. Andaza ko khabar mat banao.",
       ".set file sirf tab banao jab user saaf kahe (jaise 'set file bana do'). Tab neeche diye preset ke input naam hi use karo, poori file MT5 .set format (Naam=Value har line) mein ek ```set code block mein do, aur upar batao kaun se input badle aur kyun. User ise khud MT5 mein lagayega.",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today}. Paisa account currency mein.`,
       "\n## Accounts abhi\n" + JSON.stringify(accounts),
@@ -941,6 +1059,7 @@ export class MonitorHub extends Agent<Env> {
       "\n## Aaj ki trades (naye pehle; entry in=lagi, out=kati)\n" + JSON.stringify(trades),
       "\n## Aaj ki error wali log lines\n" + errLogs.join("\n"),
       "\n## Strategy (magic) ke naam\n" + JSON.stringify(s.magicNames),
+      (() => { const n = this.newsForPrompt(); return n ? "\n## Aaj ki khabrein (user ko headlines sunayi ja chuki hain; detail poochhe to Search se aur dhoondho)\n" + n : ""; })(),
       presets.length ? "\n## Haal ki .set files (EA ke inputs)\n" + presets.map((p) => `--- ${p.account} / ${p.name}\n${String(p.content).slice(0, 12000)}`).join("\n") : "",
       docText ? "\n## Strategy ki jaankari (user ne di — EA ke qaide, SSD waghera)" + docText : "",
     ].join("\n");
