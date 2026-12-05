@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 6;
+const VERSION = 7;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -700,14 +700,20 @@ export class MonitorHub extends Agent<Env> {
           liveConnectConstraints: { model: `models/${model}`, config: { responseModalities: ["AUDIO"] } },
         }),
       });
-      const d = (await r.json().catch(() => ({}))) as { name?: string; error?: { status?: string } };
+      const d = (await r.json().catch(() => ({}))) as { name?: string; error?: { status?: string; message?: string } };
       if (!r.ok || !d.name) {
         const st = d.error?.status || "";
-        return { error: r.status === 429 || st === "RESOURCE_EXHAUSTED" ? "quota" : r.status === 401 || r.status === 403 ? "key" : "failed" };
+        // detail: Google ki asli wajah (sirf status + chhota sandesh; key kabhi nahi)
+        const detail = `${r.status} ${st} ${(d.error?.message || "").slice(0, 200)}`.trim();
+        this.kvSet("live:last_error", detail);
+        return {
+          error: r.status === 429 || st === "RESOURCE_EXHAUSTED" ? "quota" : r.status === 401 || r.status === 403 ? "key" : "failed",
+          detail,
+        };
       }
       return { token: d.name, model, voice: this.env.GEMINI_VOICE || "Kore" };
-    } catch {
-      return { error: "failed" };
+    } catch (e) {
+      return { error: "failed", detail: `network ${String(e).slice(0, 120)}` };
     }
   }
 

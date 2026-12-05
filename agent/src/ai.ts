@@ -26,7 +26,7 @@ function isQuotaOrUnavailable(status: number, body: string): boolean {
 }
 
 async function askGemini(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
-  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = env.GEMINI_MODEL || "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
     method: "POST",

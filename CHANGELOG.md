@@ -1,5 +1,10 @@
 # Naina — Changelog
 
+## Version 7 — 2026-12-05 (Gemini key lagi + model sudhaar)
+- Gemini key server (Cloudflare) par lag gayi — ab baat-cheet Gemini se, Workers AI sirf zaroorat par
+- Baat-cheet ka model `gemini-2.5-flash` Google ne band kar diya tha → ab `gemini-3.6-flash`
+- Awaaz ka token na mile to app ko Google ki asli wajah bhi milti hai (sirf code + chhota sandesh, key kabhi nahi) — galti pakadna aasaan
+
 ## Version 6 — 2026-12-05 (Jarvis jaisi saaf awaaz: Gemini Live)
 - **Saaf, insaan jaisi ladki ki awaaz** — Jarvis wala tareeqa: text Gemini Live ko jaata hai, Gemini bolkar audio bhejta hai, app chalati hai. Windows, browser aur Android (app khuli ho tab) sab mein ek jaisi; device ki awaaz ki zaroorat nahi
   - Baat-cheet ke jawab, "Ji, boliye", aur alerts (app khuli ho tab) — sab Gemini awaaz mein, usi bhasha ke uchcharan ke saath

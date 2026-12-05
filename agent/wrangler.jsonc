@@ -14,7 +14,7 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MonitorHub"] }],
   "vars": {
-    "GEMINI_MODEL": "gemini-2.5-flash",
+    "GEMINI_MODEL": "gemini-3.6-flash",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     // Saaf awaaz (Jarvis jaisi): Gemini Live model aur ladki ki awaaz
     "GEMINI_LIVE_MODEL": "gemini-3.8-live",
