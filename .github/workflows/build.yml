@@ -1,0 +1,63 @@
+# Naina v2 — GitHub par apne aap Android APK aur Windows EXE banata hai
+# Branch "naina-build" par push hote hi chalta hai (ya Actions -> "Build Naina" -> Run workflow).
+# Bani hui files branch "naina-apps" mein rakhi jaati hain (aur Artifacts mein bhi).
+name: Build Naina
+on:
+  workflow_dispatch:
+  push:
+    branches: [naina-build]
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+      - name: APK banao
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Naina_APK
+          path: android/app/build/outputs/apk/debug/*.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: EXE banao
+        working-directory: reporter
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m PyInstaller --noconfirm --onefile --noconsole --name Naina_Reporter --icon icon.ico naina_reporter.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Naina_Reporter_EXE
+          path: reporter/dist/Naina_Reporter.exe
+
+  publish:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Apps branch mein daalo
+        run: |
+          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v2.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.exe pub/Naina_Reporter_v2.exe
+          cd pub && git init -q && git checkout -q -b naina-apps
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -A && git commit -qm "Naina v2 apps (${GITHUB_SHA::7})"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" naina-apps

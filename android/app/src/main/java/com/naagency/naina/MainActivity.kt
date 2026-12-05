@@ -1,0 +1,245 @@
+// Naina Android — Version 2
+package com.naagency.naina
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.PowerManager
+import android.provider.MediaStore
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.view.Gravity
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
+import java.util.Locale
+
+class MainActivity : Activity() {
+
+    private var web: WebView? = null
+    private var fileCb: ValueCallback<Array<Uri>>? = null
+    private var tts: TextToSpeech? = null
+
+    companion object {
+        private const val REQ_FILE = 10
+        private const val REQ_SPEECH = 11
+        private const val REQ_NOTIF = 12
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        tts = TextToSpeech(this) { s -> if (s == TextToSpeech.SUCCESS) tts?.language = Locale("hi", "IN") }
+        if (Prefs.server(this).isBlank()) showServerSetup() else showWeb()
+        askNotificationPermission()
+    }
+
+    override fun onDestroy() {
+        AlertService.onModeChanged = null
+        tts?.shutdown()
+        web?.destroy()
+        super.onDestroy()
+    }
+
+    // ---------- Pehli baar: server ka pata ----------
+    private fun showServerSetup() {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad * 3, pad, pad)
+            setBackgroundColor(Color.parseColor("#0f1a15"))
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val tvTitle = TextView(this).apply { text = "Naina"; textSize = 28f; setTextColor(Color.WHITE) }
+        val tvInfo = TextView(this).apply {
+            text = "Server ka pata daalo (jaise https://naina-trade.aapka-naam.workers.dev)"
+            setTextColor(Color.parseColor("#b5c4ba")); textSize = 15f; setPadding(0, pad, 0, pad / 2)
+        }
+        val input = EditText(this).apply {
+            setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            hint = "https://…"; setText(Prefs.server(this@MainActivity))
+        }
+        val btn = Button(this).apply { text = "Aage badho" }
+        btn.setOnClickListener {
+            val v = input.text.toString().trim().trimEnd('/')
+            if (!v.startsWith("https://") && !v.startsWith("http://")) {
+                Toast.makeText(this, "https:// se shuru karo", Toast.LENGTH_LONG).show()
+            } else {
+                Prefs.setServer(this, v); showWeb()
+            }
+        }
+        box.addView(tvTitle); box.addView(tvInfo)
+        box.addView(input, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(btn)
+        setContentView(box)
+    }
+
+    // ---------- App ki screens (WebView) ----------
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun showWeb() {
+        val w = WebView(this)
+        web = w
+        w.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+        w.setBackgroundColor(Color.parseColor("#0f1a15"))
+        w.addJavascriptInterface(Bridge(), "AndroidBridge")
+        w.webViewClient = object : WebViewClient() {
+            override fun onReceivedError(view: WebView, req: android.webkit.WebResourceRequest, err: android.webkit.WebResourceError) {
+                if (req.isForMainFrame) {
+                    Toast.makeText(this@MainActivity, "Server nahi khula — internet ya pata dekho", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCb?.onReceiveValue(null)
+                fileCb = cb
+                return try {
+                    startActivityForResult(params.createIntent(), REQ_FILE); true
+                } catch (e: Exception) {
+                    fileCb = null; false
+                }
+            }
+        }
+        AlertService.onModeChanged = { m -> runOnUiThread { w.evaluateJavascript("window.onAndroidModeChanged && window.onAndroidModeChanged(${JSONObject.quote(m)})", null) } }
+        setContentView(w)
+        w.loadUrl(Prefs.server(this) + "/")
+        AlertService.start(this)
+    }
+
+    override fun onBackPressed() {
+        val w = web
+        if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
+    }
+
+    @Deprecated("Activity result")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        when (requestCode) {
+            REQ_FILE -> {
+                fileCb?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode, data))
+                fileCb = null
+            }
+            REQ_SPEECH -> {
+                val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
+                if (resultCode == RESULT_OK && text.isNotBlank()) {
+                    web?.evaluateJavascript("window.onAndroidSpeech && window.onAndroidSpeech(${JSONObject.quote(text)})", null)
+                }
+            }
+        }
+    }
+
+    // ---------- Ijazatein ----------
+    private fun askNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        } else askBatteryOnce()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_NOTIF) askBatteryOnce()
+    }
+
+    /** Phone battery bachane ke liye app ko band na kare — ek baar poochho */
+    @SuppressLint("BatteryLife")
+    private fun askBatteryOnce() {
+        if (Prefs.askedBattery(this)) return
+        Prefs.setAskedBattery(this)
+        val pm = getSystemService(PowerManager::class.java)
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    // ---------- Web page se baat ----------
+    inner class Bridge {
+        @JavascriptInterface fun getMode(): String = Prefs.mode(this@MainActivity)
+
+        @JavascriptInterface fun setMode(m: String) {
+            Prefs.setMode(this@MainActivity, m)
+            AlertService.start(this@MainActivity) // status notification taaza
+            if (m == Prefs.MODE_NOTIFY) tts?.stop()
+        }
+
+        @JavascriptInterface fun setConfig(origin: String, hub: String) {
+            val ctx = this@MainActivity
+            Prefs.setHub(ctx, hub)
+            if (hub.isBlank()) AlertService.stop(ctx) else AlertService.start(ctx)
+        }
+
+        /** "Server badlo": server bhool kar pehli screen par wapas */
+        @JavascriptInterface fun resetServer() {
+            val ctx = this@MainActivity
+            AlertService.stop(ctx)
+            Prefs.setServer(ctx, "")
+            runOnUiThread { web?.destroy(); web = null; showServerSetup() }
+        }
+
+        @JavascriptInterface fun testVoice(text: String) {
+            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "test")
+        }
+
+        @JavascriptInterface fun startListening() {
+            runOnUiThread {
+                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+                    .putExtra(RecognizerIntent.EXTRA_PROMPT, "Poochho…")
+                try {
+                    startActivityForResult(i, REQ_SPEECH)
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, "Is phone par bol kar likhna nahi mila", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+
+        /** .set file Downloads mein save (MT5 .set ke liye Windows line endings) */
+        @JavascriptInterface fun saveFile(name: String, text: String): Boolean {
+            val safeName = name.replace(Regex("[^A-Za-z0-9._ -]"), "_")
+            val bytes = text.replace("\r\n", "\n").replace("\n", "\r\n").toByteArray(Charsets.UTF_8)
+            return try {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val cv = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, safeName)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return false
+                    contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: return false
+                } else {
+                    val dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return false
+                    File(dir, safeName).writeBytes(bytes)
+                }
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+    }
+}

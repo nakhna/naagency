@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1a15">
+<title>Naina</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<!-- Version 2 -->
+<div id="setup" class="setup" hidden>
+  <div class="setup-card">
+    <h1>Naina</h1>
+    <p>Aapke trade ki aankh — MT5 accounts par nazar, bol kar alert, report aur salaah.</p>
+    <label for="hubIn">Hub Code (password ki tarah — kisi ko mat do)</label>
+    <input id="hubIn" autocomplete="off" spellcheck="false" placeholder="jaise: nk-7Fq2…">
+    <div class="row">
+      <button class="pri" id="hubJoin">Is code se kholo</button>
+      <button id="hubNew">Naya Hub banao</button>
+    </div>
+    <p class="muted small">Pehli baar? "Naya Hub banao" dabao. Phir yahi code VPS wali reporter app aur baaki phones mein daalna.</p>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand">Naina</div>
+    <div class="top-r">
+      <span id="conn" class="dot off" title="Agent se judaav"></span>
+      <button id="modeBtn" class="mode" aria-label="Alert ka tareeqa"></button>
+    </div>
+  </header>
+  <div id="unlock" class="unlock" hidden>
+    <span>Awaaz ke liye ek baar dabao</span><button class="pri" id="unlockBtn">🔊 Awaaz chalu karo</button>
+  </div>
+
+  <main>
+    <!-- 1. Live -->
+    <section id="tab-live" class="tab">
+      <div id="accChips" class="chips"></div>
+      <div id="accCards" class="cards"></div>
+      <p id="liveEmpty" class="empty" hidden>Abhi koi account nahi juda. "Jodna" tab mein dekho ki VPS par reporter app kaise lagani hai.</p>
+    </section>
+
+    <!-- 2. Alerts -->
+    <section id="tab-alerts" class="tab" hidden>
+      <div class="bar"><select id="alertAcc"></select><select id="alertKind">
+        <option value="">Sab tarah ke</option><option value="open">Trade lagi</option><option value="close">Trade kati</option>
+        <option value="error">Error</option><option value="float">Floating had</option><option value="mt5">MT5 / data</option><option value="keyword">Log shabd</option>
+      </select></div>
+      <ul id="alertList" class="alist"></ul>
+    </section>
+
+    <!-- 3. Report -->
+    <section id="tab-report" class="tab" hidden>
+      <div class="bar"><select id="repDay"></select><button id="repTrades">Trades ki list</button></div>
+      <div id="repBody"></div>
+      <div id="tradeBody" hidden></div>
+    </section>
+
+    <!-- 4. Baat-cheet -->
+    <section id="tab-chat" class="tab chat" hidden>
+      <div id="aiInfo" class="muted small"></div>
+      <div id="msgs" class="msgs"></div>
+      <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
+      <form id="chatForm" class="chatbar">
+        <button type="button" id="micBtn" class="icon" aria-label="Bol kar poochho">🎤</button>
+        <textarea id="chatIn" rows="1" placeholder="Poochho…"></textarea>
+        <button class="pri" id="sendBtn">Bhejo</button>
+      </form>
+    </section>
+
+    <!-- 5. Settings -->
+    <section id="tab-settings" class="tab" hidden>
+      <div class="box">
+        <h2>Is device par alert</h2>
+        <div class="seg" id="modeSeg">
+          <button data-m="voice">🔊 Awaaz + notification</button>
+          <button data-m="notify">🔕 Sirf notification (meeting)</button>
+        </div>
+        <div id="voiceBox">
+          <label for="voiceSel">Awaaz</label><select id="voiceSel"></select>
+          <label for="rate">Raftaar: <b id="rateV">1.0</b></label><input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="1">
+          <button id="testVoice">▶ Awaaz suno</button>
+          <p id="noHindi" class="warn" hidden>Is device par Hindi awaaz nahi mili. Windows: Settings → Time &amp; Language → Speech → Hindi add karo (ya Edge browser use karo). Android: Settings → Text-to-speech → Google → Hindi download.</p>
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>Floating ki had</h2>
+        <label for="sFloat">Sab accounts ki had (minus mein, jaise -200)</label>
+        <input id="sFloat" type="number" step="1" inputmode="numeric">
+        <div id="accSettings"></div>
+      </div>
+
+      <div class="box">
+        <h2>Kis par alert aaye</h2>
+        <label class="chk"><input type="checkbox" id="aOpen"> Trade lagi</label>
+        <label class="chk"><input type="checkbox" id="aClose"> Trade kati</label>
+        <label class="chk"><input type="checkbox" id="aError"> Error</label>
+        <label class="chk"><input type="checkbox" id="aFloat"> Floating had paar</label>
+        <label class="chk"><input type="checkbox" id="aMt5"> MT5 band / data ruka / connection / AutoTrading</label>
+        <label class="chk"><input type="checkbox" id="aKw"> Log mein khaas shabd</label>
+        <label for="sKw">Khaas shabd (comma se alag) — jaise NEW CYCLE</label>
+        <input id="sKw">
+        <div class="grid2">
+          <div><label for="sRep">Ek hi error: kitne second mein ek baar bole</label><input id="sRep" type="number" min="0"></div>
+          <div><label for="sBurst">Ek saath itni se zyada trades = ek hi alert</label><input id="sBurst" type="number" min="1"></div>
+          <div><label for="sSilent">Itne minute data na aaye to alert</label><input id="sSilent" type="number" min="1"></div>
+          <div><label for="sLogSil">Itne minute log khamosh to alert (0 = band)</label><input id="sLogSil" type="number" min="0"></div>
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>Strategy ke naam (magic number)</h2>
+        <p class="muted small">Har line: magic=naam, jaise 778101=PPLE</p>
+        <textarea id="sMagic" rows="3"></textarea>
+      </div>
+
+      <div class="box">
+        <h2>Data</h2>
+        <div class="grid2">
+          <div><label for="sKeep">Kachcha data kitne din rakho (saar hamesha rehta hai, trades hamesha)</label><input id="sKeep" type="number" min="1"></div>
+          <div><label for="sDb">Database is MB se upar ho to purana kachcha pehle hatao</label><input id="sDb" type="number" min="50"></div>
+        </div>
+        <button class="pri" id="saveSettings">Settings save karo</button>
+        <span id="savedMsg" class="muted small"></span>
+      </div>
+
+      <div class="box">
+        <h2>Strategy ki jaankari (AI ke liye)</h2>
+        <p class="muted small">EA ki SSD, input guide, qaide — .txt / .md / .set / .mq5 file daalo. AI inhe padh kar jawab dega.</p>
+        <input type="file" id="docFile" multiple accept=".txt,.md,.set,.mq5,.mqh,.csv,.log,text/*">
+        <ul id="docList" class="docs"></ul>
+      </div>
+    </section>
+
+    <!-- 6. Jodna -->
+    <section id="tab-link" class="tab" hidden>
+      <div class="box">
+        <h2>Naya VPS / account jodna</h2>
+        <p>VPS par <b>Naina Reporter</b> app chalao aur pehli baar yeh do cheezein daalo:</p>
+        <label>Server</label>
+        <div class="copyrow"><code id="srvUrl"></code><button data-copy="srvUrl">Copy</button></div>
+        <label>Hub Code</label>
+        <div class="copyrow"><code id="hubCode"></code><button data-copy="hubCode">Copy</button></div>
+        <ol class="steps">
+          <li>VPS par MT5 chalu rakho (jitne bhi terminal hon).</li>
+          <li><b>Naina_Reporter.exe</b> chalao → Server aur Hub Code daalo → Save.</li>
+          <li>Ghadi ke paas hara icon aa jayega. Kuch second mein account "Live" mein dikhega.</li>
+        </ol>
+        <p class="muted small">Doosre phone / computer par yahi app kholo aur yahi Hub Code daalo — sab jagah ek jaisa dikhega.</p>
+      </div>
+      <div class="box">
+        <h2>Is device ko hatao</h2>
+        <button id="logout">Hub Code badlo / bahar niklo</button>
+        <button id="resetServer" hidden>Server ka pata badlo (Android)</button>
+      </div>
+      <p class="muted small" id="verInfo"></p>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button data-tab="live" class="on"><span>📈</span>Live</button>
+    <button data-tab="alerts"><span>🔔</span>Alerts</button>
+    <button data-tab="report"><span>📋</span>Report</button>
+    <button data-tab="chat"><span>💬</span>Baat-cheet</button>
+    <button data-tab="settings"><span>⚙️</span>Settings</button>
+    <button data-tab="link"><span>🔗</span>Jodna</button>
+  </nav>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>

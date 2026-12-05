@@ -1,0 +1,569 @@
+# Naina Reporter — VPS par chalne wali Windows app
+# Version 2
+#
+# Kya karti hai:
+#   * VPS par chal rahe saare MT5 terminal dhoondhti hai
+#   * Har terminal ke dono log padhti hai: Experts (MQL5\Logs) aur Journal (Logs)
+#   * MT5 se seedha live data leti hai (MetaTrader5 Python package): balance, equity, floating,
+#     khuli trades, pending orders ki ginti, nayi deals (lagi/kati trades)
+#   * MQL5\Presets ki .set files (EA ke inputs) bhejti hai
+#   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
+#
+# Kya NAHI karti: MT5 mein kuch nahi badalti. Na trade, na EA, na settings.
+
+import json
+import logging
+import os
+import re
+import sys
+import threading
+import time
+import uuid
+import webbrowser
+from datetime import datetime, timedelta, timezone
+
+VERSION = 2
+IS_WIN = sys.platform.startswith("win")
+
+APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
+CONFIG_PATH = os.path.join(APP_DIR, "config.json")
+STATE_PATH = os.path.join(APP_DIR, "state.json")
+LOG_PATH = os.path.join(APP_DIR, "reporter.log")
+
+DEFAULT_CONFIG = {
+    "server": "",            # jaise https://naina-trade.<naam>.workers.dev
+    "hub": "",               # Hub Code (app ke "Jodna" tab mein milta hai)
+    "interval_sec": 5,       # har kitne second mein bheje (floating isi raftaar se jama hota hai)
+    "extra_data_dirs": [],   # portable MT5 ka data folder haath se (aam taur par khaali)
+    "skip_data_dirs": [],    # jin terminals ko nahi dekhna (data folder ka path)
+    "max_log_lines": 3000,   # ek baar mein zyada se zyada log lines
+}
+
+os.makedirs(APP_DIR, exist_ok=True)
+logging.basicConfig(
+    filename=LOG_PATH, level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", encoding="utf-8"
+)
+log = logging.getLogger("reporter")
+
+
+# ---------------------------------------------------------------- config / state
+def load_json(path, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(default, dict):
+            out = dict(default)
+            out.update(data)
+            return out
+        return data
+    except Exception:
+        return json.loads(json.dumps(default))
+
+
+def save_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- text files
+def read_text_any(path, limit=200_000):
+    """MT5 ki files aksar UTF-16 hoti hain; BOM dekh kar sahi tarah padho."""
+    with open(path, "rb") as f:
+        raw = f.read(limit)
+    if raw[:2] == b"\xff\xfe":
+        return raw[2:].decode("utf-16-le", errors="replace")
+    if raw[:2] == b"\xfe\xff":
+        return raw[2:].decode("utf-16-be", errors="replace")
+    if raw[:3] == b"\xef\xbb\xbf":
+        return raw[3:].decode("utf-8", errors="replace")
+    # BOM nahi: agar har doosra byte 0 hai to UTF-16
+    if len(raw) > 4 and raw[1:20:2].count(0) > 5:
+        return raw.decode("utf-16-le", errors="replace")
+    return raw.decode("utf-8", errors="replace")
+
+
+TIME_RE = re.compile(r"(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?")
+CODE_PREFIX_RE = re.compile(r"^[A-Z]{2}\s+\d+\s+")
+
+
+def parse_log_line(line, file_day):
+    """MT5 log line: 'XX<TAB>0<TAB>10:00:00.123<TAB>Source<TAB>Message' -> (unix_ts, saaf line)."""
+    clean = CODE_PREFIX_RE.sub("", line.strip("\r\n"))
+    m = TIME_RE.search(clean[:20])
+    ts = 0
+    if m and file_day:
+        try:
+            dt = datetime.strptime(file_day, "%Y%m%d").replace(
+                hour=int(m.group(1)), minute=int(m.group(2)), second=int(m.group(3))
+            )
+            ts = int(time.mktime(dt.timetuple()))  # VPS ka local time -> asli UTC unix
+        except ValueError:
+            ts = 0
+        clean = clean[m.end():].lstrip("\t ")
+    return ts, clean.replace("\t", "  ").strip()
+
+
+def tail_utf16(path, offset, max_lines):
+    """offset se aage ki poori lines padho. Adhoori aakhri line agli baar ke liye chhod do.
+    Lautata hai: (lines, naya_offset). MT5 log UTF-16 LE hota hai (shuru mein BOM)."""
+    size = os.path.getsize(path)
+    if offset > size:  # file chhoti ho gayi (nayi file) -> shuru se
+        offset = 0
+    if offset == size:
+        return [], offset
+    with open(path, "rb") as f:
+        f.seek(offset)
+        raw = f.read(min(size - offset, 8_000_000))
+    start = 0
+    if offset == 0 and raw[:2] == b"\xff\xfe":
+        start = 2
+    utf16 = True
+    if offset == 0 and raw[:2] != b"\xff\xfe" and not (len(raw) > 4 and raw[1:20:2].count(0) > 5):
+        utf16 = False
+    lines = []
+    pos = start
+    nl = b"\n\x00" if utf16 else b"\n"
+    step = 2 if utf16 else 1
+    while len(lines) < max_lines:
+        if utf16:
+            # 2-byte seedh mein "\n" dhoondho
+            i = pos
+            found = -1
+            while True:
+                i = raw.find(nl, i)
+                if i < 0:
+                    break
+                if (i - start) % 2 == 0:
+                    found = i
+                    break
+                i += 1
+        else:
+            found = raw.find(nl, pos)
+        if found < 0:
+            break
+        chunk = raw[pos:found]
+        text = chunk.decode("utf-16-le" if utf16 else "utf-8", errors="replace").rstrip("\r")
+        if text.strip():
+            lines.append(text)
+        pos = found + step
+    return lines, offset + pos
+
+
+# ---------------------------------------------------------------- MT5 terminals
+def find_data_dirs(cfg):
+    dirs = []
+    base = os.path.join(os.environ.get("APPDATA", ""), "MetaQuotes", "Terminal")
+    if os.path.isdir(base):
+        for name in os.listdir(base):
+            d = os.path.join(base, name)
+            if os.path.isfile(os.path.join(d, "origin.txt")) and os.path.isdir(os.path.join(d, "MQL5")):
+                dirs.append(d)
+    for d in cfg.get("extra_data_dirs") or []:
+        if os.path.isdir(d) and d not in dirs:
+            dirs.append(d)
+    skip = {os.path.normcase(os.path.abspath(x)) for x in cfg.get("skip_data_dirs") or []}
+    return [d for d in dirs if os.path.normcase(os.path.abspath(d)) not in skip]
+
+
+def terminal_exe(data_dir):
+    origin = os.path.join(data_dir, "origin.txt")
+    install = data_dir
+    if os.path.isfile(origin):
+        try:
+            install = read_text_any(origin).strip().splitlines()[0].strip()
+        except Exception:
+            pass
+    exe = os.path.join(install, "terminal64.exe")
+    return exe if os.path.isfile(exe) else os.path.join(data_dir, "terminal64.exe")
+
+
+def running_exes():
+    try:
+        import psutil
+    except ImportError:
+        return None
+    out = set()
+    for p in psutil.process_iter(["name", "exe"]):
+        try:
+            if (p.info.get("name") or "").lower() == "terminal64.exe" and p.info.get("exe"):
+                out.add(os.path.normcase(os.path.abspath(p.info["exe"])))
+        except Exception:
+            continue
+    return out
+
+
+def term_id(data_dir):
+    return os.path.basename(os.path.normpath(data_dir))[:40]
+
+
+# ---------------------------------------------------------------- Reporter
+class Reporter:
+    def __init__(self):
+        self.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
+        self.state = load_json(STATE_PATH, {"offsets": {}, "last_ticket": {}, "preset_mtime": {}, "srv_offset": {}})
+        self.reporter_id = self.state.get("reporter_id") or uuid.uuid4().hex[:12]
+        self.state["reporter_id"] = self.reporter_id
+        self.pending = None  # bheja nahi gaya batch (retry)
+        self.status = "Shuru ho raha hai…"
+        self.ok = False
+        self.stop = threading.Event()
+        self.last_send = 0
+        self.terminals_seen = 0
+        try:
+            import MetaTrader5 as mt5  # noqa: F401
+            self.mt5 = mt5
+        except Exception as e:
+            self.mt5 = None
+            log.warning("MetaTrader5 package nahi mila: %s", e)
+
+    # ---- logs
+    def collect_logs(self, data_dir, budget):
+        """Experts + Journal ki nayi lines. Aaj aur kal ki file (aadhi raat ke aas-paas dono)."""
+        out = []
+        new_offsets = {}
+        today = datetime.now()
+        days = [(today - timedelta(days=1)).strftime("%Y%m%d"), today.strftime("%Y%m%d")]
+        for src, sub in (("experts", os.path.join("MQL5", "Logs")), ("journal", "Logs")):
+            for day in days:
+                path = os.path.join(data_dir, sub, day + ".log")
+                if not os.path.isfile(path):
+                    continue
+                key = path.lower()
+                if key not in self.state["offsets"]:
+                    # Pehli baar: kal ki file ko chhod do (sirf aaj ki shuru se)
+                    if day != days[-1]:
+                        self.state["offsets"][key] = os.path.getsize(path)
+                        continue
+                    self.state["offsets"][key] = 0
+                off = self.state["offsets"][key]
+                if budget - len(out) <= 0:
+                    break
+                try:
+                    lines, new_off = tail_utf16(path, off, budget - len(out))
+                except OSError as e:
+                    log.warning("log padhne mein dikkat %s: %s", path, e)
+                    continue
+                for ln in lines:
+                    ts, clean = parse_log_line(ln, day)
+                    if clean:
+                        out.append({"src": src, "ts": ts, "line": clean[:1000]})
+                new_offsets[key] = new_off
+        # purani (3 din se purani) offsets hata do
+        cutoff = (today - timedelta(days=3)).strftime("%Y%m%d")
+        for k in list(self.state["offsets"].keys()):
+            m = re.search(r"(\d{8})\.log$", k)
+            if m and m.group(1) < cutoff:
+                del self.state["offsets"][k]
+        return out, new_offsets
+
+    # ---- presets
+    def collect_presets(self, data_dir):
+        out, marks = [], {}
+        pdir = os.path.join(data_dir, "MQL5", "Presets")
+        if not os.path.isdir(pdir):
+            return out, marks
+        for name in os.listdir(pdir):
+            if not name.lower().endswith(".set"):
+                continue
+            p = os.path.join(pdir, name)
+            try:
+                mt = int(os.path.getmtime(p))
+            except OSError:
+                continue
+            key = p.lower()
+            if self.state["preset_mtime"].get(key) == mt:
+                continue
+            try:
+                out.append({"name": name, "content": read_text_any(p, 100_000)})
+                marks[key] = mt
+            except OSError:
+                continue
+        return out[:20], marks
+
+    # ---- MT5 live data
+    def collect_mt5(self, exe):
+        """Chalu terminal se jud kar live data lo. Terminal band ho to kuch nahi (MT5 ko khud nahi kholte)."""
+        mt5 = self.mt5
+        if mt5 is None:
+            return None, {"connected": False, "trade_allowed": False}
+        if not mt5.initialize(path=exe, timeout=15000):
+            log.warning("MT5 se nahi jud paya %s: %s", exe, mt5.last_error())
+            return None, {"connected": False, "trade_allowed": False}
+        try:
+            ai = mt5.account_info()
+            ti = mt5.terminal_info()
+            if ai is None:
+                return None, {"connected": bool(ti and ti.connected), "trade_allowed": bool(ti and ti.trade_allowed)}
+            acc_id = f"{ai.login}@{ai.server}"
+            positions = mt5.positions_get() or ()
+            orders = mt5.orders_total() or 0
+            # Broker server ka time -> UTC: tick ke time se faasla (aadhe ghante tak gol)
+            srv_off = self.state["srv_offset"].get(acc_id, 0)
+            syms = [p.symbol for p in positions] or ["XAUUSD"]
+            tick = mt5.symbol_info_tick(syms[0])
+            if tick is not None:
+                diff = tick.time - time.time()
+                rounded = round(diff / 1800.0) * 1800
+                # Sirf taaza tick (aadhe ghante ki seedh se 2 minute ke andar) par bharosa; Shanivaar/Itvaar ka purana tick nahi
+                if abs(diff) < 15 * 3600 and abs(diff - rounded) < 120:
+                    srv_off = int(rounded)
+                    self.state["srv_offset"][acc_id] = srv_off
+            last_ticket = int(self.state["last_ticket"].get(acc_id, 0))
+            # MT5 package UTC-naam wala (server) time leta hai; timezone-aware datetime do taake local time se na khiske
+            now_srv = datetime.fromtimestamp(time.time() + srv_off, tz=timezone.utc)
+            if last_ticket == 0:
+                frm = now_srv.replace(hour=0, minute=0, second=0, microsecond=0)  # pehli baar: aaj se
+            else:
+                frm = now_srv - timedelta(days=3)
+            deals_raw = mt5.history_deals_get(frm, now_srv + timedelta(days=1)) or ()
+            deals = []
+            max_t = last_ticket
+            for d in deals_raw:
+                if d.ticket <= last_ticket:
+                    continue
+                max_t = max(max_t, d.ticket)
+                deals.append({
+                    "ticket": int(d.ticket), "time": int(d.time - srv_off), "symbol": d.symbol, "type": int(d.type),
+                    "entry": int(d.entry), "volume": float(d.volume), "price": float(d.price), "profit": float(d.profit),
+                    "swap": float(d.swap), "commission": float(d.commission), "magic": int(d.magic),
+                    "comment": d.comment or "", "position_id": int(d.position_id),
+                })
+            data = {
+                "account": {"login": int(ai.login), "server": ai.server, "name": ai.name, "currency": ai.currency, "company": ai.company},
+                "live": {
+                    "balance": float(ai.balance), "equity": float(ai.equity), "profit": float(ai.profit),
+                    "margin": float(ai.margin), "margin_level": float(ai.margin_level or 0), "orders_count": int(orders),
+                    "positions": [{
+                        "ticket": int(p.ticket), "symbol": p.symbol, "type": int(p.type), "volume": float(p.volume),
+                        "price_open": float(p.price_open), "profit": float(p.profit + p.swap), "magic": int(p.magic),
+                        "comment": p.comment or "", "time": int(p.time - srv_off),
+                    } for p in positions][:500],
+                },
+                "deals": deals[:2000],
+                "_max_ticket": max_t if len(deals) <= 2000 else int(deals[1999]["ticket"]),
+                "_acc_id": acc_id,
+            }
+            return data, {"connected": bool(ti and ti.connected), "trade_allowed": bool(ti and ti.trade_allowed)}
+        finally:
+            mt5.shutdown()
+
+    # ---- ek chakkar
+    def build_batch(self):
+        dirs = find_data_dirs(self.cfg)
+        running = running_exes()
+        terms, commits = [], {"offsets": {}, "tickets": {}, "presets": {}}
+        budget = int(self.cfg.get("max_log_lines", 3000))
+        for d in dirs:
+            exe = terminal_exe(d)
+            is_running = True if running is None else os.path.normcase(os.path.abspath(exe)) in running
+            t = {"account": None, "terminal": {"id": term_id(d), "path": d, "running": is_running, "connected": False, "trade_allowed": False}}
+            if is_running:
+                data, tinfo = self.collect_mt5(exe)
+                t["terminal"].update(tinfo)
+                if data:
+                    t["account"] = data["account"]
+                    t["live"] = data["live"]
+                    t["deals"] = data["deals"]
+                    commits["tickets"][data["_acc_id"]] = data["_max_ticket"]
+                    # Logs/presets sirf tab jab account pata ho (warna agli baar)
+                    logs, offs = self.collect_logs(d, budget)
+                    budget -= len(logs)
+                    t["logs"] = logs
+                    commits["offsets"].update(offs)
+                    presets, marks = self.collect_presets(d)
+                    t["presets"] = presets
+                    commits["presets"].update(marks)
+            terms.append(t)
+        self.terminals_seen = len(dirs)
+        body = {"v": 1, "batch": uuid.uuid4().hex, "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION}, "terminals": terms}
+        return body, commits
+
+    def send(self, body):
+        import requests
+        url = self.cfg["server"].rstrip("/") + "/api/ingest/" + self.cfg["hub"]
+        r = requests.post(url, json=body, timeout=20)
+        if r.status_code != 200:
+            raise RuntimeError(f"server {r.status_code}: {r.text[:200]}")
+        return r.json()
+
+    def commit(self, commits):
+        self.state["offsets"].update(commits["offsets"])
+        for k, v in commits["tickets"].items():
+            self.state["last_ticket"][k] = max(int(self.state["last_ticket"].get(k, 0)), int(v))
+        self.state["preset_mtime"].update(commits["presets"])
+        save_json(STATE_PATH, self.state)
+
+    def loop(self):
+        while not self.stop.is_set():
+            t0 = time.time()
+            if not self.cfg.get("server") or not self.cfg.get("hub"):
+                self.status, self.ok = "Server / Hub Code nahi daala", False
+            else:
+                try:
+                    if self.pending is None:
+                        self.pending = self.build_batch()
+                    body, commits = self.pending
+                    self.send(body)
+                    self.commit(commits)
+                    self.pending = None
+                    self.last_send = time.time()
+                    self.ok = True
+                    n = sum(1 for t in body["terminals"] if t.get("account"))
+                    self.status = f"Chal raha hai · {n}/{len(body['terminals'])} account · {datetime.now():%H:%M:%S}"
+                except Exception as e:
+                    self.ok = False
+                    self.status = f"Bhej nahi paya: {str(e)[:80]}"
+                    log.warning("send error: %s", e)
+                    # pending wahi rahega (wahi batch id) — agli baar dobara; server dobara nahi ginega
+            wait = max(1.0, float(self.cfg.get("interval_sec", 5)) - (time.time() - t0))
+            self.stop.wait(wait)
+
+
+# ---------------------------------------------------------------- Windows UI (tray + settings)
+def settings_dialog(cfg):
+    """Server aur Hub Code daalne ki chhoti khidki."""
+    import tkinter as tk
+    from tkinter import messagebox
+
+    res = {"saved": False}
+    root = tk.Tk()
+    root.title(f"Naina Reporter v{VERSION} — Settings")
+    root.geometry("460x250")
+    tk.Label(root, text="Server (app ke 'Jodna' tab se copy karo)").pack(anchor="w", padx=12, pady=(12, 2))
+    e1 = tk.Entry(root, width=60)
+    e1.insert(0, cfg.get("server", ""))
+    e1.pack(padx=12, fill="x")
+    tk.Label(root, text="Hub Code").pack(anchor="w", padx=12, pady=(10, 2))
+    e2 = tk.Entry(root, width=60)
+    e2.insert(0, cfg.get("hub", ""))
+    e2.pack(padx=12, fill="x")
+
+    def save():
+        srv, hub = e1.get().strip().rstrip("/"), e2.get().strip()
+        if not srv.startswith("http"):
+            messagebox.showerror("Naina Reporter", "Server https:// se shuru hona chahiye")
+            return
+        if not re.fullmatch(r"[A-Za-z0-9_-]{12,64}", hub):
+            messagebox.showerror("Naina Reporter", "Hub Code galat hai (12–64 akshar)")
+            return
+        cfg["server"], cfg["hub"] = srv, hub
+        save_json(CONFIG_PATH, cfg)
+        res["saved"] = True
+        root.destroy()
+
+    tk.Button(root, text="Save", width=14, command=save).pack(pady=16)
+    root.mainloop()
+    return res["saved"]
+
+
+def set_autostart(enable):
+    if not IS_WIN:
+        return
+    import winreg
+    key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
+    try:
+        if enable:
+            exe = sys.executable if getattr(sys, "frozen", False) else f'"{sys.executable}" "{os.path.abspath(__file__)}"'
+            winreg.SetValueEx(key, "Naina_Reporter", 0, winreg.REG_SZ, f'"{exe}"' if getattr(sys, "frozen", False) else exe)
+        else:
+            try:
+                winreg.DeleteValue(key, "Naina_Reporter")
+            except FileNotFoundError:
+                pass
+    finally:
+        winreg.CloseKey(key)
+
+
+def is_autostart():
+    if not IS_WIN:
+        return False
+    import winreg
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run")
+        winreg.QueryValueEx(key, "Naina_Reporter")
+        winreg.CloseKey(key)
+        return True
+    except OSError:
+        return False
+
+
+def tray_icon_image(ok):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([4, 4, 60, 60], fill=(31, 157, 85) if ok else (217, 59, 48))
+    d.line([(16, 44), (28, 32), (36, 38), (48, 20)], fill=(255, 255, 255), width=5)
+    return im
+
+
+def open_app(cfg):
+    url = cfg.get("server") or ""
+    if not url:
+        return
+    edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
+    if IS_WIN and os.path.isfile(edge):
+        import subprocess
+        subprocess.Popen([edge, f"--app={url}"])
+    else:
+        webbrowser.open(url)
+
+
+def main():
+    rep = Reporter()
+    if not rep.cfg.get("server") or not rep.cfg.get("hub"):
+        if not settings_dialog(rep.cfg):
+            return
+        rep.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
+    if rep.mt5 is None:
+        log.warning("MetaTrader5 package ke bina sirf logs nahi bheje ja sakte (account pata nahi chalega)")
+    worker = threading.Thread(target=rep.loop, daemon=True)
+    worker.start()
+    log.info("Naina Reporter v%s shuru (%s)", VERSION, rep.reporter_id)
+
+    import pystray
+
+    def on_settings(icon, _):
+        def run():
+            if settings_dialog(rep.cfg):
+                rep.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
+                rep.pending = None
+        threading.Thread(target=run, daemon=True).start()
+
+    def on_autostart(icon, item):
+        set_autostart(not is_autostart())
+
+    def on_quit(icon, _):
+        rep.stop.set()
+        icon.stop()
+
+    menu = pystray.Menu(
+        pystray.MenuItem(lambda _: rep.status, None, enabled=False),
+        pystray.MenuItem(lambda _: f"Terminal mile: {rep.terminals_seen}", None, enabled=False),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("App kholo", lambda i, _: open_app(rep.cfg), default=True),
+        pystray.MenuItem("Server / Hub Code badlo", on_settings),
+        pystray.MenuItem("Windows ke saath chalu ho", on_autostart, checked=lambda _: is_autostart()),
+        pystray.MenuItem("Log file kholo", lambda i, _: os.startfile(LOG_PATH) if IS_WIN else None),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Band karo", on_quit),
+    )
+    icon = pystray.Icon("Naina_Reporter", tray_icon_image(False), f"Naina Reporter v{VERSION}", menu)
+
+    def refresher():
+        last = None
+        while not rep.stop.is_set():
+            if rep.ok != last:
+                icon.icon = tray_icon_image(rep.ok)
+                last = rep.ok
+            icon.title = f"Naina Reporter v{VERSION}\n{rep.status}"[:120]
+            icon.update_menu()
+            time.sleep(2)
+
+    threading.Thread(target=refresher, daemon=True).start()
+    icon.run()
+
+
+if __name__ == "__main__":
+    main()

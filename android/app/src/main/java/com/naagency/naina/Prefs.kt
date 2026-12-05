@@ -1,0 +1,26 @@
+// Naina Android — Version 2
+package com.naagency.naina
+
+import android.content.Context
+
+/** Phone par yaad rakhne wali cheezein: server, Hub Code, alert ka tareeqa. */
+object Prefs {
+    private const val FILE = "naina"
+    const val MODE_VOICE = "voice"   // Awaaz + notification
+    const val MODE_NOTIFY = "notify" // Sirf notification (meeting mode)
+
+    private fun sp(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    fun server(c: Context): String = sp(c).getString("server", "") ?: ""
+    fun setServer(c: Context, v: String) = sp(c).edit().putString("server", v.trimEnd('/')).apply()
+
+    fun hub(c: Context): String = sp(c).getString("hub", "") ?: ""
+    fun setHub(c: Context, v: String) = sp(c).edit().putString("hub", v).apply()
+
+    fun mode(c: Context): String = sp(c).getString("mode", MODE_VOICE) ?: MODE_VOICE
+    fun setMode(c: Context, v: String) =
+        sp(c).edit().putString("mode", if (v == MODE_NOTIFY) MODE_NOTIFY else MODE_VOICE).apply()
+
+    fun askedBattery(c: Context): Boolean = sp(c).getBoolean("asked_battery", false)
+    fun setAskedBattery(c: Context) = sp(c).edit().putBoolean("asked_battery", true).apply()
+}
