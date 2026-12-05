@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0f1a15">
+<meta name="theme-color" content="#030810">
 <title>Naina</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=8">
+<link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/app.css?v=9">
 </head>
 <body>
-<!-- Version 6 -->
+<!-- Version 9 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -30,9 +30,10 @@
 
 <div id="app" hidden>
   <header class="top">
-    <div class="brand">Naina</div>
+    <div class="top-l"><span id="conn" class="dot off" title="Agent se judaav"></span><span class="org">N.A. AGENCY</span></div>
+    <div class="brand"><div class="brand-t">NAINA</div><div class="brand-s">AAPKE TRADE KI AANKH</div></div>
     <div class="top-r">
-      <span id="conn" class="dot off" title="Agent se judaav"></span>
+      <div class="clock" aria-hidden="true"><b id="clk">--:--:--</b><small id="clkDate"></small></div>
       <button id="listenBtn" class="mode" aria-label="Naina naam se sunna / Mute"></button>
       <button id="modeBtn" class="mode" aria-label="Alert ka tareeqa"></button>
     </div>
@@ -40,6 +41,31 @@
   <div id="unlock" class="unlock" hidden>
     <span>Awaaz ke liye ek baar dabao</span><button class="pri" id="unlockBtn">🔊 Awaaz chalu karo</button>
   </div>
+
+  <div class="hudgrid">
+  <!-- Windows (bada screen): baayein accounts ka monitor -->
+  <aside class="side" id="side" aria-label="Accounts monitor">
+    <div class="panel-h">◆ Account monitor</div>
+    <div id="sideAcc"></div>
+    <div class="sys">
+      <div class="pill" id="sysAi">AI CORE<b>—</b></div>
+      <div class="pill" id="sysVoice">AWAAZ<b>—</b></div>
+      <div class="pill" id="sysLang">BHASHA<b>—</b></div>
+    </div>
+  </aside>
+
+  <div class="center">
+  <!-- Naina ka gola: rang = haal (sun rahi / bol rahi / soch rahi / mute) -->
+  <section id="core" class="core st-off" aria-live="polite">
+    <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+    <div class="orb-wrap">
+      <div class="ticks"></div><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+      <div class="orb" id="orb"><span>NAINA</span></div>
+    </div>
+    <div class="core-st"><i></i><b id="coreSt">STANDBY</b></div>
+    <div class="core-sub" id="coreSub"></div>
+    <div class="wave" id="wave" aria-hidden="true"></div>
+  </section>
 
   <main>
     <!-- 1. Live -->
@@ -65,19 +91,6 @@
       <div id="tradeBody" hidden></div>
     </section>
 
-    <!-- 4. Baat-cheet -->
-    <section id="tab-chat" class="tab chat" hidden>
-      <div id="aiInfo" class="muted small"></div>
-      <div id="chatLang" class="small"></div>
-      <div id="listenInfo" class="muted small"></div>
-      <div id="msgs" class="msgs"></div>
-      <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
-      <form id="chatForm" class="chatbar">
-        <button type="button" id="micBtn" class="icon" aria-label="Bol kar poochho">🎤</button>
-        <textarea id="chatIn" rows="1" placeholder="Poochho…"></textarea>
-        <button class="pri" id="sendBtn">Bhejo</button>
-      </form>
-    </section>
 
     <!-- 5. Settings -->
     <section id="tab-settings" class="tab" hidden>
@@ -169,6 +182,27 @@
       <p class="muted small" id="verInfo"></p>
     </section>
   </main>
+  </div>
+
+  <!-- Windows: daayein baat-cheet hamesha dikhti hai -->
+    <section id="tab-chat" class="tab chat" hidden>
+      <div class="panel-h">▸ Baat-cheet log</div>
+      <div id="aiInfo" class="muted small"></div>
+      <div id="chatLang" class="small"></div>
+      <div id="listenInfo" class="muted small"></div>
+      <div id="msgs" class="msgs"></div>
+      <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
+      <form id="chatForm" class="chatbar">
+        <button type="button" id="micBtn" class="icon" aria-label="Bol kar poochho">🎤</button>
+        <textarea id="chatIn" rows="1" placeholder="Poochho…"></textarea>
+        <button class="pri" id="sendBtn">Bhejo</button>
+      </form>
+      <div class="bigbtns">
+        <button type="button" id="stopBtn" class="bb red">✋ CHUP KARO<kbd>Esc</kbd></button>
+        <button type="button" id="micToggle" class="bb green">🎙 MIC CHALU<kbd>F4</kbd></button>
+      </div>
+    </section>
+  </div>
 
   <nav class="tabs">
     <button data-tab="live" class="on"><span>📈</span>Live</button>
@@ -178,8 +212,9 @@
     <button data-tab="settings"><span>⚙️</span>Settings</button>
     <button data-tab="link"><span>🔗</span>Jodna</button>
   </nav>
+  <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=8"></script>
+<script src="/app.js?v=9"></script>
 </body>
 </html>

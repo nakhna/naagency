@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 9 — 2026-12-05 (Jarvis jaisa HUD interface)
+- **Naya rang-roop**: gehra neela-kaala HUD, chamakti cyan lines, kone wale frame, ghadi (Windows par)
+- **Naina ka gola (orb)** ghoomte gheron ke saath — rang se haal pata chalta hai: cyan = intezaar ("Naina" boliye), hara = sun rahi, chamakdaar cyan = bol rahi, peela = soch rahi, laal = mute
+- Naina bolte waqt gola awaaz ke saath dhadakta hai aur neeche **awaaz ki lehar** (waveform) chalti hai; aap bolte ho tab bhi lehar
+- **Windows/bada screen (3 hisse)**: baayein Account monitor (har account ki floating, equity, balance, trades, MT5/AutoTrading; kul floating), beech mein gola + tabs, daayein baat-cheet ka log hamesha khula
+- Baat-cheet log Jarvis jaisa: "AAP:" / "NAINA:" ke saath; seedhi baat mein likhte-likhte cursor
+- Naye button: **✋ Chup karo** (Naina ko beech mein rok do — Esc) aur **🎙 Mic chalu / Mute** (F4) — Mute pehle jaisa hi
+- Phone: wahi rang-roop; gola Live aur Baat-cheet tab par, neeche tabs
+- Koi purana kaam nahi badla — sirf dikhawat aur ye do button
+
 ## Version 8 — 2026-12-05 (Real-time baat-cheet: Jarvis jaisi)
 - **Seedhi awaaz wali baat (Gemini Live)** — "Naina" bolte hi aapki awaaz seedhe Gemini tak jaati hai; aap chup hote hi (~0.7 sec) Naina turant bolna shuru karti hai, aur jo aap aur Naina bolte ho woh **saath saath likha jaata hai** (Baat-cheet tab mein)
   - Pehle: awaaz → likhna → poora jawab likhna → phir bolna (~8–10 sec). Ab: jawab ~1 sec mein shuru
