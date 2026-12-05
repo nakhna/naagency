@@ -1,9 +1,9 @@
-// Naina app — Version 4
+// Naina app — Version 5
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 4;
+const APP_VERSION = 5;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -151,14 +151,35 @@ function speak(text, bcp47 = "en-IN", force = false) {
   if (!clean || (S.mode !== "voice" && !force)) return;
   if (isAndroid) { safe(() => bridge.speak(clean, bcp47)); return; }
   if (!("speechSynthesis" in window) || !S.voiceUnlocked) return;
-  const u = new SpeechSynthesisUtterance(clean);
   const manual = bcp47 === "en-IN" ? S.voices.find((x) => x.name === $("voiceSel").value) : null;
   const v = manual || pickVoice(bcp47);
-  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bcp47;
-  u.rate = Number(store.get("rate", "1"));
-  u.onstart = () => { LS.speaking = true; };
-  u.onend = u.onerror = () => { if (!speechSynthesis.speaking) { LS.speaking = false; LS.speakTail = Date.now() + 400; listenReplyDone(); } };
-  try { speechSynthesis.speak(u); } catch { /* */ }
+  // Lamba jawab chhote tukdon mein bolo — Chrome/Edge lambi line ko beech mein kaat dete hain
+  const parts = splitForSpeech(clean);
+  parts.forEach((part, i) => {
+    const u = new SpeechSynthesisUtterance(part);
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bcp47;
+    u.rate = Number(store.get("rate", "1"));
+    u.onstart = () => { LS.speaking = true; };
+    const last = i === parts.length - 1;
+    u.onend = u.onerror = () => { if (last || !speechSynthesis.speaking) { LS.speaking = false; LS.speakTail = Date.now() + 400; listenReplyDone(); } };
+    try { speechSynthesis.speak(u); } catch { /* */ }
+  });
+}
+/** Vakya ke ant (। . ! ? \n) par todo; har tukda ~180 akshar tak, lamba vakya comma/space par */
+function splitForSpeech(text) {
+  const sentences = text.split(/(?<=[।.!?\n])\s+/).map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (let s of sentences) {
+    while (s.length > 180) {
+      let cut = Math.max(s.lastIndexOf(",", 180), s.lastIndexOf("، ", 180), s.lastIndexOf(" ", 180));
+      if (cut < 60) cut = 180;
+      out.push(s.slice(0, cut + 1).trim()); s = s.slice(cut + 1).trim();
+    }
+    if (s) {
+      if (out.length && out[out.length - 1].length + s.length < 180) out[out.length - 1] += " " + s; else out.push(s);
+    }
+  }
+  return out.length ? out : [text];
 }
 $("unlockBtn").onclick = () => {
   S.voiceUnlocked = true; $("unlock").hidden = true;

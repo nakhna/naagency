@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 4
+// Version 5
 //
 // Ek "Hub" = ek user ka poora system (us ke saare VPS, accounts, apps).
 // Hub ka naam = Hub Code (password ki tarah). Har hub ka apna alag database hota hai.
@@ -11,7 +11,7 @@ import { askAi, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 
-const VERSION = 4;
+const VERSION = 5;
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;

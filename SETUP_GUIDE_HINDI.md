@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 4)
+# Naina — Setup Guide (Version 5)
 
 Yeh system teen hisson mein hai:
 
@@ -45,7 +45,7 @@ Windows computer par alag app ki zaroorat nahi: wahi agent ka page Edge mein "ap
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 
-1. **Edge** browser mein Server ka pata kholo aur Hub Code daalo.
+1. **Edge** (ya Chrome) browser mein Server ka pata kholo aur Hub Code daalo. Claude app ke andar wale browser mein mat chalao — usme sirf Windows ki purani robot awaazein hoti hain.
 2. Edge menu (…) → **Apps → "Install this site as an app"**. Isse desktop par Naina ka icon aa jaayega.
 3. App kholte hi **"🔊 Awaaz chalu karo"** ek baar dabao. Browser bina click ke bolne nahi deta.
 4. Hindi awaaz na mile to: Windows Settings → Time & Language → Speech → **Hindi** add karo.
@@ -76,7 +76,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v4.apk` aur `Naina_Reporter_v4.exe`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v5.apk` aur `Naina_Reporter_v5.exe`) milenge. Download karo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
 5. App kholo → Server ka pata daalo → Hub Code daalo.
 6. **Notification** ki ijazat do, aur battery wale sawal par **"Allow"** do. Warna phone app ko band kar sakta hai.

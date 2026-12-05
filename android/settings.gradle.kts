@@ -1,4 +1,4 @@
-// Naina Android — Version 4
+// Naina Android — Version 5
 pluginManagement {
     repositories { google(); mavenCentral(); gradlePluginPortal() }
 }

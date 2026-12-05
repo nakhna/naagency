@@ -1,5 +1,5 @@
 {
-  // Naina Agent — Version 4
+  // Naina Agent — Version 5
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "naina-trade",
   "main": "src/server.ts",

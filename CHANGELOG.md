@@ -1,5 +1,9 @@
 # Naina — Changelog
 
+## Version 5 — 2026-12-05 (lambi baat saaf)
+- Lamba jawab ab chhote tukdon (vakya-vakya) mein bola jaata hai — Chrome/Edge lambi line beech mein kaat dete the, ab poora aur saaf sunai deta hai (website ke Jarvis demo jaisa)
+- Agent Cloudflare par live: `https://naina-trade.nakhan1523.workers.dev` (branch `naina-build` se apne aap deploy)
+
 ## Version 4 — 2026-12-05 ("Naina" naam se baat + Mute)
 - **"Naina" bolkar baat shuru** (sirf jab app khuli ho — phone aur Windows dono). Button dabane ki zaroorat nahi
   - Baat chalti rahe to har baat ka jawab, naam ki zaroorat nahi
