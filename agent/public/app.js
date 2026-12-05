@@ -1,9 +1,9 @@
-// Naina app — Version 24
+// Naina app — Version 26
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 24;
+const APP_VERSION = 26;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -147,6 +147,7 @@ function onMsg(m) {
       renderAlerts(); announce(m.alert, m.quiet); hudTodaySoon(); break;
     case "news_brief": newsShowBrief(m); break;
     case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
+    case "data_query": { const r = DATA_WAIT.get(m.id); if (r) { DATA_WAIT.delete(m.id); r(m.result || {}); } break; }
     case "news":
       for (const n of m.items || []) { const a = newsAsAlert(n); S.alerts.unshift(a); newsAnnounce(a); }
       if (S.alerts.length > 300) S.alerts.length = 300;
@@ -436,7 +437,7 @@ function liveOpen() {
       realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 550, prefixPaddingMs: 150 } },
       inputAudioTranscription: {}, outputAudioTranscription: {},
       // Khabar / bhav / aankde: Naina khud "khabar_dhundo" bulati hai — server Google News se dhoondh kar deta hai
-      ...liveTools([{
+      ...liveTools([...DATA_TOOLS, {
         name: "khabar_dhundo", need: "k_search",
         description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
         parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today'" } }, required: ["query"] },
@@ -467,9 +468,36 @@ function liveOpen() {
   }).catch((err) => liveFail(s, err));
   return s;
 }
-/** Live ke tools: sirf woh jinka tick (admin) laga hai; koi na ho to "tools" hi nahi bhejte */
+/** Cycle / trade ka data (server nikaalta hai) — bahut accounts / pair hain, isliye filter ke saath */
+const DATA_FILTERS = {
+  account: { type: "STRING", description: "Account ka naam ya login number (ya uska hissa). Khaali = saare accounts" },
+  ea: { type: "STRING", description: "EA ka naam (jaise 'PPLE') ya magic number. Khaali = saare EA" },
+  pair: { type: "STRING", description: "Pair / symbol, jaise 'XAUUSD', 'EURUSD', 'gold', 'silver'. Khaali = saare pair" },
+  from: { type: "STRING", description: "Shuru ka din: YYYY-MM-DD, ya 'aaj' / 'kal' / 'parson'. Khaali = aaj" },
+  to: { type: "STRING", description: "Aakhri din: YYYY-MM-DD ya 'aaj' / 'kal'. Khaali = from wala din" },
+};
+const DATA_TOOLS = [{
+  name: "cycle_data", need: ["report", "trades"],
+  description: "EA ki cycles ka poora data: har cycle kab shuru/khatam, kitni der, kitni trades (ladder ke step), lot, munafa/nuksaan, drawdown — aur saar (ginti, ausat, sabse badi/lambi/gehri, EA-wise). Cycle, ladder, basket ya kisi din/EA/pair/account ke performance ka koi bhi sawal ho to bulao; filter zaroor lagao.",
+  parameters: { type: "OBJECT", properties: { ...DATA_FILTERS, sirf: { type: "STRING", description: "Sirf 'munafa' / 'nuksaan' / 'chal rahi' wali cycles (khaali = sab)" } } },
+}, {
+  name: "trade_data", need: ["report", "trades"],
+  description: "Kisi bhi din-daayre ki trades ka hisaab: kitni khuli/band, lot, munafa — din-wise, EA-wise, pair-wise; sabse badi jeet/haar; aakhri trades. Trades, lot, munafa ya pair/account ke hisaab ka koi bhi sawal ho to bulao; filter lagao.",
+  parameters: { type: "OBJECT", properties: DATA_FILTERS },
+}];
+const DATA_WAIT = new Map();
+function dataQueryReq(tool, args) {
+  return new Promise((res) => {
+    const id = "d" + (++GEM.seq);
+    if (!S.ws || S.ws.readyState !== 1) { res({ error: "server se judaav nahi" }); return; }
+    DATA_WAIT.set(id, res);
+    S.ws.send(JSON.stringify({ t: "data_query", id, tool, args: args || {} }));
+    setTimeout(() => { if (DATA_WAIT.has(id)) { DATA_WAIT.delete(id); res({ error: "data aane mein der — dobara poochho" }); } }, 12000);
+  });
+}
+/** Live ke tools: sirf woh jinka tick (admin) laga hai; koi na ho to "tools" hi nahi bhejte (need = ek ya kai mein se koi) */
 function liveTools(list) {
-  const decls = list.filter((d) => F(d.need)).map(({ need, ...d }) => d);
+  const decls = list.filter((d) => [].concat(d.need).some(F)).map(({ need, ...d }) => d);
   return decls.length ? { tools: [{ functionDeclarations: decls }] } : {};
 }
 /** Naina ne baat ke beech khabar dhoondhne ko kaha: server (Google News) se laakar Gemini ko wapas do */
@@ -492,6 +520,7 @@ function liveToolCall(s, tc) {
       s.ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result } }] } }));
     };
     if (fc.name === "naam_yaad_rakho") { spkRemember(fc.args || {}).then(done, () => done({ ok: false, note: "abhi yaad nahi ho paaya" })); continue; }
+    if (fc.name === "cycle_data" || fc.name === "trade_data") { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }

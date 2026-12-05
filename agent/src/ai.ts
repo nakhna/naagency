@@ -1,5 +1,5 @@
 // Naina — AI se jawab: pehle Gemini, free khatam ho to Workers AI
-// Version 14
+// Version 26
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -25,30 +25,27 @@ function isQuotaOrUnavailable(status: number, body: string): boolean {
   return /RESOURCE_EXHAUSTED|quota|rate limit/i.test(body);
 }
 
-/** Khabar dhoondhne wala tool (server Google News se dhoondhta hai) — Gemini zaroorat par khud bulata hai */
-export type SearchFn = (query: string) => Promise<unknown>;
-const SEARCH_DECL = {
-  functionDeclarations: [{
-    name: "khabar_dhundo",
-    description: "Google News se taaza khabar, bhav (gold, dollar, pound, euro), aarthik aankde (CPI, NFP, byaaj dar) ya current affairs dhoondho. Jab bhi user koi khabar ya taaza jaankari poochhe.",
-    parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today' ya 'US CPI December'" } }, required: ["query"] },
-  }],
-};
+/** Naina ke tools (khabar dhoondhna, cycle/trade ka data…) — Gemini zaroorat par khud bulata hai, server chalata hai */
+export interface ToolSpec {
+  decl: { name: string; description: string; parameters: unknown };
+  run: (args: Record<string, unknown>) => Promise<unknown>;
+}
 
 // Google Search (grounding) is key par muft mein nahi milta (429) — isliye khabrein apne tool (Google News) se
-async function askGemini(env: AiEnv, system: string, history: ChatTurn[], search?: SearchFn): Promise<AiAnswer> {
+async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = []): Promise<AiAnswer> {
   const model = env.GEMINI_MODEL || "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const contents: unknown[] = history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] }));
   let searched = false;
-  for (let round = 0; round < 3; round++) {
+  const decls = tools.length ? [{ functionDeclarations: tools.map((t) => t.decl) }] : null;
+  for (let round = 0; round < 4; round++) {
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents,
-        ...(search && round < 2 ? { tools: [SEARCH_DECL] } : {}),
+        ...(decls && round < 3 ? { tools: decls } : {}),
         generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
       }),
     });
@@ -59,22 +56,23 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], search
       throw err;
     }
     const data = JSON.parse(body) as {
-      candidates?: Array<{ content?: { role?: string; parts?: Array<{ text?: string; functionCall?: { name: string; args?: { query?: string } } }> } }>;
+      candidates?: Array<{ content?: { role?: string; parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }> } }>;
     };
     const content = data.candidates?.[0]?.content;
     const parts = content?.parts || [];
     const calls = parts.filter((p) => p.functionCall);
-    if (calls.length && search) {
-      // Gemini ne khabar dhoondhne ko kaha: dhoondh kar result wapas do (model ka hissa jaisa ka taisa)
+    if (calls.length && tools.length) {
+      // Gemini ne koi tool bulaya: chala kar result wapas do (model ka hissa jaisa ka taisa)
       contents.push(content);
       const responses = [];
       for (const p of calls) {
+        const t = tools.find((x) => x.decl.name === p.functionCall?.name);
         let result: unknown;
-        try { result = await search(String(p.functionCall?.args?.query || "")); } catch (e) { result = { error: String(e).slice(0, 100) }; }
+        try { result = t ? await t.run(p.functionCall?.args || {}) : { error: "unknown tool" }; } catch (e) { result = { error: String(e).slice(0, 100) }; }
+        if (p.functionCall?.name === "khabar_dhundo") searched = true;
         responses.push({ functionResponse: { name: p.functionCall!.name, response: { result } } });
       }
       contents.push({ role: "user", parts: responses });
-      searched = true;
       continue;
     }
     const text = parts.map((p) => p.text || "").join("").trim();
@@ -111,10 +109,10 @@ async function askWorkersAi(env: AiEnv, system: string, history: ChatTurn[]): Pr
  * Gemini ki koi doosri galti (jaise galat key) par bhi Workers AI se jawab diya jaata hai,
  * taake sawal bina jawab ke na rahe — aur note mein wajah batayi jaati hai.
  */
-export async function askAi(env: AiEnv, system: string, history: ChatTurn[], search?: SearchFn): Promise<AiAnswer> {
+export async function askAi(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = []): Promise<AiAnswer> {
   if (env.GEMINI_API_KEY) {
     try {
-      return await askGemini(env, system, history, search);
+      return await askGemini(env, system, history, tools);
     } catch (e) {
       const err = e as Error & { fallback?: boolean };
       const ans = await askWorkersAi(env, system, history);

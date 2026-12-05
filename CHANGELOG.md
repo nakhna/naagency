@@ -1,5 +1,16 @@
 # Naina — Changelog
 
+## Version 26 — 2026-12-06 (Naina ko cycle aur trade data ki gehri samajh)
+- **Cycle ki pehchaan**: ek EA (account + magic + pair) ki ek poori baari — pehli trade khulne se saari band hone tak. Misal: PPLE ne 10:02 par Gold mein pehli Buy kholi, 7 aur trades khuli, 11:40 par sab band = ek cycle
+  - Har cycle ka hisaab: kab shuru/khatam, kitni der, kitni trades (ladder ke step), buy/sell, pehla/sabse bada/kul lot, ek saath sabse zyada khuli trades aur lot, entry bhav ka daayra, munafa/nuksaan (swap + commission samet), cycle ke dauraan sabse gehra floating, band hone ka comment; chal rahi cycle bhi
+  - Saar: ginti, munafa/nuksaan wali, ausat munafa / time / trades, sabse badi jeet/haar, sabse lambi, sabse zyada trades, sabse gehra drawdown, EA-wise
+- **Filter** (bahut accounts aur pair ke liye): account (naam/login), EA (naam/magic), pair (XAUUSD, EURUSD, "gold", "silver" — broker ke XAUUSDm jaise naam bhi), din ya din-daayra ("aaj", "kal", "parson", tareekh), sirf munafa / nuksaan / chal rahi
+- **Trade ka hisaab** kisi bhi din-daayre ka: din-wise, EA-wise, pair-wise; sabse badi jeet/haar; aakhri trades
+- Naina khud zaroorat par yeh data maangti hai — **awaaz aur likh kar dono mein** (misal: "kal PPLE Gold ki sabse lambi cycle?", "is hafte kitni cycle nuksaan mein gayi?", "Gold vs Silver kaunsa achha?")
+- Naina ko samjhaya: cycle kya hai, har aankde ka matlab, filter kab lagana, saaf na ho to chhota sawal poochhna, jawab analyst ki tarah (pehle aankda, phir matlab), andaza kabhi nahi; aaj ki cycles ka chhota saar hamesha saath; aaj ka din (vaar) bhi, taaki "is hafte" sahi nikle
+- Feature: "Roz ki report" ya "Trades ki list" ka tick ho tabhi
+- Sirf server + web badla — naya APK nahi chahiye
+
 ## Version 25 — 2026-12-06 (Phone: alert ki awaaz normal raftaar mein)
 - Alert (notification) bolte waqt awaaz bahut tez / jhatke se shuru hoti lagti thi
   - Bolne ki raftaar ab pakki: normal se thodi dheemi (0.9) — phone ki apni TTS raftaar setting par nahi chalti
