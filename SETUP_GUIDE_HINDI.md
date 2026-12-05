@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 25)
+# Naina — Setup Guide (Version 28)
 
 Yeh system teen hisson mein hai:
 
@@ -53,6 +53,7 @@ Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banat
    - Resend mein **API Keys → Create API Key** (Sending access) — key copy karo
    - Cloudflare → Workers → `naina-trade` → Settings → Variables and Secrets → **Add** → Type: Secret, Name: `RESEND_API_KEY`, Value: wahi key → Deploy
    - OTP wala email pehli baar Spam folder mein ja sakta hai
+8. **Seekhne ke liye sawal (v28):** admin panel mein "Sawal dekho" — pichhle 30 din mein clients ne kya poochha. Sabse upar **⚠ privacy khatra** (Naina ke jawab mein andar ki baat aa gayi), phir **Naina atki** wale EA sawal. Inhe dekh kar batao ki Naina ko kya aur sikhana hai.
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 

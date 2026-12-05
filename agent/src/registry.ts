@@ -1,10 +1,11 @@
-// Naina — Admin register (Version 21)
+// Naina — Admin register (Version 28)
 // Ek hi jagah: admin ka login, saare clients (naam, email = username, mobile, password, features ke tick),
 // aur login ke "token" (ek lambi gupt chaabi jo app/Reporter ek baar login ke baad yaad rakhta hai).
 // Client ko kabhi Hub Code ya server nahi dikhta — hub andar hi andar client se juda rehta hai.
 
 import { DurableObject } from "cloudflare:workers";
 import { routeAgentRequest } from "agents";
+import { normQ, type QaItem } from "./qa";
 
 /** Features ki poori list — admin panel mein har ek ka tick. Naya client = sab par tick. */
 export const FEATURES: Array<{ key: string; group: string; label: string }> = [
@@ -322,6 +323,48 @@ export class Registry extends DurableObject<RegEnv> {
     let f: Record<string, unknown> = {};
     try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
     return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id) };
+  }
+
+  // ---------- Seekhne ke liye sawal: saare (ya ek) client ki baat-cheet se ----------
+  async adminQA(token: string, clientId: string): Promise<Result<{ items: unknown[]; stats: Record<string, number>; clients: Array<{ id: string; name: string }> }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const all = this.sql.exec(`SELECT id, name, hub FROM clients ORDER BY name`).toArray() as Row[];
+    const pick = clientId ? all.filter((c) => c.id === clientId) : all;
+    const res = await Promise.all(pick.map(async (c) => {
+      try {
+        const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(String(c.hub))}/qa`, { method: "POST" }),
+          this.env as unknown as Record<string, unknown>);
+        if (!r || !r.ok) return null;
+        const j = (await r.json()) as { items: QaItem[]; total: number; secret: number };
+        return { client: String(c.name), clientId: String(c.id), ...j };
+      } catch { return null; }
+    }));
+    // Ek jaise sawal ek jagah (anokhe sawal): kitni baar, kin clients ne; sabse oonchi priority wala roop dikhe
+    type Merged = QaItem & { count: number; clients: string[]; key: string };
+    const map = new Map<string, Merged>();
+    const stats = { sawal: 0, anokhe: 0, atki: 0, ea: 0, atkiEa: 0, khatra: 0, gopniya: 0 };
+    for (const r of res) {
+      if (!r) continue;
+      stats.sawal += r.total; stats.gopniya += r.secret;
+      for (const it of r.items) {
+        const key = it.tags.includes("khatra") ? "k" + it.ts + r.clientId : normQ(it.q);
+        const m = map.get(key);
+        if (!m) map.set(key, { ...it, count: 1, clients: [r.client], key });
+        else {
+          m.count++; if (!m.clients.includes(r.client)) m.clients.push(r.client);
+          if (it.priority > m.priority || (it.priority === m.priority && it.ts > m.ts)) Object.assign(m, { ...it, count: m.count, clients: m.clients, key });
+        }
+      }
+    }
+    const items = [...map.values()].sort((a, b) => b.priority - a.priority || b.count - a.count || b.ts - a.ts).slice(0, 400);
+    for (const it of map.values()) {
+      if (it.tags.includes("atki")) stats.atki++;
+      if (it.tags.includes("ea")) stats.ea++;
+      if (it.tags.includes("atki") && it.tags.includes("ea")) stats.atkiEa++;
+      if (it.tags.includes("khatra")) stats.khatra++;
+    }
+    stats.anokhe = map.size;
+    return { ok: true, items, stats, clients: all.map((c) => ({ id: String(c.id), name: String(c.name) })) };
   }
 
   /** Hub par asli data hai? (naya / galat code khaali hota hai) */

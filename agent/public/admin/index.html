@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Naina — Admin</title>
-<!-- Naina Admin panel — Version 21 -->
+<!-- Naina Admin panel — Version 28 -->
 <style>
 :root{color-scheme:dark;--bg:#040a12;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--acc:#22d3ee;--ok:#22c55e;--bad:#f87171;--warn:#fbbf24}
 *{box-sizing:border-box}
@@ -42,6 +42,13 @@ button:disabled{opacity:.5}
 .feat input{width:20px;height:20px;accent-color:#0891b2}
 details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:10px}
 [hidden]{display:none!important}
+select{padding:9px 10px;border-radius:8px;border:1px solid var(--line);background:#06111c;color:var(--ink);font-size:14px}
+.list.qa li{display:block;cursor:default}
+.qa .qh{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
+.qa .qq{font-weight:600;margin:2px 0}
+.qa .qa-a{color:var(--soft);font-size:13px;margin-top:4px;white-space:pre-wrap}
+.qa li.p4{border-color:#7f1d1d;background:#1a0b0e}.qa li.p3{border-color:#854d0e}.qa li.p2{border-color:#713f12}
+.chip.k{color:var(--bad);border-color:#7f1d1d}.chip.a{color:var(--warn);border-color:#854d0e}.chip.e{color:var(--acc);border-color:#0e7490}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#0e7490;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:9}
 </style>
 </head>
@@ -116,6 +123,25 @@ details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:10px}
     </section>
 
     <section class="card">
+      <h2>Seekhne ke liye sawal <span class="muted small">(pichhle 30 din)</span></h2>
+      <p class="muted small">Clients ne Naina se kya poochha: anokhe sawal, jahan Naina atki (khaas kar EA wale), aur privacy ka khatra (jawab mein andar ki baat). Source code / andar ka tareeqa poochhne wale sawal ka text nahi rakha jaata — sirf ginti.</p>
+      <div class="row" style="margin-top:4px">
+        <select id="qaClient"><option value="">Saare clients</option></select>
+        <select id="qaType">
+          <option value="">Sab (zaroori pehle)</option>
+          <option value="khatra">⚠ Privacy khatra</option>
+          <option value="atkiEa">Naina atki — EA wale</option>
+          <option value="atki">Naina atki — sab</option>
+          <option value="ea">EA ke sawal</option>
+          <option value="baaki">Baaki sawal</option>
+        </select>
+        <button class="pri" id="qaLoad">Sawal dekho</button>
+      </div>
+      <div id="qaStats" class="muted small" style="margin-top:10px"></div>
+      <ul id="qaList" class="list qa"></ul>
+    </section>
+
+    <section class="card">
       <h2>Clients <span id="cCount" class="muted small"></span></h2>
       <ul id="cList" class="list"></ul>
     </section>
@@ -140,6 +166,6 @@ details summary{cursor:pointer;color:var(--soft);font-size:13px;margin-top:10px}
   </div>
 </main>
 <div id="toast" hidden></div>
-<script src="/admin/admin.js?v=20"></script>
+<script src="/admin/admin.js?v=28"></script>
 </body>
 </html>

@@ -1,5 +1,17 @@
 # Naina — Changelog
 
+## Version 28 — 2026-12-06 (Sawal-jawab se Naina ko behtar banana)
+- **Admin panel → "Seekhne ke liye sawal"** (naya hissa): clients ne Naina se kya poochha, pichhle 30 din ka
+  - Saare clients ek saath ya ek client chuno; chhanni: privacy khatra / Naina atki (EA wale) / Naina atki (sab) / EA ke sawal / baaki
+  - **Anokhe sawal**: ek jaisa sawal ek hi baar dikhta hai — saath mein "kitni baar poochha" aur kin clients ne
+  - **Naina atki**: jawab nahi aaya, ya Naina ne kaha "nahi pata / samajh nahi aaya / jaankari nahi", ya client ne turant kaha "nahi, maine ye nahi poochha" (misal: "PPLE ka grid step kitna rakhun?" → "Maaf kijiye, jaankari nahi" = atki + EA)
+  - **EA wale sawal** (cycle, lot, trade, setting, drawdown, grid, SL/TP, account, pair…) — atki + EA sabse upar (privacy khatre ke baad)
+  - **Gopniya sawal** (source code, server, kaunsa AI, prompt…) ka text nahi rakha jaata — sirf ginti. **Par** agar Naina ke jawab mein andar ki baat aa gayi (misal: "Tum kis AI par chalti ho?" → jawab mein "Gemini" / "Cloudflare") to woh **⚠ privacy khatra** ban kar sabse upar dikhta hai — sawal aur jawab dono ke saath, taaki privacy majboot ki ja sake
+  - Har sawal ke saath: client, samay, awaaz ya likh kar, kyun atki, aur Naina ka jawab (khol kar dekho)
+- Baat-cheet ab **30 din** tak rakhi jaati hai (pehle sirf aakhri 500 line); 30 din se purani apne aap mit jaati hai
+- Client ko jaankari: login screen aur Jodna tab mein chhoti line — "Naina aapki baat-cheet 30 din tak sambhaal kar rakhti hai, taaki aapko aur achhe se samajh sake aur behtar ho sake". Naina se poochho to wahi batati hai
+- Sirf server + web badla — naya APK / Reporter nahi chahiye
+
 ## Version 27 — 2026-12-06 (Cycles ki jaanch — client ke liye report; khabrein sirf trading ki)
 - **Report → "Cycles ki jaanch"** (naya button): har **account + pair + EA ka alag hisaab** aur har **cycle ki alag jaanch**
   - Upar: daayra (upar chuna din / pichhle 7 din / pichhle 30 din), account aur pair chunne ka filter

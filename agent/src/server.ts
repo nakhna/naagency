@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 27
+// Version 28
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -12,10 +12,11 @@ import { askAi, type ToolSpec, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 import { Registry, FEATURES, fullFeatures } from "./registry";
+import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 export { Registry };
 
-const VERSION = 27;
+const VERSION = 28;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -356,6 +357,15 @@ export class MonitorHub extends Agent<Env> {
       }
       return Response.json({ ok: true });
     }
+    // Admin panel: is client ke sawal-jawab ki jaanch (30 din) — sirf andar se
+    if (request.method === "POST" && url.pathname.endsWith("/qa")) {
+      const since = Date.now() - 30 * 86400 * 1000; // chat.ts milli-second mein
+      const rows = this.sql<Row>`SELECT id, ts, role, text, model FROM chat WHERE ts >= ${since} ORDER BY id`.map((r) => ({
+        id: Number(r.id), ts: Math.floor(Number(r.ts) / 1000), role: String(r.role), text: String(r.text || ""), model: r.model === null ? null : String(r.model),
+      })) as ChatRow[];
+      const items = classifyChat(rows);
+      return Response.json({ items, total: rows.filter((r) => r.role === "user").length, secret: countSecret(rows) });
+    }
     // Pehli baar admin banate waqt pehchaan: is hub par asli data hai? (sirf andar se)
     if (request.method === "POST" && url.pathname.endsWith("/owner-check")) {
       // Asli istemaal ka koi bhi nishaan: account, trade, baat-cheet, alert, file ya saar (Reporter na laga ho tab bhi baat-cheet hoti hai)
@@ -638,7 +648,9 @@ export class MonitorHub extends Agent<Env> {
     // Purane alerts (90 din) aur bahut purani chat (500 se zyada) hatao
     const alertCut = new Date(Date.parse(today + "T00:00:00Z") - 90 * 86400000).toISOString().slice(0, 10);
     this.sql`DELETE FROM alerts WHERE day < ${alertCut}`;
-    this.sql`DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 500)`;
+    // Baat-cheet 30 din tak (sudhaar ke liye), aur suraksha ke liye zyada se zyada 5000 line
+    this.sql`DELETE FROM chat WHERE ts < ${Date.now() - 30 * 86400 * 1000}`; // chat.ts milli-second mein
+    this.sql`DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 5000)`;
   }
 
   /** Ek din, ek account ka saar */
@@ -1487,6 +1499,7 @@ export class MonitorHub extends Agent<Env> {
       !f("h_setcheck") ? "" :
       "SET FILE KI JAANCH: jab .set file / preset ke baare mein poochha jaaye (ya aisa lage), to data ke aadhaar par uski settings mein takraav ya galti batao — misal: shuru ka lot max lot se bada, lot account ke balance ke hisaab se bahut bada, floating had equity ke paas, do inputs ek doosre ke ulat, ya log ki error kisi setting se judi. Har baat chhote saaf vakya mein, aur kya theek ho sakta hai woh salaah. Badlaav khud nahi — user khud karega.",
       APP_HELP,
+      "BAAT-CHEET KA DATA: koi poochhe ki baatein save hoti hain kya, to batao: haan, aapki baat-cheet 30 din tak sambhaal kar rakhi jaati hai taaki main aapko aur achhe se samajh sakun aur behtar ho sakun. Agar koi seedha poochhe ki kya koi insaan ise dekhta hai, to jhooth mat bolo — kaho ki N.A. Agency ise sirf Naina ko behtar banane ke liye istemaal karti hai.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi — N.A. Agency se sampark karein; inka tareeqa mat samjhao.` : ""; })(),
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh jaankari hamari agency N.A. Agency ke paas hai — main aapko istemaal aur settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,
@@ -1648,6 +1661,7 @@ export default {
           features: b.features && typeof b.features === "object" ? (b.features as Record<string, unknown>) : undefined,
         }); break;
         case "reset": r = await reg.resetPassword(tok, S("id")); break;
+        case "qa": r = await reg.adminQA(tok, S("id")); break; // seekhne ke liye sawal-jawab
         case "active": r = await reg.setActive(tok, S("id"), !!b.active); break;
         default: r = { ok: false, error: "op?" };
       }

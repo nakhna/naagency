@@ -1,4 +1,4 @@
-// Naina Admin panel — Version 20
+// Naina Admin panel — Version 28
 // Ek jagah se sab: clients banana (naam, email = username, mobile), password banana/dikhana,
 // har client ke features ke tick, client band/chalu. Paisa/keemat ka hissa yahan nahi.
 {
@@ -38,6 +38,9 @@ async function loadMain() {
   if (!l.ok) { if (!$("vLogin").hidden) return; show("vLogin"); return; }
   A.features = f.features || []; A.clients = l.clients || [];
   show("vMain"); renderList();
+  const cur = $("qaClient").value;
+  $("qaClient").innerHTML = '<option value="">Saare clients</option>' + A.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  $("qaClient").value = cur;
 }
 
 // ---------- Setup / login ----------
@@ -170,6 +173,32 @@ $("cdActive").onclick = async () => {
   if (!r.ok) { msg("cdMsg", r.error); return; }
   replace(r.client); openClient(r.client.id); msg("cdMsg", r.client.active ? "Chalu ho gaya ✓" : "Band ho gaya", true);
 };
+
+// ---------- Seekhne ke liye sawal (clients ki baat-cheet se) ----------
+const QA = { items: [] };
+$("qaLoad").onclick = async () => {
+  $("qaLoad").disabled = true; $("qaStats").textContent = "Sawal jama ho rahe hain…"; $("qaList").innerHTML = "";
+  const r = await api("qa", { id: $("qaClient").value });
+  $("qaLoad").disabled = false;
+  if (!r.ok) { $("qaStats").textContent = r.error || "Nahi mila"; return; }
+  const st = r.stats || {};
+  $("qaStats").textContent = `Kul sawal: ${st.sawal || 0} · anokhe: ${st.anokhe || 0} · Naina atki: ${st.atki || 0} (EA wale ${st.atkiEa || 0}) · EA ke sawal: ${st.ea || 0} · privacy khatra: ${st.khatra || 0} · gopniya poochhe (text nahi rakha): ${st.gopniya || 0}`;
+  QA.items = r.items || []; renderQA();
+};
+$("qaType").onchange = renderQA;
+function renderQA() {
+  const t = $("qaType").value;
+  const ok = (it) => !t ? true : t === "khatra" ? it.tags.includes("khatra") : t === "atkiEa" ? it.tags.includes("atki") && it.tags.includes("ea")
+    : t === "atki" ? it.tags.includes("atki") : t === "ea" ? it.tags.includes("ea") : !it.tags.some((x) => ["khatra", "atki", "ea"].includes(x));
+  const chip = { khatra: '<span class="chip k">⚠ privacy khatra</span>', atki: '<span class="chip a">Naina atki</span>', ea: '<span class="chip e">EA</span>', plan: '<span class="chip">plan mein nahi</span>', gopniya: '<span class="chip">gopniya</span>' };
+  const list = QA.items.filter(ok);
+  $("qaList").innerHTML = list.map((it) => `<li class="p${it.priority}">
+    <div class="qh">${it.tags.map((x) => chip[x] || "").join("")}<span class="muted small">${esc(it.clients.join(", "))} · ${new Date(it.ts * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · ${esc(it.mode)}${it.count > 1 ? ` · ${it.count} baar poochha` : ""}</span></div>
+    <div class="qq">${esc(it.q)}</div>
+    ${it.why && it.why.length ? `<div class="muted small">Kyun: ${esc(it.why.join("; "))}</div>` : ""}
+    ${it.a ? `<details><summary class="muted small">Naina ka jawab</summary><div class="qa-a">${esc(it.a)}</div></details>` : '<div class="muted small">Jawab nahi aaya</div>'}
+  </li>`).join("") || '<li class="muted small">Is chhanni mein koi sawal nahi.</li>';
+}
 
 boot();
 }
