@@ -1,4 +1,4 @@
-/* Naina — Version 27 · HUD (Jarvis jaisa) interface */
+/* Naina — Version 30 · HUD (Jarvis jaisa) interface */
 :root{color-scheme:dark;
 --bg:#040a12;--bg2:#06111c;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--line2:#1b4a6b;
 --cy:#22d3ee;--cy2:#67e8f9;--acc:#22d3ee;--green:#34f5a0;--red:#ff3b5c;--amber:#fbbf24;--top:#030810;
@@ -258,3 +258,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .cyc-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.cyc-h span{color:var(--soft);font-size:12px;font-family:var(--mono);flex:1}
 .cyc-m{font-size:12.5px;color:var(--soft);margin-top:3px;font-family:var(--mono)}
 .cyc-j{margin:6px 0 0 18px;padding:0;font-size:13px}.cyc-j li{margin:2px 0}
+
+/* v30: sehat aur stop-out doori */
+.health{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:6px 0 2px;padding:6px 10px;border-radius:8px;border:1px solid var(--line)}
+.health b{font-size:15px}.health span{font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.health small{flex-basis:100%;color:var(--soft);font-size:12px}
+.health.good{border-color:#14532d;background:#06160d}.health.good b,.health.good span{color:#4ade80}
+.health.warn{border-color:#854d0e;background:#1a1206}.health.warn b,.health.warn span{color:#fbbf24}
+.health.bad{border-color:#7f1d1d;background:#1a0b0e}.health.bad b,.health.bad span{color:#f87171}
+.sodist{margin:4px 0 6px;font-size:13px}.sodist small{display:block;color:var(--soft);font-size:12px}
+.sodist.warn b{color:#fbbf24}.sodist.bad b{color:#f87171}

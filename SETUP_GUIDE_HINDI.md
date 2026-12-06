@@ -1,4 +1,4 @@
-# Naina — Setup Guide (Version 28)
+# Naina — Setup Guide (Version 30)
 
 Yeh system teen hisson mein hai:
 
@@ -54,6 +54,7 @@ Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banat
    - Cloudflare → Workers → `naina-trade` → Settings → Variables and Secrets → **Add** → Type: Secret, Name: `RESEND_API_KEY`, Value: wahi key → Deploy
    - OTP wala email pehli baar Spam folder mein ja sakta hai
 8. **Seekhne ke liye sawal (v28):** admin panel mein "Sawal dekho" — pichhle 30 din mein clients ne kya poochha. Sabse upar **⚠ privacy khatra** (Naina ke jawab mein andar ki baat aa gayi), phir **Naina atki** wale EA sawal. Inhe dekh kar batao ki Naina ko kya aur sikhana hai.
+9. **Naye features (v30):** stop-out doori, sehat ka number, broker ki nigrani, settings ka farq, EA ka anokha bartaav, badi news se pehle khatra, subah ki baat — har ek ka alag tick. Inke liye VPS par **Naina_Reporter_v26.exe** lagana zaroori hai (purana band karo, naya chalao — login dobara nahi maangta).
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 

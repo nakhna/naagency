@@ -1,9 +1,9 @@
-// Naina app — Version 29
+// Naina app — Version 30
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 29;
+const APP_VERSION = 30;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -28,13 +28,14 @@ function safe(fn) { try { return fn(); } catch { return null; } }
 function F(k) { return !S.features || S.features[k] !== false; }
 /** Tick ke hisaab se app ke hisse dikhao / chhupao. changed = tick abhi badle (khula Gemini judaav naye tools ke saath dobara) */
 function applyFeatures(changed) {
-  const tabOk = { live: F("live"), alerts: F("alertlist"), report: F("report"), chat: F("n_text") || F("n_voice") };
+  const tabOk = { live: F("live"), alerts: F("alertlist"), report: F("report") || F("r_broker") || F("r_setdiff"), chat: F("n_text") || F("n_voice") };
   for (const b of document.querySelectorAll(".tabs button")) if (b.dataset.tab in tabOk) b.hidden = !tabOk[b.dataset.tab];
   if (S.tab in tabOk && !tabOk[S.tab]) S.tab = WIDE.matches ? "home" : tabOk.live ? "live" : "settings";
   const col = (id, on) => { const el = $(id) && $(id).closest(".rcol"); if (el) el.hidden = !on; };
   col("sideAcc", F("live")); col("hudToday", F("report")); col("hudAlerts", F("alertlist"));
   $("repTrades").hidden = !F("trades");
   $("repCycles").hidden = !(F("report") || F("trades"));
+  $("repBroker").hidden = !F("r_broker"); $("repSetdiff").hidden = !F("r_setdiff"); $("repDay").hidden = !F("report");
   // Baat-cheet: likhne ki jagah (n_text), 🎤 / Mute / Mic (n_voice)
   $("chatIn").hidden = !F("n_text"); $("sendBtn").hidden = !F("n_text");
   for (const id of ["micBtn", "listenBtn", "micToggle", "listenInfo"]) $(id).hidden = !F("n_voice");
@@ -45,7 +46,8 @@ function applyFeatures(changed) {
   } else if (isAndroid && store.get("voiceGated", "")) { store.del("voiceGated"); LS.on = true; safe(() => bridge.setListening(true)); }
   else if (!isAndroid && LS.on && !LS.running && S.voiceUnlocked) startListening();
   // Settings: sirf diye gaye alert ke checkbox, strategy files, awaaz pehchaan
-  const al = { aOpen: "a_open", aClose: "a_close", aError: "a_error", aFloat: "a_float", aMt5: "a_mt5", aKw: "a_keyword" };
+  const al = { aOpen: "a_open", aClose: "a_close", aError: "a_error", aFloat: "a_float", aMt5: "a_mt5", aKw: "a_keyword",
+    aSo: "a_stopout", aNr: "a_news", aEa: "a_eaunusual", aSd: "a_setdiff", aHl: "a_health" };
   for (const [id, k] of Object.entries(al)) { const l = $(id) && $(id).closest("label"); if (l) l.hidden = !F(k); }
   const kw = $("sKw"); if (kw) { kw.hidden = !F("a_keyword"); const lab = document.querySelector('label[for="sKw"]'); if (lab) lab.hidden = !F("a_keyword"); }
   const box = (id, on) => { const el = $(id) && $(id).closest(".box"); if (el) el.hidden = !on; };
@@ -141,7 +143,10 @@ function onMsg(m) {
       S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
       if (NEWS.brief) S.chat.push(NEWS.brief.msg); // reconnect par aaj ki headlines log mein bani rahein
       spkSetList(m.voices || []); if (F("n_voiceid") && (SPK.list.length || (S.settings && S.settings.voiceLock))) setTimeout(spkLoad, 3000);
-      renderAll(); hudToday(); newsMaybeBrief(); setTimeout(welcomeMaybe, 600); break;
+      renderAll(); hudToday(); if (!morningMaybe()) newsMaybeBrief(); setTimeout(welcomeMaybe, 600); break;
+    case "morning": morningShow(m); break;
+    case "broker_report": renderBroker(m); break;
+    case "setdiff": renderSetdiff(m); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
     case "alert":
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
@@ -214,6 +219,26 @@ function newsShowBrief(m) {
   const say = "Aaj ki khaas khabrein. " + m.items.map((n) => newsLine(n).replace(/\s*\(([^)]*)\)/, ", $1")).join(". ");
   if (!isAndroid && !S.voiceUnlocked) { NEWS.pending = say; toast("Aaj ki khabrein taiyaar — page par click karte hi sunaungi"); }
   else setTimeout(() => speak(say, "hi-IN"), WEL.needed ? 1500 : 0); // swagat ho raha ho to uske baad
+}
+// ---------- v30: Subah ki baat (din mein pehli baar app khulne par, headlines se pehle) ----------
+const MORN = { asked: false, pending: null, timer: 0 };
+function morningMaybe() {
+  if (!F("n_morning") || MORN.asked || store.get("mornDay", "") === todayStr()) return false;
+  MORN.asked = true;
+  sendWs({ t: "morning" });
+  MORN.timer = setTimeout(newsMaybeBrief, 20000); // jawab na aaye to headlines na rukein
+  return true;
+}
+function morningShow(m) {
+  clearTimeout(MORN.timer);
+  if (!m.text) { MORN.asked = false; newsMaybeBrief(); return; }
+  store.set("mornDay", todayStr());
+  S.chat.push({ role: "assistant", text: "🌅 Subah ki baat\n" + m.text, model: "Naina · Subah ki baat", ts: Date.now(), live: true }); renderChat();
+  if (S.mode === "voice") {
+    if (!isAndroid && !S.voiceUnlocked) { MORN.pending = { text: m.text, lang: m.lang || "hi-IN" }; toast("Subah ki baat taiyaar — page par click karte hi sunaungi"); }
+    else setTimeout(() => speak(m.text, m.lang || "hi-IN"), WEL.needed ? 1500 : 0);
+  } else toast("Subah ki baat Baat-cheet mein");
+  newsMaybeBrief(); // phir aaj ki headlines (bolna kataar mein — subah ki baat ke baad)
 }
 function newsAnnounce(a) {
   toast("📰 " + a.text);
@@ -1139,6 +1164,7 @@ function unlockAudio() {
   gemAudioCtx();
   startListening().then(() => setTimeout(() => {
     welcomeMaybe(); // pehle swagat
+    if (MORN.pending) { const p = MORN.pending; MORN.pending = null; speak(p.text, p.lang); } // phir subah ki baat
     if (NEWS.pending) { const t = NEWS.pending; NEWS.pending = ""; speak(t, "hi-IN"); } // phir aaj ki khabrein (swagat ke baad bajegi)
   }, 300));
 }
@@ -1244,6 +1270,7 @@ function renderLive() {
         <span><i class="dot ${a.connected ? "on" : "off"}"></i>Broker</span>
         <span><i class="dot ${a.tradeAllowed ? "on" : "warn"}"></i>AutoTrading</span>
       </div></div>
+      ${riskHtml(a)}
       <div class="float ${fl < 0 ? "neg" : "pos"}">${money(fl, a.currency)}</div>
       <div class="muted small">Floating · had ${money(a.floatLimit)} tak ${Math.round(pct)}%</div>
       <div class="meter"><i style="width:${pct}%"></i></div>
@@ -1256,6 +1283,22 @@ function renderLive() {
       ${posHtml}
     </article>`;
   }).join("");
+}
+
+/** v30: sehat ka number aur stop-out tak doori (jinka tick ho) */
+function riskHtml(a) {
+  let h = "";
+  if (F("s_health") && a.health) {
+    const cls = a.health.level === "khatra" ? "bad" : a.health.level === "dhyan" ? "warn" : "good";
+    h += `<div class="health ${cls}"><b>Sehat ${a.health.score}</b> <span>${a.health.level}</span>${a.health.reasons && a.health.reasons.length ? `<small>${esc(a.health.reasons.join(" · "))}</small>` : ""}</div>`;
+  }
+  if (F("s_stopout") && a.stopout && a.stopout.length) {
+    const w = a.stopout[0];
+    const fmt = (n) => n === null || n === undefined ? "bahut door" : Number(n).toLocaleString("en-IN") + " pt";
+    h += `<div class="sodist ${w.ratio !== null && w.ratio < 1 ? "bad" : w.ratio !== null && w.ratio < 2 ? "warn" : ""}">Stop-out: <b>${esc(w.symbol)} ${w.side === "down" ? "neeche" : w.side === "up" ? "upar" : ""} ${fmt(w.points)}</b>${w.ratio !== null && w.ratio !== undefined ? ` · ${w.ratio} din ka aam hilna` : ""}${w.pending ? ` · ${w.pending} pending lagne ke baad` : ""}
+      <small>${a.stopout.map((x) => `${esc(x.symbol)}: neeche ${fmt(x.down)}, upar ${fmt(x.up)}`).join(" · ")}</small></div>`;
+  }
+  return h;
 }
 
 function renderAlerts() {
@@ -1277,7 +1320,10 @@ function renderDays() {
   $("repDay").innerHTML = days.map((d) => `<option value="${esc(d)}">${d === t ? "Aaj (" + esc(d) + ")" : esc(d)}</option>`).join("");
   if (cur && days.includes(cur)) $("repDay").value = cur;
 }
-function requestReport() { if (!F("report")) return; $("tradeBody").hidden = true; $("cycBody").hidden = true; $("repBody").hidden = false; $("repBody").innerHTML = '<p class="muted">Report aa rahi hai…</p>'; sendWs({ t: "get_report", day: $("repDay").value || todayStr() }); }
+function repPanel(id) { for (const x of ["repBody", "tradeBody", "cycBody", "brokerBody", "sdBody"]) $(x).hidden = x !== id; }
+function requestReport() {
+  if (!F("report")) { repPanel("repBody"); $("repBody").innerHTML = '<p class="muted">Upar se chuno: Broker ki nigrani ya Settings ka farq.</p>'; return; }
+  repPanel("repBody"); $("repBody").innerHTML = '<p class="muted">Report aa rahi hai…</p>'; sendWs({ t: "get_report", day: $("repDay").value || todayStr() }); }
 $("repDay").onchange = () => { if (!$("cycBody").hidden) cycLoad(); else requestReport(); };
 $("repTrades").onclick = () => { sendWs({ t: "get_trades", day: $("repDay").value || todayStr() }); };
 function renderReport(day, items) {
@@ -1303,7 +1349,7 @@ function renderReport(day, items) {
 // ---------- Cycles ki jaanch: har account + pair + EA ka alag hisaab, har cycle ki alag jaanch (client ko report) ----------
 const CYC = { last: null, pairs: [] };
 function cycOpen() {
-  $("repBody").hidden = true; $("tradeBody").hidden = true; $("cycBody").hidden = false;
+  repPanel("cycBody");
   const accs = [...S.accounts.values()];
   const cur = $("cycAcc").value;
   $("cycAcc").innerHTML = '<option value="">Saare accounts</option>' + accs.map((a) => `<option value="${esc(a.login)}">${esc(a.name)}</option>`).join("");
@@ -1370,7 +1416,7 @@ $("cycBack").onclick = () => { $("cycBody").hidden = true; $("repBody").hidden =
 $("cycRange").onchange = cycLoad; $("cycAcc").onchange = () => { $("cycPair").value = ""; cycLoad(); }; $("cycPair").onchange = cycLoad;
 
 function renderTrades(day, rows) {
-  $("tradeBody").hidden = false; $("repBody").hidden = true; $("cycBody").hidden = true;
+  repPanel("tradeBody");
   const name = (id) => S.accounts.get(id)?.name || id;
   $("tradeBody").innerHTML = `<div class="bar"><button id="backRep">← Report par wapas</button></div>
     <p class="muted small">${esc(day)} · ${rows.length} deals</p>
@@ -1710,7 +1756,7 @@ function welcomeMaybe() {
   const maliks = SPK.list.filter((p) => p.role === "malik" && p.named);
   const who = maliks.length === 1 ? ` Malik ka naam ${maliks[0].name} hai — swagat unke naam se karo (jaise "Namaste ${maliks[0].name} ji!").` : "";
   // Sirf wahi kaam batao jo admin ne is client ko diye hain
-  const kaam = [F("live") && "MT5 accounts par nazar", ["a_open", "a_close", "a_error", "a_float", "a_mt5", "a_keyword"].some(F) && "alert", (F("report") || F("trades")) && "report",
+  const kaam = [F("live") && "MT5 accounts par nazar", ["a_open", "a_close", "a_error", "a_float", "a_mt5", "a_keyword", "a_stopout", "a_news", "a_eaunusual", "a_setdiff", "a_health"].some(F) && "alert", (F("report") || F("trades")) && "report",
     ["k_brief", "k_breaking", "k_calendar", "k_search"].some(F) && "khabrein aur aankde"].filter(Boolean);
   const plan = ` Is client ke paas yeh kaam hain: ${kaam.join(", ") || "baat-cheet"} — apna kaam batate waqt sirf inhi ka zikr karo (misal wale vakya mein jo kaam inme nahi, use chhod do).`;
   liveSend(JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: WELCOME_PROMPT + plan + who }] }], turnComplete: true } }));
@@ -1737,12 +1783,44 @@ window.onAndroidResume = (awayMs) => {
   setTimeout(welcomeMaybe, 800);
 };
 
+// ---------- v30: Broker ki nigrani (sirf report) ----------
+$("repBroker").onclick = () => { repPanel("brokerBody"); $("brkOut").innerHTML = '<p class="muted">Aa raha hai…</p>'; sendWs({ t: "broker_report", days: Number($("brkDays").value) }); };
+$("brkDays").onchange = () => $("repBroker").onclick();
+$("brkBack").onclick = () => requestReport();
+function renderBroker(m) {
+  const n = (v, suf = "") => v === null || v === undefined ? "–" : Number(v).toLocaleString("en-IN") + suf;
+  const list = m.brokers || [];
+  $("brkOut").innerHTML = list.length ? list.map((b) => `<article class="acc">
+    <div class="acc-name">${esc(b.company)}</div><div class="muted small">${esc(b.accounts.join(", "))} · pichhle ${m.days} din</div>
+    <div class="nums"><div><small>Connection kata</small><b>${n(b.disconnects, " baar")}</b></div><div><small>Swap badla</small><b>${n(b.swaps.length, " baar")}</b></div></div>
+    ${b.symbols.length ? `<div class="scroll"><table><thead><tr><th>Pair</th><th class="n">Spread aam</th><th class="n">Spread max</th><th class="n">Achanak bada</th><th class="n">Slippage aam</th><th class="n">Sabse bura</th><th class="n">Bura %</th></tr></thead><tbody>
+    ${b.symbols.map((x) => `<tr><td>${esc(x.symbol)}</td><td class="n">${n(x.avgSpread)}</td><td class="n">${n(x.maxSpread)}</td><td class="n">${x.spikes ? `${x.spikes} baar (max ${n(x.maxSpike)})` : "0"}</td>
+      <td class="n ${x.slipAvg > 0 ? "neg" : ""}">${n(x.slipAvg, " pt")}</td><td class="n ${x.slipWorst > 0 ? "neg" : ""}">${n(x.slipWorst, " pt")}</td><td class="n">${n(x.slipBadPct, "%")}</td></tr>`).join("")}
+    </tbody></table></div>` : '<p class="muted small">Abhi pair ka data nahi — naya Reporter (v26) lagne ke baad jama hoga.</p>'}
+    ${b.swaps.length ? `<div class="muted small">Swap badla: ${b.swaps.map((x) => `${esc(x.symbol)} ${new Date(x.ts * 1000).toLocaleDateString("en-IN")} (${esc(x.detail)})`).join(" · ")}</div>` : ""}
+  </article>`).join("") + '<p class="muted small">Spread aur slippage point mein. "Achanak bada" = pichhle 24 ghante ke aam spread se 3 guna. Slippage = maange bhav se kitna bura bhara (minus = achha bhara).</p>'
+    : '<p class="muted">Abhi koi data nahi.</p>';
+}
+// ---------- v30: Settings ka farq (ek hi EA + pair, alag charts / accounts par alag setting) ----------
+$("repSetdiff").onclick = () => { repPanel("sdBody"); $("sdOut").innerHTML = '<p class="muted">Aa raha hai…</p>'; sendWs({ t: "setdiff" }); };
+$("sdBack").onclick = () => requestReport();
+function renderSetdiff(m) {
+  const d = m.diffs || [];
+  const note = `<p class="muted small">${m.charts ? `${m.charts} chart par EA mila` : "Abhi chart ki settings nahi aayin — naya Reporter (v26) lagne ke baad"}${m.saved ? ` · MT5 ne settings aakhri baar ${new Date(m.saved * 1000).toLocaleString("en-IN")} ko save ki` : ""}. Setting MT5 ki chart files se padhi jaati hai — MT5 jab profile save kare (band karte waqt ya profile badalte waqt) tab taazi hoti hai. Magic number aur comment ka farq nahi gina jaata.</p>`;
+  $("sdOut").innerHTML = (d.length ? `<div class="scroll"><table><thead><tr><th>EA / Pair</th><th>Setting</th><th>Zyada-tar</th><th>Alag</th></tr></thead><tbody>
+    ${d.map((x) => `<tr><td>${esc(x.expert)} · ${esc(x.symbol)}</td><td>${esc(x.key)}</td><td>${x.majority !== null ? `${esc(x.majority)} <span class="muted small">(${x.majorityCount} chart)</span>` : "–"}</td>
+      <td>${x.values.map((v) => `<b>${esc(v.accName)}</b>: ${esc(v.value)}`).join("<br>")}</td></tr>`).join("")}
+    </tbody></table></div>` : '<p class="muted">Koi farq nahi mila — ek hi EA ki settings sab jagah ek jaisi hain.</p>') + note;
+}
+
 // ---------- Settings ----------
 function renderSettings() {
   const s = S.settings; if (!s) return;
   $("sFloat").value = s.floatLimit;
   $("aOpen").checked = s.alertTradeOpen; $("aClose").checked = s.alertTradeClose; $("aError").checked = s.alertError;
   $("aFloat").checked = s.alertFloat; $("aMt5").checked = s.alertMt5; $("aKw").checked = s.alertKeyword;
+  $("aSo").checked = s.alertStopout !== false; $("aNr").checked = s.alertNewsRisk !== false; $("aEa").checked = s.alertEaUnusual !== false;
+  $("aSd").checked = s.alertSetDiff !== false; $("aHl").checked = s.alertHealth !== false;
   $("sKw").value = (s.logKeywords || []).join(", ");
   $("sRep").value = s.errRepeatSec; $("sBurst").value = s.burstGroup; $("sSilent").value = s.silentMin; $("sLogSil").value = s.logSilenceMin;
   $("sKeep").value = s.rawKeepDays; $("sDb").value = s.dbSoftLimitMB;
@@ -1766,6 +1844,7 @@ $("saveSettings").onclick = () => {
     floatLimit: Number($("sFloat").value || -200), floatLimits, accountNames, magicNames: magic,
     alertTradeOpen: $("aOpen").checked, alertTradeClose: $("aClose").checked, alertError: $("aError").checked,
     alertFloat: $("aFloat").checked, alertMt5: $("aMt5").checked, alertKeyword: $("aKw").checked,
+    alertStopout: $("aSo").checked, alertNewsRisk: $("aNr").checked, alertEaUnusual: $("aEa").checked, alertSetDiff: $("aSd").checked, alertHealth: $("aHl").checked,
     logKeywords: $("sKw").value.split(",").map((x) => x.trim()).filter(Boolean),
     errRepeatSec: Number($("sRep").value), burstGroup: Number($("sBurst").value), silentMin: Number($("sSilent").value),
     logSilenceMin: Number($("sLogSil").value), rawKeepDays: Number($("sKeep").value), dbSoftLimitMB: Number($("sDb").value),

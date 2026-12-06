@@ -1,5 +1,5 @@
 # Naina Reporter — VPS par chalne wali Windows app
-# Version 6
+# Version 26
 #
 # Kya karti hai:
 #   * VPS par chal rahe saare MT5 terminal dhoondhti hai
@@ -7,6 +7,8 @@
 #   * MT5 se seedha live data leti hai (MetaTrader5 Python package): balance, equity, floating,
 #     khuli trades, pending orders ki ginti, nayi deals (lagi/kati trades)
 #   * MQL5\Presets ki .set files (EA ke inputs) bhejti hai
+#   * (v26) har pair ka bhav/spread/aam roz ka hilna, stop-out ki had, pending orders, deal ka maanga hua bhav,
+#     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
 # Kya NAHI karti: MT5 mein kuch nahi badalti. Na trade, na EA, na settings.
@@ -22,7 +24,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 19
+VERSION = 26
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -208,6 +210,9 @@ class Reporter:
     def __init__(self):
         self.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
         self.state = load_json(STATE_PATH, {"offsets": {}, "last_ticket": {}, "preset_mtime": {}, "srv_offset": {}})
+        self.sym_cache = {}    # pair -> {"t": samay, "atr": .., "m_buy": .., "m_sell": ..} (har 30 min taaza)
+        self.chart_sig = {}    # terminal -> (files ka mtime-nishaan, aakhri bhejne ka samay)
+        self.chart_symbols = {}  # terminal exe -> chart par khule pair
         self.reporter_id = self.state.get("reporter_id") or uuid.uuid4().hex[:12]
         self.state["reporter_id"] = self.reporter_id
         self.pending = None  # bheja nahi gaya batch (retry)
@@ -287,6 +292,100 @@ class Reporter:
                 continue
         return out[:20], marks
 
+    # ---- v26: har pair ki jaankari (bhav, spread, aam roz ka hilna, margin)
+    def collect_symbols(self, names, srv_off):
+        mt5, out, now = self.mt5, [], time.time()
+        for name in names:
+            try:
+                si = mt5.symbol_info(name)
+                tk = mt5.symbol_info_tick(name)
+                if si is None or tk is None:
+                    continue
+                c = self.sym_cache.get(name)
+                if not c or now - c["t"] > 1800:
+                    atr = 0.0
+                    try:
+                        rates = mt5.copy_rates_from_pos(name, mt5.TIMEFRAME_D1, 1, 14)
+                        if rates is not None and len(rates):
+                            atr = float(sum(float(r["high"]) - float(r["low"]) for r in rates) / len(rates))
+                    except Exception:
+                        pass
+                    mb = ms = 0.0
+                    try:
+                        mb = float(mt5.order_calc_margin(mt5.ORDER_TYPE_BUY, name, 1.0, float(tk.ask)) or 0)
+                        ms = float(mt5.order_calc_margin(mt5.ORDER_TYPE_SELL, name, 1.0, float(tk.bid)) or 0)
+                    except Exception:
+                        pass
+                    c = {"t": now, "atr": atr, "m_buy": mb, "m_sell": ms}
+                    self.sym_cache[name] = c
+                pt = float(si.point or 0) or 0.00001
+                out.append({
+                    "name": name, "bid": float(tk.bid), "ask": float(tk.ask),
+                    "spread": int(round((float(tk.ask) - float(tk.bid)) / pt)) if tk.ask and tk.bid else int(si.spread or 0),
+                    "tick_time": int(tk.time - srv_off), "point": pt, "digits": int(si.digits),
+                    "contract": float(si.trade_contract_size or 0), "tick_value": float(si.trade_tick_value or 0),
+                    "tick_size": float(si.trade_tick_size or 0), "swap_long": float(si.swap_long or 0), "swap_short": float(si.swap_short or 0),
+                    "atr_d1": c["atr"], "margin_buy": c["m_buy"], "margin_sell": c["m_sell"], "trade_mode": int(si.trade_mode),
+                })
+            except Exception as e:
+                log.info("pair %s ki jaankari nahi mili: %s", name, e)
+        return out
+
+    # ---- v26: chart par chal rahe EA ki settings (MT5 ki chart files — MT5 jab profile save kare tab taazi hoti hain)
+    def collect_charts(self, data_dir, exe):
+        prof = "Default"
+        try:
+            ini = read_text_any(os.path.join(data_dir, "config", "common.ini"), 50_000)
+            m = re.search(r"^\s*ProfileLast\s*=\s*(.+?)\s*$", ini, re.M)
+            if m:
+                prof = m.group(1)
+        except OSError:
+            pass
+        cdir = os.path.join(data_dir, "MQL5", "Profiles", "Charts", prof)
+        if not os.path.isdir(cdir):
+            return None
+        files = sorted(f for f in os.listdir(cdir) if f.lower().endswith(".chr"))
+        sig = []
+        for f in files:
+            try:
+                sig.append((f, int(os.path.getmtime(os.path.join(cdir, f)))))
+            except OSError:
+                pass
+        sig = tuple(sig)
+        last = self.chart_sig.get(exe)
+        if last and last[0] == sig and time.time() - last[1] < 1800:
+            return None  # badla nahi (har 30 min ek baar phir bhejte hain, taaki server ke paas rahe)
+        charts, syms = [], []
+        for f, mt in sig:
+            try:
+                txt = read_text_any(os.path.join(cdir, f), 300_000)
+            except OSError:
+                continue
+            sm = re.search(r"^symbol=(.+)$", txt, re.M)
+            sym = sm.group(1).strip() if sm else ""
+            if sym and sym not in syms:
+                syms.append(sym)
+            em = re.search(r"<expert>(.*?)</expert>", txt, re.S)
+            if not em:
+                continue
+            ex = em.group(1)
+            nm = re.search(r"^name=(.+)$", ex, re.M)
+            inputs = {}
+            im = re.search(r"<inputs>(.*?)</inputs>", ex, re.S)
+            if im:
+                for ln in im.group(1).splitlines():
+                    if "=" in ln:
+                        k, v = ln.split("=", 1)
+                        k = k.strip()
+                        if k and len(inputs) < 300:
+                            inputs[k] = v.strip()[:200]
+            pm = re.search(r"^period_type=(\d+)", txt, re.M)
+            ps = re.search(r"^period_size=(\d+)", txt, re.M)
+            charts.append({"file": f, "mtime": mt, "symbol": sym, "expert": (nm.group(1).strip() if nm else "")[:80],
+                           "period": f"{pm.group(1) if pm else ''}:{ps.group(1) if ps else ''}", "inputs": inputs})
+        self.chart_symbols[exe] = syms[:20]
+        return {"profile": prof, "sig": sig, "charts": charts[:100]}
+
     # ---- MT5 live data
     def collect_mt5(self, exe):
         """Chalu terminal se jud kar live data lo. Terminal band ho to kuch nahi (MT5 ko khud nahi kholte)."""
@@ -323,6 +422,13 @@ class Reporter:
             else:
                 frm = now_srv - timedelta(days=3)
             deals_raw = mt5.history_deals_get(frm, now_srv + timedelta(days=1)) or ()
+            # v26: deal ka maanga hua bhav (order ka bhav) — slippage ke liye
+            req = {}
+            try:
+                for o in (mt5.history_orders_get(frm, now_srv + timedelta(days=1)) or ()):
+                    req[int(o.ticket)] = (float(o.price_open or 0), int(o.type))
+            except Exception as e:
+                log.info("orders history nahi mili: %s", e)
             deals = []
             max_t = last_ticket
             for d in deals_raw:
@@ -334,9 +440,27 @@ class Reporter:
                     "entry": int(d.entry), "volume": float(d.volume), "price": float(d.price), "profit": float(d.profit),
                     "swap": float(d.swap), "commission": float(d.commission), "magic": int(d.magic),
                     "comment": d.comment or "", "position_id": int(d.position_id),
+                    "order": int(d.order), "req_price": req.get(int(d.order), (0.0, -1))[0], "order_type": req.get(int(d.order), (0.0, -1))[1],
                 })
+            # v26: pending orders (sirf padhna)
+            pend = []
+            try:
+                for o in (mt5.orders_get() or ())[:500]:
+                    pend.append({"ticket": int(o.ticket), "symbol": o.symbol, "type": int(o.type), "volume": float(o.volume_current),
+                                 "price": float(o.price_open), "stoplimit": float(o.price_stoplimit or 0), "sl": float(o.sl or 0),
+                                 "tp": float(o.tp or 0), "magic": int(o.magic), "comment": o.comment or ""})
+            except Exception as e:
+                log.info("pending orders nahi mile: %s", e)
+            want = []
+            for x in [p.symbol for p in positions] + [o["symbol"] for o in pend] + self.chart_symbols.get(exe, []) + [d.symbol for d in deals_raw]:
+                if x and x not in want:
+                    want.append(x)
+            symbols = self.collect_symbols(want[:20], srv_off)
             data = {
-                "account": {"login": int(ai.login), "server": ai.server, "name": ai.name, "currency": ai.currency, "company": ai.company},
+                "account": {"login": int(ai.login), "server": ai.server, "name": ai.name, "currency": ai.currency, "company": ai.company,
+                            "leverage": int(getattr(ai, "leverage", 0) or 0), "so_mode": int(getattr(ai, "margin_so_mode", 0) or 0),
+                            "so_level": float(getattr(ai, "margin_so_so", 0) or 0), "so_call": float(getattr(ai, "margin_so_call", 0) or 0),
+                            "margin_mode": int(getattr(ai, "margin_mode", -1) if getattr(ai, "margin_mode", None) is not None else -1)},
                 "live": {
                     "balance": float(ai.balance), "equity": float(ai.equity), "profit": float(ai.profit),
                     "margin": float(ai.margin), "margin_level": float(ai.margin_level or 0), "orders_count": int(orders),
@@ -345,6 +469,8 @@ class Reporter:
                         "price_open": float(p.price_open), "profit": float(p.profit + p.swap), "magic": int(p.magic),
                         "comment": p.comment or "", "time": int(p.time - srv_off),
                     } for p in positions][:500],
+                    "orders": pend,
+                    "symbols": symbols,
                 },
                 "deals": deals[:2000],
                 "_max_ticket": max_t if len(deals) <= 2000 else int(deals[1999]["ticket"]),
@@ -380,6 +506,14 @@ class Reporter:
                     presets, marks = self.collect_presets(d)
                     t["presets"] = presets
                     commits["presets"].update(marks)
+                    try:
+                        ch = self.collect_charts(d, exe)
+                    except Exception as e:
+                        ch = None
+                        log.info("chart files nahi padh paya %s: %s", d, e)
+                    if ch is not None:
+                        t["charts"] = {"profile": ch["profile"], "list": ch["charts"]}
+                        commits.setdefault("charts", {})[exe] = ch["sig"]
             terms.append(t)
         self.terminals_seen = len(dirs)
         body = {"v": 1, "batch": uuid.uuid4().hex, "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION}, "terminals": terms}
@@ -406,6 +540,8 @@ class Reporter:
         for k, v in commits["tickets"].items():
             self.state["last_ticket"][k] = max(int(self.state["last_ticket"].get(k, 0)), int(v))
         self.state["preset_mtime"].update(commits["presets"])
+        for exe, sig in commits.get("charts", {}).items():
+            self.chart_sig[exe] = (sig, time.time())
         save_json(STATE_PATH, self.state)
 
     def loop(self):

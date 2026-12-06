@@ -1,5 +1,30 @@
 # Naina — Changelog
 
+## Version 30 — 2026-12-06 (Aage ka khatra aur EA ki samajh) · Reporter v26
+Naye features (admin panel mein har ek ka alag tick; naye tick sab clients par apne aap chalu — admin hata sakta hai):
+
+- **1. Stop-out tak doori** (Live kaard par + alert)
+  - Har pair ke liye dono taraf: bhav kitna point neeche / upar gaya to account stop-out ho jaayega. Raaste mein lagne wale **pending orders bhi gine** (misal: PPLE ka buy limit neeche hai to woh lag kar lot badhayega — doori usi hisaab se kam)
+  - Pair ke **roz ke aam hilne** (pichhle 14 din ka ausat) se naapa: misal Gold roz ~3000 point hilta hai → doori 6000 se kam = Warning, 3000 se kam = Danger, 1500 se kam = "Danger, act now". Har seedhi par ek baar; doori wapas 25% upar jaaye tabhi dobara tayyar. BTC apne hisaab se
+  - Andaza hai: baaki pair jahan hain wahin maane; naye trade ka poora margin gina (hedge ki chhoot nahi) — yaani thoda saavdhaan hisaab
+- **3. Badi news se pehle khatra** (alert): agle 35 min mein high impact news (US, UK, Euro, Japan, India…) aur us currency wale pair par khuli trade / pending ho to ek baar: kaun sa pair, kitni trade, kitne account, floating, pending. Misal: "Heads up: United States CPI, high impact, in 30 minutes. XAUUSD: 14 open trades in 3 accounts, floating -120…"
+  - "Pichhli baar kitna hila" — har badi news ke 30 min baad pair ka hilna jama hota hai; **agli baar wahi news aane par** saath mein bataya jaata hai (pehli baar yeh hissa nahi hoga)
+- **5. EA ka anokha bartaav** (alert): har EA (account + magic + pair) ka pichhle 30 din ka "aam" (kam se kam 10 band cycles ke baad):
+  - Step: cycle mein aam se zyada step (95% cycles se upar) ya ab tak ka sabse zyada — misal "this cycle has 9 steps; 98% of cycles closed with fewer"
+  - Time: cycle aam se zyada der chali (sirf market khula rehne ka time; gold/forex mein weekend nahi gina)
+  - Chup: market khula hai par aam se kaafi zyada der se nayi cycle nahi (misal: aam taur par 20 min mein agli cycle, 2 ghante se kuch nahi). 3 din se chup EA par nazar nahi (band kiya hoga)
+  - Har baat har cycle mein ek baar. Naina ko bhi har EA ka aam pata hai ("PPLE aam taur par kitne step leta hai?")
+- **6. Settings ka farq** (Report → "Settings ka farq" + alert): ek hi EA + pair alag charts / accounts par alag setting ho to — misal "PPLE on XAUUSD — Account 5 has Mult=2.0 (other 3 charts: 1.5)". Naya farq milne par ek baar alert
+  - Setting MT5 ki **chart files** se padhi jaati hai — MT5 inhe profile save karte waqt (band karte waqt / profile badalte waqt) taaza karta hai. Magic number aur comment ka farq nahi gina jaata
+- **7. Broker ki nigrani** (Report → "Broker ki nigrani", **sirf report — koi alert/awaaz nahi**): har broker aur pair ka aam aur sabse bada spread, achanak bada spread (24 ghante ke aam se 3 guna) kitni baar, slippage (maange bhav se kitna bura bhara — aam, sabse bura, kitne % bure), connection kitni baar kata, swap kab badla. 7 ya 30 din
+- **8. Account ki sehat 0–100** (Live kaard par + alert): stop-out doori, margin level, floating ka balance mein hissa, EA ka anokha bartaav, 1 ghante mein badi news, data ruka / MT5 band / broker / AutoTrading — sab mila kar ek number aur rang (70+ theek, 40–69 dhyan, 40 se kam khatra) aur sabse bade 3 karan. **40 se neeche jaate hi ek baar alert**; 50 par wapas aaye tabhi dobara tayyar
+- **9. Subah ki baat**: din mein pehli baar app khulte hi (headlines se pehle) Naina pichhle 12 ghante ka saar bolti hai — band cycles aur munafa, chal rahi cycles, floating, sehat / stop-out, zaroori alert, aaj ki badi news ka samay. Baat-cheet ki bhasha mein
+- Client apne app ki Settings mein naye alert khud chalu / band kar sakta hai; Alerts list mein naye filter
+- Naina ke jawab mein bhi yeh sab: stop-out doori, sehat, EA ka aam, settings farq, broker saar, agle 24 ghante ki badi news
+- Economic calendar na khule to 5 min tak dobara koshish nahi (har minute ki jaanch atke nahi); tab pichhla calendar kaam aata hai
+- **Reporter v26 (naya EXE zaroori)**: har pair ka bhav, spread, roz ka aam hilna, margin; stop-out ki had; pending orders; deal ka maanga hua bhav; chart par chal rahe EA ki settings. Purane Reporter par baaki sab pehle jaisa chalta hai, bas yeh naye hisse khaali rehte hain
+- Phone app (APK) nahi badla — naye alert notification mein "Naina" naam se aate hain
+
 ## Version 29 — 2026-12-06 (Baat-cheet ki privacy — Naina kitna bataye)
 - Client poochhe ki baatein save hoti hain kya → Naina pehle jaisa batati hai: "haan, 30 din tak rakhi jaati hai taaki aapko achhe se samajh sakun aur behtar ho sakun"
 - Isse aage kuch nahi: baat-cheet ke saath kya hota hai, kaun dekhta hai, kahan jaati hai — is par Naina na haan kehti hai, na naa

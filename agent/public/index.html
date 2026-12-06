@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=29">
+<link rel="stylesheet" href="/app.css?v=30">
 </head>
 <body>
-<!-- Version 29 -->
+<!-- Version 30 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -106,13 +106,14 @@
       <div class="bar"><select id="alertAcc"></select><select id="alertKind">
         <option value="">Sab tarah ke</option><option value="open">Trade lagi</option><option value="close">Trade kati</option>
         <option value="error">Error</option><option value="float">Floating had</option><option value="mt5">MT5 / data</option><option value="keyword">Log shabd</option><option value="news">Khabar</option>
+        <option value="stopout">Stop-out doori</option><option value="news_risk">News se pehle khatra</option><option value="ea">EA anokha</option><option value="setdiff">Settings farq</option><option value="health">Sehat</option>
       </select></div>
       <ul id="alertList" class="alist"></ul>
     </section>
 
     <!-- 3. Report -->
     <section id="tab-report" class="tab" hidden>
-      <div class="bar"><select id="repDay"></select><button id="repTrades">Trades ki list</button><button id="repCycles">Cycles ki jaanch</button></div>
+      <div class="bar"><select id="repDay"></select><button id="repTrades">Trades ki list</button><button id="repCycles">Cycles ki jaanch</button><button id="repBroker">Broker ki nigrani</button><button id="repSetdiff">Settings ka farq</button></div>
       <div id="repBody"></div>
       <div id="tradeBody" hidden></div>
       <div id="cycBody" hidden>
@@ -123,6 +124,15 @@
           <select id="cycPair"></select>
         </div>
         <div id="cycOut"></div>
+      </div>
+      <div id="brokerBody" hidden>
+        <div class="bar"><button id="brkBack">← Report par wapas</button>
+          <select id="brkDays"><option value="7">Pichhle 7 din</option><option value="30">Pichhle 30 din</option></select></div>
+        <div id="brkOut"></div>
+      </div>
+      <div id="sdBody" hidden>
+        <div class="bar"><button id="sdBack">← Report par wapas</button></div>
+        <div id="sdOut"></div>
       </div>
     </section>
 
@@ -167,6 +177,11 @@
         <label class="chk"><input type="checkbox" id="aFloat"> Floating had paar</label>
         <label class="chk"><input type="checkbox" id="aMt5"> MT5 band / data ruka / connection / AutoTrading</label>
         <label class="chk"><input type="checkbox" id="aKw"> Log mein khaas shabd</label>
+        <label class="chk"><input type="checkbox" id="aSo"> Stop-out paas aane par</label>
+        <label class="chk"><input type="checkbox" id="aNr"> Badi news se pehle khuli trades ka khatra</label>
+        <label class="chk"><input type="checkbox" id="aEa"> EA ka anokha bartaav (step / time / chup)</label>
+        <label class="chk"><input type="checkbox" id="aSd"> Settings mein farq milne par</label>
+        <label class="chk"><input type="checkbox" id="aHl"> Sehat laal (40 se neeche) hone par</label>
         <label for="sKw">Khaas shabd (comma se alag) — jaise NEW CYCLE</label>
         <input id="sKw">
         <div class="grid2">
@@ -239,6 +254,6 @@
   <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=29"></script>
+<script src="/app.js?v=30"></script>
 </body>
 </html>
