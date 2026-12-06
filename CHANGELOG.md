@@ -1,5 +1,10 @@
 # Naina — Changelog
 
+## Version 33 — 2026-12-06 (App par baat-cheet rakhne wali line hatayi)
+- Login screen aur Jodna tab se "Naina aapki baat-cheet 30 din tak sambhaal kar rakhti hai…" wali line hata di — app par ab is baare mein kuch likha nahi aata
+- Naina bhi is baare mein kuch nahi bolti (v32 jaisa)
+- Sirf web page badla — naya APK / Reporter nahi chahiye
+
 ## Version 32 — 2026-12-06 (Naina sirf data analyst aur account assistant)
 - Naina ko ab app ke andar ke kaam ki koi jaankari nahi: data kahan rakha / bheja jaata hai, kitne din rehta hai, kaun dekhta hai; sehat, stop-out doori, cycle, aam step ya alert kaise / kis formula ya had se nikalte hain; alert kab aur kyun banta hai; Reporter ya server kya karta hai
   - Aisa sawal → sirf "Iski jaankari N.A. Agency se lijiye." — na andaza, na haan, na naa

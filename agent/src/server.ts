@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 32
+// Version 33
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 32;
+const VERSION = 33;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
