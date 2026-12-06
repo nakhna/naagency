@@ -2187,6 +2187,7 @@ export default {
       const tok = bearer(request);
       const S = (k: string) => String(b[k] ?? "");
       let r: unknown;
+      try {
       switch (S("op")) {
         case "state": r = { ok: true, ...(await reg.adminState()) }; break;
         case "setup": r = await reg.adminSetup(S("hub"), S("email"), S("password")); break;
@@ -2208,6 +2209,7 @@ export default {
         case "active": r = await reg.setActive(tok, S("id"), !!b.active); break;
         default: r = { ok: false, error: "op?" };
       }
+      } catch (e) { return json({ ok: false, error: "EXC: " + String((e as Error)?.message || e), stack: String((e as Error)?.stack || "").slice(0, 600) }, 500); }
       const rr = r as { ok: boolean; status?: number };
       return json(r, rr.ok ? 200 : rr.status || 400);
     }
