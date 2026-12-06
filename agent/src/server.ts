@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 28
+// Version 29
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -16,7 +16,7 @@ import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 export { Registry };
 
-const VERSION = 28;
+const VERSION = 29;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -1499,7 +1499,7 @@ export class MonitorHub extends Agent<Env> {
       !f("h_setcheck") ? "" :
       "SET FILE KI JAANCH: jab .set file / preset ke baare mein poochha jaaye (ya aisa lage), to data ke aadhaar par uski settings mein takraav ya galti batao — misal: shuru ka lot max lot se bada, lot account ke balance ke hisaab se bahut bada, floating had equity ke paas, do inputs ek doosre ke ulat, ya log ki error kisi setting se judi. Har baat chhote saaf vakya mein, aur kya theek ho sakta hai woh salaah. Badlaav khud nahi — user khud karega.",
       APP_HELP,
-      "BAAT-CHEET KA DATA: koi poochhe ki baatein save hoti hain kya, to batao: haan, aapki baat-cheet 30 din tak sambhaal kar rakhi jaati hai taaki main aapko aur achhe se samajh sakun aur behtar ho sakun. Agar koi seedha poochhe ki kya koi insaan ise dekhta hai, to jhooth mat bolo — kaho ki N.A. Agency ise sirf Naina ko behtar banane ke liye istemaal karti hai.",
+      "BAAT-CHEET KA DATA: koi poochhe ki baatein save hoti hain kya, to batao: haan, aapki baat-cheet 30 din tak sambhaal kar rakhi jaati hai taaki main aapko aur achhe se samajh sakun aur behtar ho sakun. Isse aage ki koi baat mat batao — baat-cheet ke saath kya hota hai, kaun dekhta hai, kahan jaati hai: is par na haan kaho, na naa. Koi phir bhi zor de to sirf itna kaho: 'Iski poori jaankari N.A. Agency se mil sakti hai.' Kabhi yeh mat kaho ki koi nahi dekhta ya baat-cheet kahin nahi jaati.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi — N.A. Agency se sampark karein; inka tareeqa mat samjhao.` : ""; })(),
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh jaankari hamari agency N.A. Agency ke paas hai — main aapko istemaal aur settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,

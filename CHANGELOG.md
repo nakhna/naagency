@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 29 — 2026-12-06 (Baat-cheet ki privacy — Naina kitna bataye)
+- Client poochhe ki baatein save hoti hain kya → Naina pehle jaisa batati hai: "haan, 30 din tak rakhi jaati hai taaki aapko achhe se samajh sakun aur behtar ho sakun"
+- Isse aage kuch nahi: baat-cheet ke saath kya hota hai, kaun dekhta hai, kahan jaati hai — is par Naina na haan kehti hai, na naa
+  - Misal: "Kya koi insaan meri baatein padhta hai?" → Naina is par haan/naa nahi kehti; zor dene par sirf "Iski poori jaankari N.A. Agency se mil sakti hai"
+  - Naina kabhi jhooth nahi bolti ki "koi nahi dekhta" ya "kahin nahi jaati"
+- Pehle (v28) seedha poochhne par Naina bata deti thi ki agency ise Naina ko behtar banane ke liye istemaal karti hai — woh hata diya
+- Sirf server badla — naya APK / Reporter nahi chahiye
+
 ## Version 28 — 2026-12-06 (Sawal-jawab se Naina ko behtar banana)
 - **Admin panel → "Seekhne ke liye sawal"** (naya hissa): clients ne Naina se kya poochha, pichhle 30 din ka
   - Saare clients ek saath ya ek client chuno; chhanni: privacy khatra / Naina atki (EA wale) / Naina atki (sab) / EA ke sawal / baaki
