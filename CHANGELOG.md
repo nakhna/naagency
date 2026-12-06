@@ -1,5 +1,16 @@
 # Naina — Changelog
 
+## Version 38 — 2026-12-06 (Admin / app band hone ki asli wajah theek ki — "rows read" limit)
+- **Dikkat:** admin portal aur app ka data "Server se judaav nahi hua" / 500 de raha tha. Asli wajah: Cloudflare ke muft plan ki rozana "data padhne" (rows read) ki had khatam ho rahi thi — v30/v31 ke kuch hisse har minute (aur app khulne par har 30 sec) poora trades table (80,000 line tak) padh rahe the. Ek hub ghante bhar mein had paar kar deta tha, phir saari DB reads fail
+- **Theek kiya (reads ~95% kam):**
+  - Trades ka bhaari scan ab ek hi jagah, 30 minute mein ek baar, cache ke saath (pehle har minute / har 30 sec). Rows 80,000 → 20,000, window 37 → 30 din, aur sabse naye rows (purane nahi)
+  - Command Center ka saar 60 sec cache; app ka poll 30 sec → 120 sec
+  - Har nayi trade par dobara hisaab nahi (pehle hota tha)
+  - Purane trades apne aap saaf (45 din / zyada se zyada 40,000 line) taaki table chhoti rahe
+  - Admin API error aane par ab saaf message: "Aaj ka data-limit poora ho gaya…" (500 ke bajaye)
+- Isse rozana reads muft plan ki had ke andar rahenge. **Note:** jis din had already khatam ho chuki ho, us din reset (raat 12 UTC ≈ subah 5:30 IST) tak dikkat reh sakti hai. Kai client/VPS ke liye pakka hal: Cloudflare ka $5/mahina Workers Paid plan (yeh had hat jaati hai)
+- Sirf server + app page badla — naya APK / Reporter nahi chahiye
+
 ## Version 37 — 2026-12-06 (Naina pehle apne baare mein batati hai)
 - "Yeh app kisne banaya / woh kya karte hain / mera data kyun le rahe ho" jaise sawal par Naina ab seedha "yeh mera kaam nahi, mujhe jaankari nahi" nahi kehti — pehle apne baare mein batati hai: "Main Naina hoon, aapki account assistant — main aapke account ka data dekh kar analysis, report aur alert deti hoon." Zyada zor de to itna: "iske aage mujhe nahi pata"
 - Parichay par bhi: "Main Naina hoon, aapki account assistant — aapke trade ki aankh. Main aapke trading data ka analysis, report aur alert deti hoon."

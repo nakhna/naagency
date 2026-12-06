@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 37
+// Version 38
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 37;
+const VERSION = 38;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -577,7 +577,7 @@ export class MonitorHub extends Agent<Env> {
       this.sql`INSERT INTO trades (account, ticket, ts, day, symbol, side, entry, volume, price, profit, swap, commission, magic, comment, position_id, req_price, order_type)
         VALUES (${id}, ${d.ticket}, ${d.time}, ${this.dayOf(d.time, s)}, ${d.symbol}, ${side}, ${entry}, ${d.volume}, ${d.price},
           ${d.profit}, ${d.swap}, ${d.commission}, ${d.magic}, ${d.comment || ""}, ${d.position_id}, ${Number(d.req_price) || 0}, ${d.order_type ?? -1})`;
-      this.dealsDirty = true; this.ccCache = null;
+      this.dealsDirty = true;
       if (entry === "in") opens.push(d);
       else closes.push(d);
     }
@@ -715,6 +715,9 @@ export class MonitorHub extends Agent<Env> {
     // Baat-cheet 30 din tak (sudhaar ke liye), aur suraksha ke liye zyada se zyada 5000 line
     this.sql`DELETE FROM chat WHERE ts < ${Date.now() - 30 * 86400 * 1000}`; // chat.ts milli-second mein
     this.sql`DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 5000)`;
+    // v38: purane trades hatao (free-tier "rows read" bachane ke liye table chhoti rahe)
+    this.sql`DELETE FROM trades WHERE ts < ${Math.floor(Date.now() / 1000) - 45 * 86400}`;
+    this.sql`DELETE FROM trades WHERE id NOT IN (SELECT id FROM trades ORDER BY id DESC LIMIT 40000)`;
     // v30: broker ki nigrani 35 din, bhav (news ke asar ke liye) 2 din
     const nowS = Math.floor(Date.now() / 1000);
     this.sql`DELETE FROM spread_hour WHERE hour < ${nowS - 35 * 86400}`;
@@ -1553,6 +1556,17 @@ export class MonitorHub extends Agent<Env> {
 
   // ================================================================= v30: aage ka khatra aur EA ki samajh
   private dealsDirty = true;
+  // v38: trades ka bhaari scan ek hi jagah, 30 min cache (Cloudflare free-tier "rows read" bachane ke liye)
+  private cycCache: { ts: number; cycles: Cycle[]; bases: Map<string, EaBase> } | null = null;
+  private cycleData(now: number): { cycles: Cycle[]; bases: Map<string, EaBase> } {
+    if (this.cycCache && now - this.cycCache.ts < 1800) return this.cycCache;
+    const s = this.settings();
+    const rows = (this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts DESC LIMIT 20000`, now - 30 * 86400).toArray() as unknown as DealRow[]).reverse();
+    const cycles = computeCycles(rows, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
+    const bases = eaBaselines(cycles.filter((c) => (c.end ?? now) >= now - 30 * 86400));
+    this.cycCache = { ts: now, cycles, bases };
+    return this.cycCache;
+  }
   private eaCache: { ts: number; bases: Map<string, EaBase>; running: Map<string, Cycle> } | null = null;
   private spBase = new Map<string, { hour: number; base: number; lastSpike: number }>();
 
@@ -1729,14 +1743,10 @@ export class MonitorHub extends Agent<Env> {
   }
   /** 5. Har EA (account + magic + pair): chal rahi cycle ke step / time, ya khaali hone ka samay — uske apne aam se */
   private eaWatch(s: Settings, now: number, isOpen: (sym: string) => boolean, rn: { ea: Record<string, string> }) {
-    if (!this.eaCache || this.dealsDirty || now - this.eaCache.ts > 1800) {
-      const rowsT = this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts LIMIT 80000`, now - 37 * 86400).toArray() as unknown as DealRow[];
-      const cs = computeCycles(rowsT, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now).filter((c) => (c.end ?? now) >= now - 30 * 86400);
-      const running = new Map<string, Cycle>();
-      for (const c of cs) if (c.end === null) running.set(`${c.account}|${c.magic}|${c.symbol}`, c);
-      this.eaCache = { ts: now, bases: eaBaselines(cs), running };
-      this.dealsDirty = false;
-    }
+    const cd = this.cycleData(now);
+    const running = new Map<string, Cycle>();
+    for (const c of cd.cycles) if (c.end === null) running.set(`${c.account}|${c.magic}|${c.symbol}`, c);
+    this.eaCache = { ts: this.cycCache!.ts, bases: cd.bases, running };
     let watch: Record<string, EaWatch> = {};
     try { watch = JSON.parse(this.kvGet("ea_watch") || "{}"); } catch { /* */ }
     const next: Record<string, EaWatch> = {};
@@ -1860,8 +1870,7 @@ export class MonitorHub extends Agent<Env> {
   /** 9. Subah ki baat: pichhle 12 ghante mein kya hua, abhi kya chal raha hai, aaj ki badi news — Naina ki bhasha mein */
   private async morningBrief(): Promise<{ text: string; ts: number; lang: string }> {
     const s = this.settings(), now = Math.floor(Date.now() / 1000), since = now - 12 * 3600, f = (k: string) => this.feat(k);
-    const rowsT = this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts LIMIT 60000`, since - 7 * 86400).toArray() as unknown as DealRow[];
-    const cs = computeCycles(rowsT, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
+    const cs = this.cycleData(now).cycles; // v38: wahi 30-min cache, naya bhaari scan nahi
     const closed = cs.filter((c) => c.end !== null && (c.end as number) >= since);
     const running = cs.filter((c) => c.end === null);
     const accs = this.accountRows().map((r) => {
@@ -1877,7 +1886,9 @@ export class MonitorHub extends Agent<Env> {
         stopoutDoori: f("s_stopout") && so[0] ? `${so[0].symbol} ${so[0].side === "down" ? "neeche" : "upar"} ${so[0].points} point (${so[0].ratio} din ka aam hilna)` : undefined,
       };
     });
-    const tradesIn = rowsT.filter((d) => d.ts >= since && d.entry === "in").length, tradesOut = rowsT.filter((d) => d.ts >= since && d.entry !== "in").length;
+    // Pichhle 12 ghante ki trade ginti — sirf chhoti window (bhaari scan nahi)
+    const recent = this.ctx.storage.sql.exec(`SELECT entry FROM trades WHERE ts >= ? ORDER BY ts DESC LIMIT 5000`, since).toArray() as unknown as Array<{ entry: string }>;
+    const tradesIn = recent.filter((d) => d.entry === "in").length, tradesOut = recent.length - tradesIn;
     const imp = this.sql<Row>`SELECT text FROM alerts WHERE ts >= ${since} AND kind IN ('stopout','ea','health','mt5','error','news_risk') ORDER BY id DESC LIMIT 8`.map((r) => String(r.text));
     const tz = s.tzOffsetMin * 60, { day } = this.nowIST();
     const news = f("a_news") || f("k_calendar")
@@ -1910,7 +1921,7 @@ export class MonitorHub extends Agent<Env> {
   private ccCache: { ts: number; data: Record<string, unknown> } | null = null;
   private async ccSummary(): Promise<Record<string, unknown>> {
     const now = Math.floor(Date.now() / 1000);
-    if (this.ccCache && now - this.ccCache.ts < 15) return this.ccCache.data;
+    if (this.ccCache && now - this.ccCache.ts < 60) return this.ccCache.data;
     const s = this.settings(), f = (k: string) => this.feat(k), rows = this.accountRows(), out: Record<string, unknown> = {};
     const tick = new Map<string, number>();
     let fresh = 0;
@@ -1921,9 +1932,7 @@ export class MonitorHub extends Agent<Env> {
     out.market = [...tick.entries()].map(([sym, t]) => ({ sym, open: now - t < 600 }));
     out.reporter = { age: fresh ? now - fresh : null };
     if (f("report") || f("trades")) {
-      const rowsT = this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts LIMIT 80000`, now - 37 * 86400).toArray() as unknown as DealRow[];
-      const cs = computeCycles(rowsT, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
-      const bases = this.eaCache && now - this.eaCache.ts < 1800 ? this.eaCache.bases : eaBaselines(cs.filter((c) => (c.end ?? now) >= now - 30 * 86400));
+      const cd = this.cycleData(now), cs = cd.cycles, bases = cd.bases;
       const today = this.dayOf(now, s), tc = cs.filter((c) => c.end !== null && c.endDay === today);
       out.today = { cycles: tc.length, munafa: tc.filter((c) => c.pnl > 0).length, nuksaan: tc.filter((c) => c.pnl < 0).length,
         pnl: round2(tc.reduce((a, c) => a + c.pnl, 0)), currency: String(rows[0]?.currency || "") };
@@ -2209,7 +2218,13 @@ export default {
         case "active": r = await reg.setActive(tok, S("id"), !!b.active); break;
         default: r = { ok: false, error: "op?" };
       }
-      } catch (e) { return json({ ok: false, error: "EXC: " + String((e as Error)?.message || e), stack: String((e as Error)?.stack || "").slice(0, 600) }, 500); }
+      } catch (e) {
+        const m = String((e as Error)?.message || e);
+        const friendly = /rows read|free tier|Exceeded/i.test(m)
+          ? "Aaj ka data-limit poora ho gaya (Cloudflare free plan). Kuch der baad / kal subah tak theek ho jaayega."
+          : "Server mein dikkat — thodi der baad try karein.";
+        return json({ ok: false, error: friendly }, 500);
+      }
       const rr = r as { ok: boolean; status?: number };
       return json(r, rr.ok ? 200 : rr.status || 400);
     }

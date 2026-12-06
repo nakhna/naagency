@@ -1,9 +1,9 @@
-// Naina app — Version 33
+// Naina app — Version 38
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 33;
+const APP_VERSION = 38;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -2019,7 +2019,7 @@ var CC = { data: null, t0: Date.now(), raf: 0 };
 var MOOD = { busy: 0, khushUntil: 0, lastCycle: 0, mode: 0, danger: false };
 function moodBusy(n) { if (MOOD) { MOOD.busy = Math.max(0, MOOD.busy + n); moodUpdate(); } }
 function ccAsk() { if (F("live") && S.ws && S.ws.readyState === 1 && !document.hidden) S.ws.send(JSON.stringify({ t: "cc" })); }
-setInterval(ccAsk, 30000);
+setInterval(ccAsk, 120000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ccAsk(); });
 function ccRender() { if (CC && !CC.raf) CC.raf = requestAnimationFrame(() => { CC.raf = 0; safe(ccDraw); }); }
 function ccGot(m) {
