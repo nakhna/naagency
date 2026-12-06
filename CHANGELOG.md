@@ -1,6 +1,15 @@
 # Naina — Changelog
 
-## Version 40 — 2026-12-06 (Chehre se pehchaan — camera) [abhi deploy nahi]
+## Version 41 — 2026-12-06 (Reporter: ek login = ek account; ek VPS par kai aadmi)
+- **Dikkat:** Reporter us computer ke **saare** MT5 account ek hi Naina (ek login) mein daal deta tha. Jisko account diya woh baaki sab account bhi dekh leta tha
+- **Hal:** ab Reporter mein ek **"Accounts" khidki** — har login (id/password) ke saamne **ek chuna hua account**. Us aadmi ki Naina mein sirf wahi ek account dikhega
+- **Ek VPS, kai aadmi:** ek hi Reporter mein kai login jod sakte ho — har account alag aadmi ko. Misal: account 12345 → Rahul ka login; 67890 → Amit ka login; har aadmi apni Naina mein sirf apna account
+- Login karte hi Reporter machine par chalu account dikhata hai → ek tick karo (ya login number khud daalo). Account na chuna ho to purana vyavhaar (us login ko saare)
+- Har login ka data alag se uske hub ko jaata hai; ek ka account band ho to baaki par asar nahi; MT5 padhne mein do kaam takraye nahi (lock)
+- Purana single-login setup apne aap nayi list mein badal jaata hai — kuch toota nahi
+- Badla: Reporter (naina_reporter.py) + version.txt, Reporter v26 → v27. Server/app/APK waisa hi (sirf product version 41)
+
+## Version 40 — 2026-12-06 (Chehre se pehchaan — camera)
 - **Naya:** Naina ab camera se saamne wale ka chehra dekh kar pehchaan sakti hai ki kaun hai — awaaz se zyada pakka. Chehre ka "face-print" (128 anke) us insaan ki awaaz wale khate ke saath hi device mein rehta hai; chehre ki photo kahin save nahi hoti, server par bhi nahi
 - **Camera sirf teen mauke par** ek pal ke liye khulti hai, phir band (baaki waqt band):
   1. Jab baat shuru ho
@@ -15,7 +24,7 @@
 - **Note (antimalware):** APK mein ab CAMERA permission hai — antimalware ka dhyaan thoda badh sakta hai (pehle humne ghataya tha), yeh pata tha
 - Badla: app page (app.js, index.html, naya faceid.js + faceapi.js + models/face), server prompt (Naina ko chehre ki samajh), registry (nayi feature), Android (camera permission + WebView), APK v26 → v27
 
-## Version 39 — 2026-12-06 (Baat-cheet ka "data padhna" ~100 guna kam) [abhi deploy nahi]
+## Version 39 — 2026-12-06 (Baat-cheet ka "data padhna" ~100 guna kam)
 - Pakda: har ek baat-cheet (ek message / voice turn) "aaj ki cycles" jaanne ke liye 50,000 line tak padh rahi thi, aur "broker ki nigrani" feature on ho to 20,000 aur. Yani ~100 message mein muft plan ki poori din ki had
 - Theek kiya:
   - "Aaj ki cycles" ka saar ab 10 minute cache se — har message par naya 50,000 scan nahi

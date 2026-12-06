@@ -24,7 +24,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 26
+VERSION = 27
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -215,12 +215,13 @@ class Reporter:
         self.chart_symbols = {}  # terminal exe -> chart par khule pair
         self.reporter_id = self.state.get("reporter_id") or uuid.uuid4().hex[:12]
         self.state["reporter_id"] = self.reporter_id
-        self.pending = None  # bheja nahi gaya batch (retry)
+        self.pending_jobs = None  # bheje nahi gaye jobs (har login ka alag) — retry ke liye
         self.status = "Shuru ho raha hai…"
         self.ok = False
         self.stop = threading.Event()
         self.last_send = 0
         self.terminals_seen = 0
+        self.mt5_lock = threading.Lock()  # MT5 ek hi global judaav rakhta hai — loop aur GUI-scan takraye nahi
         try:
             import MetaTrader5 as mt5  # noqa: F401
             self.mt5 = mt5
@@ -392,7 +393,9 @@ class Reporter:
         mt5 = self.mt5
         if mt5 is None:
             return None, {"connected": False, "trade_allowed": False}
+        self.mt5_lock.acquire()
         if not mt5.initialize(path=exe, timeout=15000):
+            self.mt5_lock.release()
             log.warning("MT5 se nahi jud paya %s: %s", exe, mt5.last_error())
             return None, {"connected": False, "trade_allowed": False}
         try:
@@ -479,33 +482,82 @@ class Reporter:
             return data, {"connected": bool(ti and ti.connected), "trade_allowed": bool(ti and ti.trade_allowed)}
         finally:
             mt5.shutdown()
+            self.mt5_lock.release()
 
-    # ---- ek chakkar
-    def build_batch(self):
+    # ---- login <-> account jodaayiyan (ek login = ek Naina = ek account)
+    def bindings(self):
+        """config se saari jodaayiyan: [{token/hub, user, account(login number ya None), label}].
+        account None = purana tareeqa (us login ko saare account bhejo). accounts list na ho to purana single login."""
+        accs = self.cfg.get("accounts")
+        if isinstance(accs, list) and accs:
+            return [a for a in accs if (a.get("token") or a.get("hub"))]
+        if self.cfg.get("token") or self.cfg.get("hub"):  # legacy single login (migration ke pehle)
+            return [{"token": self.cfg.get("token"), "hub": self.cfg.get("hub"), "user": self.cfg.get("user", ""),
+                     "account": self.cfg.get("account"), "label": self.cfg.get("user", "")}]
+        return []
+
+    def list_accounts(self):
+        """Is machine par chalu terminals ke account (login chunne ke liye). [{login, server, name, company}]"""
+        out = []
+        if self.mt5 is None:
+            return out
+        running = running_exes()
+        for d in find_data_dirs(self.cfg):
+            exe = terminal_exe(d)
+            if running is not None and os.path.normcase(os.path.abspath(exe)) not in running:
+                continue
+            with self.mt5_lock:
+                try:
+                    if not self.mt5.initialize(path=exe, timeout=15000):
+                        continue
+                    ai = self.mt5.account_info()
+                    if ai:
+                        out.append({"login": int(ai.login), "server": ai.server, "name": ai.name or "", "company": ai.company or ""})
+                except Exception:
+                    pass
+                finally:
+                    try:
+                        self.mt5.shutdown()
+                    except Exception:
+                        pass
+        # ek hi login do baar na aaye
+        seen, uniq = set(), []
+        for a in out:
+            if a["login"] in seen:
+                continue
+            seen.add(a["login"])
+            uniq.append(a)
+        return uniq
+
+    # ---- ek chakkar: saare terminal ek baar padho, phir har login ko sirf uska account bhejo
+    def scan_terminals(self):
         dirs = find_data_dirs(self.cfg)
         running = running_exes()
-        terms, commits = [], {"offsets": {}, "tickets": {}, "presets": {}}
         budget = int(self.cfg.get("max_log_lines", 3000))
+        items = []  # [{term, frag, login}]
         for d in dirs:
             exe = terminal_exe(d)
             is_running = True if running is None else os.path.normcase(os.path.abspath(exe)) in running
             t = {"account": None, "terminal": {"id": term_id(d), "path": d, "running": is_running, "connected": False, "trade_allowed": False}}
+            frag = {"offsets": {}, "tickets": {}, "presets": {}, "charts": {}}
+            login = None
             if is_running:
                 data, tinfo = self.collect_mt5(exe)
                 t["terminal"].update(tinfo)
                 if data:
+                    login = int(data["account"]["login"])
                     t["account"] = data["account"]
                     t["live"] = data["live"]
                     t["deals"] = data["deals"]
-                    commits["tickets"][data["_acc_id"]] = data["_max_ticket"]
+                    frag["tickets"][data["_acc_id"]] = data["_max_ticket"]
                     # Logs/presets sirf tab jab account pata ho (warna agli baar)
                     logs, offs = self.collect_logs(d, budget)
                     budget -= len(logs)
                     t["logs"] = logs
-                    commits["offsets"].update(offs)
+                    frag["offsets"].update(offs)
                     presets, marks = self.collect_presets(d)
                     t["presets"] = presets
-                    commits["presets"].update(marks)
+                    frag["presets"].update(marks)
                     try:
                         ch = self.collect_charts(d, exe)
                     except Exception as e:
@@ -513,18 +565,47 @@ class Reporter:
                         log.info("chart files nahi padh paya %s: %s", d, e)
                     if ch is not None:
                         t["charts"] = {"profile": ch["profile"], "list": ch["charts"]}
-                        commits.setdefault("charts", {})[exe] = ch["sig"]
-            terms.append(t)
+                        frag["charts"][exe] = ch["sig"]
+            items.append({"term": t, "frag": frag, "login": login})
         self.terminals_seen = len(dirs)
-        body = {"v": 1, "batch": uuid.uuid4().hex, "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION}, "terminals": terms}
-        return body, commits
+        return items
 
-    def send(self, body):
+    @staticmethod
+    def _merge_frags(frags):
+        c = {"offsets": {}, "tickets": {}, "presets": {}, "charts": {}}
+        for f in frags:
+            c["offsets"].update(f.get("offsets", {}))
+            c["tickets"].update(f.get("tickets", {}))
+            c["presets"].update(f.get("presets", {}))
+            c["charts"].update(f.get("charts", {}))
+        return c
+
+    def build_jobs(self):
+        items = self.scan_terminals()
+        jobs = []
+        for b in self.bindings():
+            acc = b.get("account")
+            if acc:  # sirf us ek account ka terminal
+                sel = [it for it in items if it["login"] == int(acc)]
+            else:  # purana: is login ko saare terminals (account null)
+                sel = items
+            body = {"v": 1, "batch": uuid.uuid4().hex,
+                    "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION},
+                    "terminals": [it["term"] for it in sel]}
+            commits = self._merge_frags([it["frag"] for it in sel])
+            jobs.append({"token": b.get("token"), "hub": b.get("hub"), "body": body, "commits": commits,
+                         "label": b.get("label") or b.get("user") or "", "account": acc,
+                         "found": any(it["login"] is not None for it in sel)})
+        return jobs
+
+    def send_job(self, job):
         import requests
-        if self.cfg.get("token"):  # v19: login se
-            r = requests.post(SERVER + "/api/ingest", json=body, timeout=20, headers={"Authorization": "Bearer " + self.cfg["token"]})
-        else:  # purana: Hub Code se
-            r = requests.post(SERVER + "/api/ingest/" + self.cfg["hub"], json=body, timeout=20)
+        if job.get("token"):
+            r = requests.post(SERVER + "/api/ingest", json=job["body"], timeout=20, headers={"Authorization": "Bearer " + job["token"]})
+        elif job.get("hub"):
+            r = requests.post(SERVER + "/api/ingest/" + job["hub"], json=job["body"], timeout=20)
+        else:
+            raise RuntimeError("login nahi")
         if r.status_code in (401, 403):
             try:
                 msg = r.json().get("error", "")
@@ -547,70 +628,191 @@ class Reporter:
     def loop(self):
         while not self.stop.is_set():
             t0 = time.time()
-            if not (self.cfg.get("token") or self.cfg.get("hub")):
+            if not self.bindings():
                 self.status, self.ok = "Login nahi kiya", False
             else:
-                try:
-                    if self.pending is None:
-                        self.pending = self.build_batch()
-                    body, commits = self.pending
-                    self.send(body)
-                    self.commit(commits)
-                    self.pending = None
+                if self.pending_jobs is None:
+                    self.pending_jobs = self.build_jobs()
+                remaining, okc, last_err, miss = [], 0, None, 0
+                for job in self.pending_jobs:
+                    if job.get("account") and not job.get("found"):
+                        miss += 1  # us login ka account abhi is machine par chalu nahi mila
+                    try:
+                        self.send_job(job)
+                        self.commit(job["commits"])
+                        okc += 1
+                    except Exception as e:
+                        remaining.append(job)
+                        last_err = e
+                        log.warning("send error (%s): %s", job.get("label", ""), e)
+                if remaining:
+                    self.pending_jobs = remaining  # wahi batch id — agli baar dobara; server dobara nahi ginega
+                    self.ok = False
+                    self.status = f"{okc} bheja, {len(remaining)} baaki — {str(last_err)[:60]}"
+                else:
+                    self.pending_jobs = None
                     self.last_send = time.time()
                     self.ok = True
-                    n = sum(1 for t in body["terminals"] if t.get("account"))
-                    self.status = f"Chal raha hai · {n}/{len(body['terminals'])} account · {datetime.now():%H:%M:%S}"
-                except Exception as e:
-                    self.ok = False
-                    self.status = f"Bhej nahi paya: {str(e)[:80]}"
-                    log.warning("send error: %s", e)
-                    # pending wahi rahega (wahi batch id) — agli baar dobara; server dobara nahi ginega
+                    extra = f" ({miss} ka account band)" if miss else ""
+                    self.status = f"Chal raha hai · {okc} login{extra} · {datetime.now():%H:%M:%S}"
             wait = max(1.0, float(self.cfg.get("interval_sec", 5)) - (time.time() - t0))
             self.stop.wait(wait)
 
 
 # ---------------------------------------------------------------- Windows UI (tray + settings)
-def settings_dialog(cfg):
-    """Login ki chhoti khidki: username (email) + password — N.A. Agency deta hai. Server pakka hai."""
+def _migrate_cfg(cfg):
+    """Purana single-login config -> nayi accounts list (ek entry)."""
+    if not isinstance(cfg.get("accounts"), list):
+        cfg["accounts"] = []
+    if (cfg.get("token") or cfg.get("hub")) and not cfg["accounts"]:
+        cfg["accounts"].append({"token": cfg.get("token", ""), "hub": cfg.get("hub", ""), "user": cfg.get("user", ""),
+                                "account": cfg.get("account"), "label": cfg.get("user", "")})
+    for k in ("token", "hub", "account"):  # ab accounts list mein — do baar na jaaye
+        cfg.pop(k, None)
+
+
+def _add_account_dialog(parent, rep, cfg, on_done):
+    """Ek login jodo: username+password se login -> machine ke account mein se ek chuno."""
     import tkinter as tk
     from tkinter import messagebox
     import requests
+    import threading as _th
 
-    res = {"saved": False}
-    root = tk.Tk()
-    root.title(f"Naina Reporter v{VERSION} — Login")
-    root.geometry("460x230")
-    tk.Label(root, text="Username (email)").pack(anchor="w", padx=12, pady=(14, 2))
-    e1 = tk.Entry(root, width=60)
-    e1.insert(0, cfg.get("user", ""))
+    win = tk.Toplevel(parent)
+    win.title("Account jodo")
+    win.geometry("500x460")
+    win.transient(parent)
+    win.grab_set()
+    st = {"token": None, "user": "", "accounts": []}
+    pick = tk.StringVar(win)
+    manual = tk.StringVar(win)
+
+    tk.Label(win, text="Us aadmi ka username (email)").pack(anchor="w", padx=12, pady=(12, 2))
+    e1 = tk.Entry(win, width=58)
     e1.pack(padx=12, fill="x")
-    tk.Label(root, text="Password").pack(anchor="w", padx=12, pady=(10, 2))
-    e2 = tk.Entry(root, width=60, show="•")
+    tk.Label(win, text="Password").pack(anchor="w", padx=12, pady=(8, 2))
+    e2 = tk.Entry(win, width=58, show="•")
     e2.pack(padx=12, fill="x")
+    info = tk.Label(win, text="", wraplength=470, justify="left", fg="#555")
+    info.pack(anchor="w", padx=12, pady=(8, 2))
+    pickframe = tk.Frame(win)
+    pickframe.pack(fill="both", expand=True, padx=12)
+    btn_save = tk.Button(win, text="Save", width=14, state="disabled")
+    btn_save.pack(pady=(0, 10))
 
-    def save():
+    def render_accounts():
+        for w in pickframe.winfo_children():
+            w.destroy()
+        pick.set("")
+        tk.Label(pickframe, text="Is login ko kaun sa account dena hai? (ek chuno)", fg="#111").pack(anchor="w", pady=(6, 2))
+        for a in st["accounts"]:
+            tk.Radiobutton(pickframe, variable=pick, value=str(a["login"]),
+                           text=f"{a['login']}  —  {a.get('name', '')} ({a.get('server', '')})").pack(anchor="w")
+        if not st["accounts"]:
+            tk.Label(pickframe, text="Koi chalu account nahi mila (MT5 band ho sakta hai).").pack(anchor="w")
+        tk.Label(pickframe, text="…ya account ka login number khud daalo:").pack(anchor="w", pady=(8, 2))
+        tk.Entry(pickframe, textvariable=manual, width=24).pack(anchor="w")
+
+    def do_login():
         user, pw = e1.get().strip().lower(), e2.get().strip()
         if not user or not pw:
             messagebox.showerror("Naina Reporter", "Username aur password dono daalo")
             return
+        info.config(text="Login ho raha hai…")
+        win.update()
         try:
             r = requests.post(SERVER + "/api/login", json={"email": user, "password": pw, "kind": "reporter"}, timeout=20)
             j = r.json()
-        except Exception as e:
-            messagebox.showerror("Naina Reporter", f"Server se judaav nahi hua: {str(e)[:80]}")
+        except Exception as ex:
+            messagebox.showerror("Naina Reporter", f"Server se judaav nahi hua: {str(ex)[:80]}")
+            info.config(text="")
             return
         if not j.get("ok"):
             messagebox.showerror("Naina Reporter", j.get("error") or "Login nahi hua")
+            info.config(text="")
             return
-        cfg["server"], cfg["token"], cfg["user"], cfg["hub"] = SERVER, j["token"], user, ""
-        save_json(CONFIG_PATH, cfg)
-        res["saved"] = True
-        root.destroy()
+        st["token"], st["user"] = j["token"], user
+        info.config(text="Login ho gaya. Machine par account dhoondh rahe hain…")
+        win.update()
 
-    tk.Button(root, text="Login", width=14, command=save).pack(pady=16)
+        def scan():
+            accs = rep.list_accounts()
+
+            def apply():
+                st["accounts"] = accs
+                info.config(text=(f"{len(accs)} account mile — ek chuno." if accs else "Koi chalu account nahi mila — login number khud daalo."))
+                render_accounts()
+                btn_save.config(state="normal")
+            win.after(0, apply)
+        _th.Thread(target=scan, daemon=True).start()
+
+    def do_save():
+        if not st["token"]:
+            messagebox.showerror("Naina Reporter", "Pehle login karo")
+            return
+        acc = (pick.get() or manual.get()).strip()
+        if not acc.isdigit():
+            messagebox.showerror("Naina Reporter", "Ek account chuno (ya login number daalo)")
+            return
+        cfg.setdefault("accounts", [])
+        cfg["accounts"] = [a for a in cfg["accounts"] if not (a.get("user") == st["user"] and str(a.get("account")) == acc)]
+        cfg["accounts"].append({"token": st["token"], "hub": "", "user": st["user"], "account": int(acc), "label": st["user"]})
+        on_done()
+        win.destroy()
+
+    btn_save.config(command=do_save)
+    tk.Button(win, text="Login karo", width=14, command=do_login).pack(pady=(10, 4))
+
+
+def accounts_manager(rep):
+    """Kai login <-> ek account. Ek VPS par kai account alag-alag logon ko dene ke liye."""
+    import tkinter as tk
+    from tkinter import messagebox
+
+    cfg = rep.cfg
+    _migrate_cfg(cfg)
+    root = tk.Tk()
+    root.title(f"Naina Reporter v{VERSION} — Accounts")
+    root.geometry("580x400")
+    tk.Label(root, text="Har login ko ek account. Ek VPS par kai account alag-alag logon ko de sakte ho — har aadmi apni Naina mein sirf apna account dekhega.",
+             wraplength=556, justify="left").pack(anchor="w", padx=12, pady=(12, 6))
+    lb = tk.Listbox(root, height=11)
+    lb.pack(fill="both", expand=True, padx=12)
+
+    def refresh():
+        lb.delete(0, tk.END)
+        for a in cfg.get("accounts", []):
+            acc = a.get("account")
+            tag = f"account {acc}" if acc else "account: chuna nahi (saare aayenge)"
+            lb.insert(tk.END, f"{a.get('user') or a.get('label') or '—'}   →   {tag}")
+        if not cfg.get("accounts"):
+            lb.insert(tk.END, "(abhi koi login nahi — niche 'Account jodo' dabao)")
+
+    def save_cfg():
+        cfg["server"] = SERVER
+        save_json(CONFIG_PATH, cfg)
+
+    def do_remove():
+        sel = lb.curselection()
+        accs = cfg.get("accounts", [])
+        if not sel or not accs or sel[0] >= len(accs):
+            return
+        if messagebox.askyesno("Naina Reporter", "Yeh login hata dein?"):
+            accs.pop(sel[0])
+            save_cfg()
+            refresh()
+
+    def do_add():
+        _add_account_dialog(root, rep, cfg, on_done=lambda: (save_cfg(), refresh()))
+
+    refresh()
+    btns = tk.Frame(root)
+    btns.pack(fill="x", padx=12, pady=10)
+    tk.Button(btns, text="Account jodo", width=16, command=do_add).pack(side="left")
+    tk.Button(btns, text="Hatao", width=10, command=do_remove).pack(side="left", padx=8)
+    tk.Button(btns, text="Band karo", width=10, command=root.destroy).pack(side="right")
     root.mainloop()
-    return res["saved"]
+    return bool(cfg.get("accounts"))
 
 
 def set_autostart(enable):
@@ -665,10 +867,10 @@ def open_app(cfg):
 
 def main():
     rep = Reporter()
-    if not (rep.cfg.get("token") or rep.cfg.get("hub")):
-        if not settings_dialog(rep.cfg):
+    if not rep.bindings():
+        if not accounts_manager(rep):
             return
-        rep.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
+        rep.pending_jobs = None
     if rep.mt5 is None:
         log.warning("MetaTrader5 package ke bina sirf logs nahi bheje ja sakte (account pata nahi chalega)")
     worker = threading.Thread(target=rep.loop, daemon=True)
@@ -679,9 +881,8 @@ def main():
 
     def on_settings(icon, _):
         def run():
-            if settings_dialog(rep.cfg):
-                rep.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
-                rep.pending = None
+            accounts_manager(rep)
+            rep.pending_jobs = None
         threading.Thread(target=run, daemon=True).start()
 
     def on_autostart(icon, item):
@@ -696,7 +897,7 @@ def main():
         pystray.MenuItem(lambda _: f"Terminal mile: {rep.terminals_seen}", None, enabled=False),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("App kholo", lambda i, _: open_app(rep.cfg), default=True),
-        pystray.MenuItem("Login badlo", on_settings),
+        pystray.MenuItem("Accounts (login/account)", on_settings),
         pystray.MenuItem("Windows ke saath chalu ho", on_autostart, checked=lambda _: is_autostart()),
         pystray.MenuItem("Log file kholo", lambda i, _: os.startfile(LOG_PATH) if IS_WIN else None),
         pystray.Menu.SEPARATOR,
