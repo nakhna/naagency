@@ -479,6 +479,19 @@ function liveOpen() {
           rishta: { type: "STRING", description: "'malik' sirf tab jab malik khud kahein ki yeh bhi malik hain; baaki sab 'mehmaan'" },
           kaun: { type: "STRING", description: "'bolne_wala' = jo abhi bol raha hai woh apna naam bata raha hai; 'doosra' = jiska parichay diya ja raha hai ya jisse baat karne ko kaha gaya" },
         }, required: ["naam", "rishta", "kaun"] },
+      }, {
+        // Baatein yaad rakhna: jo abhi bol raha hai usi ki (1 hafte baad apne aap gayab)
+        name: "baat_yaad_rakho", need: "n_notes",
+        description: "Jo insaan abhi baat kar raha hai uski ek baat yaad rakho — jab woh saaf kahe 'yeh yaad rakhna / note kar lo'.",
+        parameters: { type: "OBJECT", properties: { baat: { type: "STRING", description: "Jo yaad rakhni hai, chhote shabdon mein" } }, required: ["baat"] },
+      }, {
+        name: "yaad_dilao", need: "n_notes",
+        description: "Jo insaan abhi baat kar raha hai uski yaad rakhi baatein wapas lao — sirf jab woh KHUD poochhe 'maine kya yaad rakhne ko kaha tha / meri baatein batao'. Sirf usi ki baatein milti hain; kisi aur ko mat sunao.",
+        parameters: { type: "OBJECT", properties: {} },
+      }, {
+        name: "baat_bhula_do", need: "n_notes",
+        description: "Jo insaan abhi baat kar raha hai uski yaad rakhi baatein hata do — jab woh kahe bhool jao / delete kar do.",
+        parameters: { type: "OBJECT", properties: {} },
       }]),
     } }));
     ws.onmessage = async (e) => {
@@ -553,6 +566,9 @@ function liveToolCall(s, tc) {
       s.ws.send(JSON.stringify({ toolResponse: { functionResponses: [{ id: fc.id, name: fc.name, response: { result } }] } }));
     };
     if (fc.name === "naam_yaad_rakho") { spkRemember(fc.args || {}).then(done, () => done({ ok: false, note: "abhi yaad nahi ho paaya" })); continue; }
+    if (fc.name === "baat_yaad_rakho") { done(noteSave(fc.args || {})); continue; }
+    if (fc.name === "yaad_dilao") { noteRecall().then(done, () => done({ ok: false, note: "abhi nahi ho paaya" })); continue; }
+    if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "cycle_data" || fc.name === "trade_data") { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
@@ -764,7 +780,9 @@ const SPK = {
   pendingGuest: null, // malik ne kaha "inse baat karo" par unki awaaz abhi aani hai: { name, role, allow, until }
   allow: new Map(),   // mehmaan id -> baat ki ijazat kab tak (ms)
 };
-const SPK_MATCH = 0.5, SPK_NEAR = 0.45, SPK_NEW = 0.4, SPK_MERGE = 0.55, SPK_CHAIN = 0.35, SPK_GUEST_MS = 30 * 60000, SPK_MAX = 13, SPK_MAX_MALIK = 3;
+// Thresholds sakht (pehle 0.5 match par alag insaan bhi "match" ho jaata tha -> galat pehchaan).
+// Ab zyada milti awaaz par hi pakka; beech ka = shak (chehre/continuity se tay, warna anjaan -> naam poochho).
+const SPK_MATCH = 0.58, SPK_NEAR = 0.5, SPK_NEW = 0.44, SPK_MERGE = 0.64, SPK_CHAIN = 0.37, SPK_GUEST_MS = 30 * 60000, SPK_MAX = 13, SPK_MAX_MALIK = 3;
 function spkLoad() {
   if (!F("n_voiceid")) return Promise.resolve(false);
   if (SPK.ready) return Promise.resolve(true);
@@ -811,7 +829,7 @@ function spkSave(now) {
   clearTimeout(SPK.saveT); SPK.dirty = true;
   const go = () => {
     SPK.saveT = 0;
-    for (const p of SPK.list) { p.emb = f32ToB64(p.e); p.faceEmb = p.face ? f32ToB64(p.face) : ""; }
+    for (const p of SPK.list) { p.emb = f32ToB64(p.e); p.faceEmb = p.face ? f32ToB64(p.face) : ""; if (p.notes) p.notes = p.notes.filter((n) => Date.now() - n.ts < 7 * 86400000); }
     const voices = SPK.list.map(({ e, face, ...p }) => p);
     if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify({ t: "voices_save", voices })); SPK.dirty = false; }
     else SPK.saveT = setTimeout(go, 15000); // judaav nahi — phir koshish
@@ -903,6 +921,12 @@ function spkIdentify(e, seq, speechMs, x) {
   let best = null, score = -1;
   for (const p of SPK.list) { const c = window.VoiceID.cos(e, p.e); if (c > score) { score = c; best = p; } }
   if (best && score >= SPK_MATCH) { // pehchaana insaan
+    const fw = faceCurrentWho();
+    if (fw && fw !== best) { // awaaz kuch aur keh rahi, par camera ne abhi kisi aur ko pehchaana -> chehre ko maano
+      spkVerdict(seq, { who: fw, state: spkAllowed(fw) ? "allow" : "deny" });
+      spkNoteWho(fw);
+      return;
+    }
     if (score >= SPK_MERGE && speechMs >= 1500) spkLearn(best, e);
     spkVerdict(seq, { who: best, state: spkAllowed(best) ? "allow" : "deny" });
     spkNoteWho(best);
@@ -1121,6 +1145,11 @@ $("voiceList").onclick = (e) => {
 const FACE = { loadP: null, ready: false, failUntil: 0, stream: null, video: null, canvas: null, busy: false, lastGlance: 0, lastWho: undefined, pending: null };
 const FACE_COOLDOWN = 4000; // do glance ke beech kam se kam (camera baar-baar na khule)
 function faceOn() { return F("n_faceid") && LIVE.s && LIVE.s.convo && !LIVE.s.closed; }
+// Camera ne abhi-abhi (pichhle 60s) kisi ko pakka pehchaana ho to wahi insaan (chehra awaaz se zyada pakka)
+function faceCurrentWho() {
+  if (!F("n_faceid") || !FACE.lastWho || Date.now() - FACE.lastGlance > 60000) return null;
+  return SPK.list.find((p) => p.id === FACE.lastWho) || null;
+}
 /** Model (face-api + weights, ~8 MB) pehli baar load — phir device mein hi */
 function faceLoad() {
   if (!F("n_faceid")) return Promise.resolve(false);
@@ -1216,6 +1245,35 @@ function faceApply(b, r, reason) {
   }
   if (!voiceWho) // na awaaz se pata, na chehra — Naina pyaar se naam poochhe
     spkNote("face", "new" + Math.floor(now / 8000), `[CHEHRA PEHCHAAN — iska jawab mat do] Camera mein ek naya chehra dikha jise main nahi pehchaanti${SPK.list.length ? " (pehchaane log: " + SPK.list.map((p) => p.name).join(", ") + ")" : ""}. Baat ke beech ek baar pyaar se naam poochh lo; naam batayein to naam_yaad_rakho bulao.`);
+}
+
+// ---------- Baatein yaad rakhna (voice): jo abhi bol raha hai usi ki, aur recall par camera se pakka ----------
+function noteCurPerson() { return SPK.cur && SPK.cur.who && Date.now() - SPK.cur.ts < 120000 ? SPK.cur.who : null; }
+function spkNotesPrune(p) { if (p && p.notes) p.notes = p.notes.filter((n) => Date.now() - n.ts < 7 * 86400000); } // 1 hafte baad apne aap gayab
+function noteSave(args) {
+  const p = noteCurPerson();
+  if (!p) return { ok: false, note: "abhi pakka nahi kaun bol raha — pehle naam poochho, phir yaad rakhungi" };
+  const text = String((args && args.baat) || "").trim().slice(0, 240);
+  if (!text) return { ok: false, note: "kya yaad rakhna hai?" };
+  p.notes = (p.notes || []).filter((n) => Date.now() - n.ts < 7 * 86400000);
+  p.notes.push({ id: "n" + Date.now().toString(36), text, ts: Date.now() });
+  p.notes = p.notes.slice(-20);
+  spkSave(true);
+  return { ok: true, note: `yaad rakh liya (${p.name})` };
+}
+async function noteRecall() {
+  if (F("n_faceid")) { try { await faceGlance("recall"); } catch { /* camera na ho to awaaz par */ } } // pakka karo saamne kaun hai
+  const p = (F("n_faceid") && faceCurrentWho()) || noteCurPerson();
+  if (!p) return { ok: true, baatein: [], note: "abhi pakka nahi kaun hain — naam poochho" };
+  spkNotesPrune(p); spkSave(false);
+  const baatein = (p.notes || []).map((n) => n.text);
+  return { ok: true, naam: p.name, baatein, note: baatein.length ? "yeh inki yaad rakhi baatein — poochho rakhun ya hata doon" : "koi yaad ki hui baat nahi" };
+}
+function noteForget() {
+  const p = (F("n_faceid") && faceCurrentWho()) || noteCurPerson();
+  if (!p) return { ok: false, note: "pakka nahi kaun" };
+  p.notes = []; spkSave(true);
+  return { ok: true, note: "hata diya" };
 }
 
 /** Bolo: bcp47 = kis bhasha mein (alerts "en-IN", baat-cheet usi bhasha mein) */

@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 43 — 2026-12-07 (Pair/awaaz accuracy + baatein yaad rakhna + news behtar)
+- **Pair ki galti theek:** Naina ab pair/symbol ka naam hamesha data se hu-ba-hu bolegi — GBPUSD ko kabhi EURUSD nahi kahegi. Jo pair data mein na ho uske baare mein poochho to saaf kahegi "us pair par trade nahi", galat pair nahi banayegi
+- **Awaaz pehchaan sakht:** thresholds badhaye (pehle 0.5 par alag insaan bhi "match" ho jaata tha — yahi galti). Ab zyada milti awaaz par hi pakka; aur agar camera ne abhi kisi aur ko pehchaana ho to **chehre ko maanti hai** (awaaz se zyada pakka). Shak ho to guess ki jagah naam poochhti hai
+- **Baatein yaad rakhna (nayi — "Baatein yaad rakhna" tick, default on):** koi kahe "yeh yaad rakhna" to Naina yaad rakh leti hai — **har insaan ki apni** (awaaz/chehre ki pehchaan se judi; text chat mein owner ki). Sirf jab wahi insaan khud poochhe tabhi uski baatein sunati hai, **kisi aur ko nahi**. Recall par camera se pakka karti hai saamne wahi hai. Yaad dilane par poochhti hai "rakhun ya hata doon". **1 hafte baad apne aap mit** jaati hain. Anjaan ho to pehle naam poochhti hai
+- **News behtar:** ab **sirf high-impact** news, aur **sirf client ke pairs** ki. Poore hafte ka data **din mein ek baar** store (baar-baar nahi padhti). Badi news se **1 ghanta pehle** alert (pehle 35 min). "Aaj / is hafte kaun si news" poochho to store se bata degi
+- Badla: server (prompt pair+notes niyam, owner notes, news filter+cache, VERSION 43), app.js (voice thresholds, chehra-jeet, voice notes + recall camera trigger), registry (n_notes feature), app asset v43. Reporter/APK waise hi
+
 ## Version 42 — 2026-12-06 (Reporter: ek login mein ek ya kai account, number daal kar jodo)
 - **Badlaav (v41 par):** ab ek login mein **ek ya kai account** jod sakte ho — account ka **login number daal kar** (search karke) jodo, ya machine par mile account mein se ek-click. Jaise kisi ek aadmi ke paas 534675 aur 4578433 dono — uski ek hi Naina mein dono
 - **Khud se koi account nahi judega** — sirf jo tum jodo wahi us login/Naina mein dikhenge (pehle ka "saare utha lo" wala vyavhaar poori tarah khatam)

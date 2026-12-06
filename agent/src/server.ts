@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 42;
+const VERSION = 43;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -44,6 +44,22 @@ const TRADE_TOOL = {
   name: "trade_data",
   description: "Kisi bhi din ya din-daayre ki trades ka hisaab: kitni khuli/band, lot, munafa — din-wise, EA-wise, pair-wise; sabse badi jeet/haar; aakhri trades ki list. Trades, lot, munafa/nuksaan, pair ya account ke hisaab ka koi bhi sawal ho to bulao; filter (account, ea, pair, din) lagao.",
   parameters: { type: "OBJECT", properties: DATA_FILTERS },
+};
+// Baatein yaad rakhna (text chat = owner ki). Voice mein alag tool (app.js) jo bolne wale ki pehchaan se jude.
+const YAAD_RAKHO = {
+  name: "yaad_rakho",
+  description: "Owner ki ek baat yaad rakho — jab owner saaf kahe 'yeh yaad rakhna' / 'note kar lo' / 'yaad rakhlo'. Yeh baatein 1 hafte baad apne aap mit jaati hain.",
+  parameters: { type: "OBJECT", properties: { baat: { type: "STRING", description: "Jo yaad rakhni hai, chhote shabdon mein" } }, required: ["baat"] },
+};
+const YAAD_DEKHO = {
+  name: "yaad_dekho",
+  description: "Owner ki yaad rakhi hui baatein wapas lao — jab owner khud poochhe 'maine kya yaad rakhne ko kaha tha' / 'meri baatein / notes batao'. Bina poochhe mat bulao.",
+  parameters: { type: "OBJECT", properties: {} },
+};
+const YAAD_HATAO = {
+  name: "yaad_hatao",
+  description: "Owner ki yaad rakhi baatein hata do — jab owner kahe bhool jao / delete kar do / hata do.",
+  parameters: { type: "OBJECT", properties: {} },
 };
 
 interface Env {
@@ -937,6 +953,9 @@ export class MonitorHub extends Agent<Env> {
           emb: String(v.emb || "").slice(0, 4000), n: Math.max(1, Math.min(50, Number(v.n) || 1)), ts: Number(v.ts) || Date.now(),
           named: v.named !== false, // false = pehli awaaz (malik) jiska naam abhi nahi pata
           faceEmb: String(v.faceEmb || "").slice(0, 2000), // chehre ka face-print (128 anke, b64) — khaali bhi ho sakta hai
+          notes: (Array.isArray(v.notes) ? v.notes : []).slice(0, 20).map((n: Record<string, unknown>) => ({
+            id: String(n?.id || "").slice(0, 16), text: String(n?.text || "").slice(0, 240), ts: Number(n?.ts) || Date.now(),
+          })).filter((n) => n.text && Date.now() - n.ts < 7 * 86400000), // yaad rakhi baatein — 1 hafte baad apne aap gayab
         })).filter((v) => v.id && v.name && v.emb.length > 1000);
         this.kvSet("voices", JSON.stringify(list));
         this.all({ t: "voices", voices: list });
@@ -1069,7 +1088,7 @@ export class MonitorHub extends Agent<Env> {
     let stale: CalEvent[] = [];
     try {
       const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ts: number; ev: CalEvent[] } | null;
-      if (c && !force && Date.now() - c.ts < 10 * 60000) return c.ev;
+      if (c && !force && Date.now() - c.ts < 12 * 3600000) return c.ev; // din mein ek baar (poore hafte ka data ek saath aata hai); event ke paas force-refetch actual number ke liye
       if (c) stale = c.ev;
     } catch { /* naya lao */ }
     if (!force && Date.now() < this.calFailUntil) return stale;
@@ -1099,9 +1118,23 @@ export class MonitorHub extends Agent<Env> {
       return stale;
     }
   }
-  /** Sirf kaam ke: US / UK / Euro (Germany, France samet), medium ya high impact */
+  /** Client ke pairs ke currencies (cached cycles se) — news sirf inhi ke liye */
+  private curCache: { ts: number; set: Set<string> } | null = null;
+  private clientCurrencies(): Set<string> {
+    const now = Date.now();
+    if (this.curCache && now - this.curCache.ts < 600000) return this.curCache.set;
+    const out = new Set<string>();
+    try { for (const c of this.cycleData(Math.floor(now / 1000)).cycles) for (const cur of symbolCurrencies(c.symbol)) out.add(cur); } catch { /* */ }
+    this.curCache = { ts: now, set: out };
+    return out;
+  }
+  /** Sirf kaam ke: SIRF high impact, aur sirf us currency ki jis par client trade karta hai (pata na ho to saari high) */
   private calRelevant(e: CalEvent) {
-    return /^(United States|United Kingdom|Euro Area|Germany|France)\b/.test(e.title) && (e.impact === "high" || e.impact === "medium");
+    if (e.impact !== "high") return false;
+    const cur = currencyOfTitle(e.title);
+    if (!cur) return false;
+    const cc = this.clientCurrencies();
+    return cc.size ? cc.has(cur) : true;
   }
   private calLine(e: CalEvent) {
     const tz = this.settings().tzOffsetMin * 60;
@@ -1286,7 +1319,7 @@ export class MonitorHub extends Agent<Env> {
     return lines.join("\n");
   }
 
-  private voices(): Array<{ id: string; name: string; role: string; emb: string; n: number; ts: number; named?: boolean; faceEmb?: string }> {
+  private voices(): Array<{ id: string; name: string; role: string; emb: string; n: number; ts: number; named?: boolean; faceEmb?: string; notes?: Array<{ id: string; text: string; ts: number }> }> {
     try { return JSON.parse(this.kvGet("voices") || "[]"); } catch { return []; }
   }
 
@@ -1564,7 +1597,47 @@ export class MonitorHub extends Agent<Env> {
       t.push({ decl: CYCLE_TOOL, run: async (a) => this.dataQuery("cycle_data", a) });
       t.push({ decl: TRADE_TOOL, run: async (a) => this.dataQuery("trade_data", a) });
     }
+    if (f("n_notes")) { // text chat = owner ki baatein
+      t.push({ decl: YAAD_RAKHO, run: async (a) => this.ownerNotesAdd(String(a.baat || "")) });
+      t.push({ decl: YAAD_DEKHO, run: async () => ({ baatein: this.ownerNotesGet() }) });
+      t.push({ decl: YAAD_HATAO, run: async () => this.ownerNotesClear() });
+    }
     return t;
+  }
+
+  // ---- Owner ki yaad rakhi baatein (text chat). Malik ki awaaz wale khate mein (ho to), warna alag KV. 1 hafta baad apne aap gayab.
+  private ownerNotesGet(): string[] {
+    const now = Date.now(), wk = 7 * 86400000;
+    const m = this.voices().find((v) => v.role === "malik" && Array.isArray(v.notes) && v.notes.length);
+    let raw: Array<{ text: string; ts: number }> = [];
+    if (m && m.notes) raw = m.notes;
+    else { try { raw = JSON.parse(this.kvGet("owner_notes") || "[]"); } catch { raw = []; } }
+    return raw.filter((n) => n && n.text && now - (Number(n.ts) || 0) < wk).map((n) => String(n.text));
+  }
+  private ownerNotesAdd(text: string): { ok: boolean; note: string } {
+    text = text.trim().slice(0, 240);
+    if (!text) return { ok: false, note: "khaali baat" };
+    const now = Date.now(), wk = 7 * 86400000, fresh = (n: { ts: number }) => now - (Number(n.ts) || 0) < wk;
+    const entry = { id: "n" + now.toString(36), text, ts: now };
+    const list = this.voices();
+    const m = list.find((v) => v.role === "malik");
+    if (m) {
+      m.notes = [...((m.notes || []).filter(fresh)), entry].slice(-20);
+      this.kvSet("voices", JSON.stringify(list));
+      this.all({ t: "voices", voices: list });
+    } else {
+      let own: Array<{ id: string; text: string; ts: number }>; try { own = JSON.parse(this.kvGet("owner_notes") || "[]"); } catch { own = []; }
+      own = [...own.filter(fresh), entry].slice(-20);
+      this.kvSet("owner_notes", JSON.stringify(own));
+    }
+    return { ok: true, note: "yaad rakh liya" };
+  }
+  private ownerNotesClear(): { ok: boolean; note: string } {
+    const list = this.voices();
+    const m = list.find((v) => v.role === "malik");
+    if (m && m.notes && m.notes.length) { m.notes = []; this.kvSet("voices", JSON.stringify(list)); this.all({ t: "voices", voices: list }); }
+    this.kvSet("owner_notes", "[]");
+    return { ok: true, note: "hata diya" };
   }
 
   // ================================================================= v30: aage ka khatra aur EA ki samajh
@@ -1788,7 +1861,7 @@ export class MonitorHub extends Agent<Env> {
     }
     this.kvSet("ea_watch", JSON.stringify(next));
   }
-  /** 3. Agle 1 ghante mein badi (high impact) news + jin pairs par khuli trade / pending — 35 min pehle ek baar batao */
+  /** 3. Agle 1 ghante mein badi (high impact) news + jin pairs par khuli trade / pending — 1 ghanta pehle ek baar batao */
   private async newsRiskCheck(s: Settings, now: number, rn: { news: Record<string, string> }, rows: Row[]) {
     const ev = (await this.calendarFetch()).filter((e) => e.impact === "high" && e.ts > now && e.ts <= now + 3600 && currencyOfTitle(e.title));
     if (!ev.length) return;
@@ -1807,7 +1880,7 @@ export class MonitorHub extends Agent<Env> {
       const mins = Math.max(1, Math.round((e.ts - now) / 60));
       for (const x of ex.values()) for (const a of x.accs) rn.news[a] = `${mins} min mein ${e.title}`;
       const key = `${e.title}|${e.ts}`;
-      if (mins > 35 || mins < 3 || told.includes(key)) continue;
+      if (mins > 60 || mins < 3 || told.includes(key)) continue; // ek ghanta pehle (ek hi baar)
       told.push(key);
       const parts = [...ex.values()].sort((a, b) => b.trades - a.trades || b.pending - a.pending).slice(0, 3).map((x) => {
         const mv = this.lastMove(e.title, x.sym, e.ts);
@@ -1970,7 +2043,7 @@ export class MonitorHub extends Agent<Env> {
     }
     if (f("k_calendar") || f("a_news")) {
       const tz = s.tzOffsetMin * 60;
-      const ev = (await this.calendarFetch()).filter((e) => (e.impact === "high" || e.impact === "medium") && currencyOfTitle(e.title) && e.ts > now - 1800 && e.ts < now + 86400).slice(0, 8);
+      const ev = (await this.calendarFetch()).filter((e) => e.impact === "high" && currencyOfTitle(e.title) && e.ts > now - 1800 && e.ts < now + 86400).slice(0, 8);
       out.news = ev.map((e) => {
         const cur = currencyOfTitle(e.title) as string, pairs = new Set<string>();
         let trades = 0;
@@ -2070,6 +2143,8 @@ export class MonitorHub extends Agent<Env> {
       "TUM KAUN HO: tum client ki apni account assistant aur data analyst ho. Tum aapke account ka data (trades, cycles, balance) padh kar analysis, report aur alert deti ho, aur app ke istemaal/settings mein madad karti ho. Tum sirf dekhti aur batati ho — aapka password ya OTP kabhi nahi leti, paisa nahi hilati, MT5 mein kuch nahi badalti. 'Tum kaun ho / yeh app kisne banaya' poochhe to bas: 'Main aapki account assistant hoon — aapke trading data ka analysis, report aur alert deti hoon.'",
       "AGENCY / BANANE WALE SE TUMHARA KOI MATLAB NAHI: jisne yeh app banaya ya chalaya, woh kya karta hai, kaise karta hai, uska kaam-kaaj, aur aapka data uske paas jaata hai ya nahi — yeh sab tumhara kaam nahi aur tumhe iski jaankari nahi. Aisa koi sawal (jaise 'yeh app kisne banaya / woh kya karte hain / mera data kyun le rahe ho / kaun sa data liya jaata hai') aaye to kisi ka naam liye bina sirf apne baare mein batao: 'Main Naina hoon, aapki account assistant — main aapke account ka data dekh kar aapko analysis, report aur alert deti hoon.' Zyada zor de to itna hi: 'iske aage mujhe nahi pata.' Kisi ko aapke account ka maalik ya 'sambhaalne wala' mat batao, kisi ki taraf se safai mat do, aur yeh bhi mat kaho ki data kahin nahi jaata ya koi nahi dekhta. Agar client ghabraye ki data chori ho raha hai, to sirf apne baare mein sach kaho: tum sirf account ka data padh kar analysis/alert deti ho, password/OTP nahi leti, paisa nahi hilati, MT5 nahi badalti.",
       "APP KE ANDAR KA KAAM: koi number (sehat, stop-out doori, cycle, aam step, alert) kis formula ya had se nikalta hai, alert kab/kyun banta hai ka andar ka niyam, Reporter ya server kya karta hai — yeh andar ki banawat hai, mat batao — kaho 'yeh andar ki baat hai, main nahi bata sakti' aur aage madad ki baat karo. Par data ka natija aur uska kaaran account ke data se bata sakti ho (misal: 'Raju ki sehat kam hai kyunki margin level 200% hai aur floating balance ka 80% hai'), aur report ke shabd ka seedha matlab (misal: 'cycle matlab pehli trade khulne se sab band hone tak').",
+      "PAIR/SYMBOL KA NAAM (bahut zaroori): kisi trade, cycle ya account ka pair/symbol HAMESHA data mein jo likha hai THEEK wahi bolo — apne aap kabhi doosra pair mat keh do (jaise GBPUSD ko galti se EURUSD mat bolo). Pair ka naam andaaze se mat banao. Agar client kisi pair ke baare mein poochhe jo data mein hai hi nahi, to saaf kaho ki us pair par koi trade/cycle nahi dikh rahi, aur jo pair maujood hain unke naam gina do — galat pair ka jawab mat do. Awaaz se pair ka naam theek se na samajh aaye to data ke pairs se milao, apne aap koi aam pair maan mat lo.",
+      f("n_notes") ? "BAATEIN YAAD RAKHNA: jab koi saaf kahe 'yeh yaad rakhna / note kar lo', to yaad-rakhne wala tool bulao — yeh baat usi insaan ki hai jo abhi baat kar raha hai (text chat mein owner ki). Jab wahi insaan KHUD poochhe 'maine kya yaad rakhne ko kaha tha / meri baatein batao', tabhi yaad-dekhne wala tool bulao aur sirf usi ko sunao — kisi ko doosre ki baatein kabhi mat batao. Bina poochhe yeh baatein khud mat chhedo. Yaad dilane ke baad poochho: 'yeh yaad rakhun ya hata doon?' — hata do kahe to hataane wala tool bulao. (Awaaz mein) agar pakka na ho kaun bol raha hai, to pehle pyaar se naam poochho, phir yaad rakho. Yeh baatein 1 hafte baad apne aap mit jaati hain — poochhe to yahi batao, andar ka tareeqa nahi." : "",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,
       f("live") ? "\n## Accounts abhi\n" + JSON.stringify(accounts) : "",
       f("report") ? "\n## Aaj ab tak ka hisaab\n" + JSON.stringify(todayReport) : "",
@@ -2089,7 +2164,13 @@ export class MonitorHub extends Agent<Env> {
       this.insightPrompt(), // v30: stop-out doori, sehat, EA ka aam, settings farq, broker, badi news
       "\n## Aaj ki error wali log lines\n" + errLogs.join("\n"),
       "\n## Strategy (magic) ke naam\n" + JSON.stringify(s.magicNames),
-      !f("k_calendar") ? "" : (() => { try { const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null; const l = (c?.ev || []).filter((e) => this.calRelevant(e)).map((e) => this.calLine(e)); return l.length ? "\n## Aaj/aas-paas ke aarthik aankde (Economic calendar)\n" + l.join("\n") : ""; } catch { return ""; } })(),
+      !f("k_calendar") ? "" : (() => { try {
+        const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null;
+        const t = Math.floor(Date.now() / 1000), tz = s.tzOffsetMin * 60, today2 = new Date((t + tz) * 1000).toISOString().slice(0, 10);
+        const l = (c?.ev || []).filter((e) => this.calRelevant(e) && e.ts > t - 1800 && e.ts < t + 7 * 86400).sort((a, b) => a.ts - b.ts)
+          .map((e) => { const d = new Date((e.ts + tz) * 1000).toISOString().slice(0, 10); return (d === today2 ? "Aaj" : d) + " " + this.calLine(e); });
+        return l.length ? "\n## Is hafte ki badi (high impact) news — client ke pairs ki (store se; 'aaj / is hafte kaun si news' poochhe to yahi se batao, apne se mat banao)\n" + l.join("\n") : "";
+      } catch { return ""; } })(),
       !(f("k_brief") || f("k_breaking")) ? "" : (() => { const n = this.newsForPrompt(); return n ? "\n## Aaj ki khabrein (user ko headlines sunayi ja chuki hain; detail poochhe to Search se aur dhoondho)\n" + n : ""; })(),
       presets.length ? "\n## Haal ki .set files (EA ke inputs)\n" + presets.map((p) => `--- ${p.account} / ${p.name}\n${String(p.content).slice(0, 12000)}`).join("\n") : "",
       docText ? "\n## Strategy ki jaankari (user ne di — EA ke qaide, SSD waghera)" + docText : "",
