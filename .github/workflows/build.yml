@@ -19,13 +19,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
-      - name: APK banao
+      - name: APK banao (release — Play Protect kam pakadta hai)
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: Naina_APK
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: android/app/build/outputs/apk/release/*.apk
 
   windows:
     runs-on: windows-latest
@@ -39,11 +39,12 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m PyInstaller --noconfirm --onefile --noconsole --name Naina_Reporter --icon icon.ico naina_reporter.py
+          python -m PyInstaller --noconfirm --onedir --noconsole --name Naina_Reporter --icon icon.ico --version-file version.txt naina_reporter.py
+          Compress-Archive -Path dist/Naina_Reporter -DestinationPath dist/Naina_Reporter.zip -Force
       - uses: actions/upload-artifact@v4
         with:
           name: Naina_Reporter_EXE
-          path: reporter/dist/Naina_Reporter.exe
+          path: reporter/dist/Naina_Reporter.zip
 
   publish:
     needs: [android, windows]
@@ -56,7 +57,7 @@ jobs:
           path: out
       - name: Apps branch mein daalo
         run: |
-          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v25.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.exe pub/Naina_Reporter_v26.exe
+          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v26.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.zip pub/Naina_Reporter_v26.zip
           cd pub && git init -q && git checkout -q -b naina-apps
           git config user.name "github-actions" && git config user.email "actions@github.com"
           git add -A && git commit -qm "Naina v6 apps (${GITHUB_SHA::7})"

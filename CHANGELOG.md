@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 34 — 2026-12-06 (Antimalware kam pakde — build saaf kiya)
+- **Android:** ab **release** APK banti hai (pehle debug banti thi). Debug APK ko Play Protect sabse zyada "unsafe" dikhata tha; release-signed APK par warning kaafi kam. Wahi fixed key hai, isliye purane app ke upar seedhe chadh jaayegi (uninstall nahi). versionCode 25 → 26
+- **Windows Reporter:** ab **onedir** mode (folder + exe) mein banti hai, pehle `--onefile` thi. onefile EXE chalte waqt khud ko temp folder mein kholti hai — antivirus isi ko malware samajh kar pakadta tha. Ab woh dikkat nahi. EXE par company/version ki jaankari (metadata) bhi daali, jisse false-positive aur kam hote hain
+  - **Delivery badli:** Reporter ab `Naina_Reporter_v26.zip` hai. VPS par extract karo, `Naina_Reporter` folder ke andar wali exe chalao, poora folder saath rakho
+- Setup guide mein: APK pehli baar install karne par Play Protect ki "Install anyway" wali baat, aur Reporter zip ka tareeqa
+- App ka code nahi badla — sirf build/packaging. Phone par naya APK (v26) tabhi chahiye jab aap chaaho; purana bhi chalta rahega
+- Note: Android ka "Enabled apps / Naina active" wala chip app se nahi hataya ja sakta — yeh OS ka niyam hai har background-service app par, aur isi se band app par alert aata hai
+
 ## Version 33 — 2026-12-06 (App par baat-cheet rakhne wali line hatayi)
 - Login screen aur Jodna tab se "Naina aapki baat-cheet 30 din tak sambhaal kar rakhti hai…" wali line hata di — app par ab is baare mein kuch likha nahi aata
 - Naina bhi is baare mein kuch nahi bolti (v32 jaisa)
