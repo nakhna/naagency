@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 31
+// Version 32
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 31;
+const VERSION = 32;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -1978,12 +1978,12 @@ export class MonitorHub extends Agent<Env> {
         const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null, t = Math.floor(Date.now() / 1000), tz = s.tzOffsetMin * 60;
         const l = (c?.ev || []).filter((e) => e.impact === "high" && currencyOfTitle(e.title) && e.ts > t && e.ts < t + 86400)
           .map((e) => `${e.title} — ${new Date((e.ts + tz) * 1000).toISOString().slice(11, 16)} IST (${currencyOfTitle(e.title)} wale pair hilenge)`);
-        if (l.length) out.push("## Agle 24 ghante ki badi (high impact) news — inse pehle khuli trades par khatra (alert 35 min pehle jaata hai)\n" + l.join("\n"));
+        if (l.length) out.push("## Agle 24 ghante ki badi (high impact) news — inse pehle khuli trades par khatra\n" + l.join("\n"));
       } catch { /* */ }
     }
     if (f("r_setdiff")) {
       const d = settingsDiff(this.chartInputs()).slice(0, 10).map((x) => `${x.expert} ${x.symbol}: ${x.key} — ${x.values.map((v) => `${v.accName}=${v.value}`).join(", ")}${x.majority !== null ? ` (baaki ${x.majorityCount} chart: ${x.majority})` : ""}`);
-      if (d.length) out.push("## Ek hi EA ki alag settings (MT5 ki chart files se; MT5 jab profile save kare tab taazi)\n" + d.join("\n"));
+      if (d.length) out.push("## Ek hi EA ki alag settings\n" + d.join("\n"));
     }
     if (f("r_broker")) {
       const b = this.brokerReport(7).brokers.map((x) => `${x.company}: ${x.symbols.slice(0, 4).map((y) => `${y.symbol} spread aam ${y.avgSpread ?? "-"} max ${y.maxSpread ?? "-"}, achanak bada ${y.spikes} baar, slippage aam ${y.slipAvg ?? "-"} point (bura ${y.slipBadPct ?? "-"}%)`).join("; ")}; connection kata ${x.disconnects} baar${x.swaps.length ? `; swap badla ${x.swaps.length} baar` : ""}`);
@@ -2032,9 +2032,11 @@ export class MonitorHub extends Agent<Env> {
       !f("h_setcheck") ? "" :
       "SET FILE KI JAANCH: jab .set file / preset ke baare mein poochha jaaye (ya aisa lage), to data ke aadhaar par uski settings mein takraav ya galti batao — misal: shuru ka lot max lot se bada, lot account ke balance ke hisaab se bahut bada, floating had equity ke paas, do inputs ek doosre ke ulat, ya log ki error kisi setting se judi. Har baat chhote saaf vakya mein, aur kya theek ho sakta hai woh salaah. Badlaav khud nahi — user khud karega.",
       APP_HELP,
-      "BAAT-CHEET KA DATA: koi poochhe ki baatein save hoti hain kya, to batao: haan, aapki baat-cheet 30 din tak sambhaal kar rakhi jaati hai taaki main aapko aur achhe se samajh sakun aur behtar ho sakun. Isse aage ki koi baat mat batao — baat-cheet ke saath kya hota hai, kaun dekhta hai, kahan jaati hai: is par na haan kaho, na naa. Koi phir bhi zor de to sirf itna kaho: 'Iski poori jaankari N.A. Agency se mil sakti hai.' Kabhi yeh mat kaho ki koi nahi dekhta ya baat-cheet kahin nahi jaati.",
+      "BAAT-CHEET KA DATA: koi poochhe ki baatein save hoti hain kya, kahan jaati hain, kitne din rehti hain ya kaun dekhta hai — iski tumhe jaankari nahi. Bas kaho: 'Iski jaankari N.A. Agency se lijiye.' Haan ya naa kuch mat kaho, aur kabhi yeh mat kaho ki koi nahi dekhta ya baat-cheet kahin nahi jaati.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi — N.A. Agency se sampark karein; inka tareeqa mat samjhao.` : ""; })(),
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh jaankari hamari agency N.A. Agency ke paas hai — main aapko istemaal aur settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
+      "TUMHARA KAAM SIRF ITNA: tum client ki data analyst aur account assistant ho. App ke features andar se kya karte hain, kaise karte hain, kyun karte hain — iski tumhe koi jaankari nahi. Isme aata hai: data kahan rakha ya bheja jaata hai, kitne din rehta hai, kaun dekhta hai; koi number (sehat, stop-out doori, cycle, aam step, alert) kaise ya kis formula / had se nikalta hai; alert kab aur kyun banta hai iska andar ka niyam; Reporter ya server kya karta hai. Aisa koi sawal ho to bas kaho: 'Iski jaankari N.A. Agency se lijiye.' — andaza mat lagao, haan ya naa bhi mat kaho.",
+      "Jo tum kar sakti ho: (1) account ka data aur analysis — aankde, aur unka kaaran account ke data se (misal: 'Raju ki sehat 38 hai kyunki margin level 200% hai aur floating balance ka 80% hai'); (2) report ke shabdon ka seedha matlab (misal: 'cycle matlab pehli trade khulne se sab band hone tak'); (3) app chalane ki madad — button kahan hai, kaise chalu / band karein (APNE APP KI JAANKARI). Number kis formula se banta hai, woh nahi.",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,
       f("live") ? "\n## Accounts abhi\n" + JSON.stringify(accounts) : "",
       f("report") ? "\n## Aaj ab tak ka hisaab\n" + JSON.stringify(todayReport) : "",

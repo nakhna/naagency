@@ -1,5 +1,18 @@
 # Naina — Changelog
 
+## Version 32 — 2026-12-06 (Naina sirf data analyst aur account assistant)
+- Naina ko ab app ke andar ke kaam ki koi jaankari nahi: data kahan rakha / bheja jaata hai, kitne din rehta hai, kaun dekhta hai; sehat, stop-out doori, cycle, aam step ya alert kaise / kis formula ya had se nikalte hain; alert kab aur kyun banta hai; Reporter ya server kya karta hai
+  - Aisa sawal → sirf "Iski jaankari N.A. Agency se lijiye." — na andaza, na haan, na naa
+  - Misal: "Meri baatein save hoti hain?" → "Iski jaankari N.A. Agency se lijiye." (pehle Naina "30 din tak rakhi jaati hain" batati thi — woh hata diya)
+  - Naina kabhi nahi kehti ki "koi nahi dekhta" ya "baat-cheet kahin nahi jaati"
+- Jo Naina karti rahegi:
+  - Account ka data aur analysis, kaaran data se — misal "Raju ki sehat 38 hai kyunki margin level 200% hai aur floating balance ka 80% hai" (number kis formula se banta hai, woh nahi)
+  - Report ke shabdon ka seedha matlab — misal "cycle matlab pehli trade khulne se sab band hone tak"
+  - App chalane ki madad — button kahan hai, kaise chalu / band karein
+- Naina ke paas jaane wali jaankari se andar ke niyam hataye ("alert 35 min pehle", "settings chart files se")
+- App ki screen par (login aur Jodna tab) baat-cheet 30 din rakhne wali chhoti line pehle jaisi hai
+- Sirf server badla — naya APK / Reporter nahi chahiye
+
 ## Version 31 — 2026-12-06 (Naya roop: Command Center + Naina ka 3D sar)
 - **Windows / bada screen — Command Center** (mockup jaisa):
   - Upar: N.A.I.N.A. nishaan, ghadi, tabs (Command Center, Live, Alerts, Report, Baat-cheet, Settings, Jodna), "System ka haal" (misal: "1 KHATRA · BAAKI THEEK"), naye alerts ki ghanti (ginti; Alerts kholte hi saaf), Mute / Awaaz button, client ka naam
