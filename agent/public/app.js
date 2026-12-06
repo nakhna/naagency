@@ -1,9 +1,9 @@
-// Naina app — Version 30
+// Naina app — Version 31
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 30;
+const APP_VERSION = 31;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -69,7 +69,7 @@ function start() {
   if (isAndroid) safe(() => bridge.setConfig(location.origin, S.tok)); // phone ka alert wala hissa bhi isi login se
   $("whoEmail").textContent = S.who;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
-  $("footVer").textContent = `NAINA v${APP_VERSION} · N.A. AGENCY`;
+  $("footVer").textContent = `v${APP_VERSION}`;
   if (WIDE.matches && S.tab === "live") S.tab = "home"; // Windows: shuru mein gola + chat + report
   applyTabs();
   renderMode();
@@ -143,14 +143,17 @@ function onMsg(m) {
       S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
       if (NEWS.brief) S.chat.push(NEWS.brief.msg); // reconnect par aaj ki headlines log mein bani rahein
       spkSetList(m.voices || []); if (F("n_voiceid") && (SPK.list.length || (S.settings && S.settings.voiceLock))) setTimeout(spkLoad, 3000);
-      renderAll(); hudToday(); if (!morningMaybe()) newsMaybeBrief(); setTimeout(welcomeMaybe, 600); break;
+      renderAll(); hudToday(); ccAsk(); if (!morningMaybe()) newsMaybeBrief(); setTimeout(welcomeMaybe, 600); break;
+    case "cc": ccGot(m); break;
     case "morning": morningShow(m); break;
     case "broker_report": renderBroker(m); break;
     case "setdiff": renderSetdiff(m); break;
-    case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); break;
+    case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); ccRender(); break;
     case "alert":
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
-      renderAlerts(); announce(m.alert, m.quiet); hudTodaySoon(); break;
+      renderAlerts(); announce(m.alert, m.quiet); hudTodaySoon(); ccRender();
+      if (m.alert.kind === "close") setTimeout(ccAsk, 2500); // cycle band hui ho to Command Center taaza
+      break;
     case "news_brief": newsShowBrief(m); break;
     case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
     case "data_query": { const r = DATA_WAIT.get(m.id); if (r) { DATA_WAIT.delete(m.id); r(m.result || {}); } break; }
@@ -513,9 +516,11 @@ const DATA_TOOLS = [{
 }];
 const DATA_WAIT = new Map();
 function dataQueryReq(tool, args) {
-  return new Promise((res) => {
+  return new Promise((resolve) => {
+    let res = resolve;
     const id = "d" + (++GEM.seq);
     if (!S.ws || S.ws.readyState !== 1) { res({ error: "server se judaav nahi" }); return; }
+    moodBusy(1); const r0 = res; res = (v) => { moodBusy(-1); r0(v); }; // Naina dhoondh rahi hai
     DATA_WAIT.set(id, res);
     S.ws.send(JSON.stringify({ t: "data_query", id, tool, args: args || {} }));
     setTimeout(() => { if (DATA_WAIT.has(id)) { DATA_WAIT.delete(id); res({ error: "data aane mein der — dobara poochho" }); } }, 12000);
@@ -529,9 +534,11 @@ function liveTools(list) {
 /** Naina ne baat ke beech khabar dhoondhne ko kaha: server (Google News) se laakar Gemini ko wapas do */
 const SEARCH_WAIT = new Map();
 function newsSearchReq(query) {
-  return new Promise((res) => {
+  return new Promise((resolve) => {
+    let res = resolve;
     const id = "q" + (++GEM.seq);
     if (!S.ws || S.ws.readyState !== 1) { res([]); return; }
+    moodBusy(1); const r0 = res; res = (v) => { moodBusy(-1); r0(v); }; // Naina dhoondh rahi hai
     SEARCH_WAIT.set(id, res);
     S.ws.send(JSON.stringify({ t: "news_search", id, query }));
     setTimeout(() => { if (SEARCH_WAIT.has(id)) { SEARCH_WAIT.delete(id); res([]); } }, 9000);
@@ -1209,15 +1216,16 @@ window.onAndroidModeChanged = (m) => { S.mode = m; renderMode(); }; // notificat
 // Baaki tabs (Live, Alerts, Report, Settings, Jodna) daayein hisse ke upar khulte hain — "✕ Wapas" se band.
 // Phone: neeche tabs; gola sirf Live aur Baat-cheet par (jagah bachane ke liye).
 const WIDE = window.matchMedia("(min-width: 1100px)");
-const TAB_TITLE = { live: "▸ LIVE ACCOUNTS", alerts: "▸ ALERTS", report: "▸ REPORT", settings: "▸ SETTINGS", link: "▸ JODNA" };
+const TAB_TITLE = { live: "▸ LIVE ACCOUNTS", alerts: "▸ ALERTS", report: "▸ REPORT", chat: "▸ BAAT-CHEET", settings: "▸ SETTINGS", link: "▸ JODNA" };
 function applyTabs() {
-  if (WIDE.matches) { if (S.tab === "chat") S.tab = "home"; }
-  else if (S.tab === "home") S.tab = "live";
+  if (!WIDE.matches && S.tab === "home") S.tab = "live";
   for (const x of document.querySelectorAll(".tabs button")) x.classList.toggle("on", x.dataset.tab === S.tab);
-  for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== "tab-" + S.tab && !(WIDE.matches && s.id === "tab-chat");
+  for (const s of document.querySelectorAll(".tab")) s.hidden = s.id !== "tab-" + S.tab;
   $("core").hidden = !WIDE.matches && S.tab !== "live" && S.tab !== "chat";
-  document.querySelector("main").hidden = WIDE.matches ? S.tab === "home" : S.tab === "chat"; // phone: khaali jagah na bache
+  document.querySelector("main").hidden = WIDE.matches && S.tab === "home"; // bada screen: Command Center par koi parda nahi
   $("ovlTitle").textContent = TAB_TITLE[S.tab] || "";
+  if (S.tab === "alerts") { store.set("alSeen", String(Math.floor(Date.now() / 1000))); if (typeof renderBell === "function" && CC) renderBell(); }
+  if (CC) ccRender();
 }
 $("ovlClose").onclick = () => { S.tab = "home"; applyTabs(); };
 WIDE.addEventListener ? WIDE.addEventListener("change", applyTabs) : WIDE.addListener(applyTabs);
@@ -1238,14 +1246,14 @@ const timeOf = (ts) => new Date(ts * 1000).toLocaleString("en-IN", { day: "2-dig
 function renderAccSelects() {
   const accs = [...S.accounts.values()];
   $("accChips").innerHTML = [`<button data-a="" class="${S.accFilter ? "" : "on"}">Sab (${accs.length})</button>`]
-    .concat(accs.map((a) => `<button data-a="${esc(a.id)}" class="${S.accFilter === a.id ? "on" : ""}">${esc(a.name)}</button>`)).join("");
+    .concat(accs.map((a) => `<button data-a="${esc(a.id)}" class="${S.accFilter === a.id ? "on" : ""}">${esc(a.name)}${a.health && F("s_health") ? `<span class="hs" style="color:${a.health.level === "khatra" ? "#ff6b84" : a.health.level === "dhyan" ? "#fbbf24" : "#34f5a0"}">${a.health.score}</span>` : ""}</button>`)).join("");
   const opts = `<option value="">Sab accounts</option>` + accs.map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join("");
   const cur = $("alertAcc").value; $("alertAcc").innerHTML = opts; $("alertAcc").value = cur;
 }
 $("accChips").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; S.accFilter = b.dataset.a; renderAccSelects(); renderLive(); };
 
 function renderLive() {
-  renderSide();
+  renderSide(); if (CC) ccRender();
   const s = S.settings || {};
   const accs = [...S.accounts.values()].filter((a) => !S.accFilter || a.id === S.accFilter);
   $("liveEmpty").hidden = S.accounts.size > 0;
@@ -1302,7 +1310,7 @@ function riskHtml(a) {
 }
 
 function renderAlerts() {
-  renderHudAlerts();
+  renderHudAlerts(); if (CC) ccRender();
   const acc = $("alertAcc").value, kind = $("alertKind").value;
   const name = (id) => S.accounts.get(id)?.name || id;
   const list = S.alerts.filter((a) => (!acc || a.account === acc) && (!kind || a.kind === kind)).slice(0, 200);
@@ -1900,6 +1908,7 @@ function hudUpdate() {
   mt.innerHTML = LS.on ? "🎙 MIC CHALU<kbd>F4</kbd>" : "🔇 MIC MUTE<kbd>F4</kbd>";
   mt.classList.toggle("off", !LS.on);
   renderSys();
+  if (CC && PART) { ccDiag(); moodUpdate(); } // v31: core ki jaanch + Naina ki haalat
   hudKick();
 }
 /** Naina ki awaaz ke tukde: har ~43 ms ki taaqat us waqt par jab woh bajega (lehar awaaz ke saath chale) */
@@ -2002,6 +2011,319 @@ function renderHudAlerts() {
   $("hudAlerts").innerHTML = S.alerts.slice(0, 20).map((a) => `<li class="${esc(a.kind)}"><span class="t">${hm(a.ts)} · ${a.kind === "news" ? "📰 KHABAR" : esc(name(a.account))}</span>${esc(a.text)}</li>`).join("")
     || '<li class="muted">Abhi koi alert nahi.</li>';
 }
+
+// ================= v31: Command Center (Windows) + phone saar + Naina ka 3D sar (roshni ke kan) =================
+// Sar par aankh / naak / kaan / honth nahi — haalat sirf rang aur chaal se. Qaida: kisi account mein khatra ho
+// (stop-out paas, sehat laal, haal ki loss wali cycle) to Naina kabhi shant ya khush nahi dikhti — sirf gambhir (laal).
+var CC = { data: null, t0: Date.now(), raf: 0 };
+var MOOD = { busy: 0, khushUntil: 0, lastCycle: 0, mode: 0, danger: false };
+function moodBusy(n) { if (MOOD) { MOOD.busy = Math.max(0, MOOD.busy + n); moodUpdate(); } }
+function ccAsk() { if (F("live") && S.ws && S.ws.readyState === 1 && !document.hidden) S.ws.send(JSON.stringify({ t: "cc" })); }
+setInterval(ccAsk, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) ccAsk(); });
+function ccRender() { if (CC && !CC.raf) CC.raf = requestAnimationFrame(() => { CC.raf = 0; safe(ccDraw); }); }
+function ccGot(m) {
+  CC.data = m;
+  const l = m.last;
+  if (l && l.ts && l.ts !== MOOD.lastCycle) {
+    if (MOOD.lastCycle && l.pnl > 0 && Date.now() / 1000 - l.ts < 180) MOOD.khushUntil = Date.now() + 25000; // munafe wali cycle abhi band hui
+    MOOD.lastCycle = l.ts;
+  }
+  ccRender();
+}
+const C_RED = "#ff3b5c", C_AMB = "#fbbf24", C_CY = "#22d3ee", C_GR = "#34f5a0";
+const hcol = (lv) => lv === "khatra" ? "#ff6b84" : lv === "dhyan" ? C_AMB : C_GR;
+const symShort = (s) => ({ XAUUSD: "GOLD", XAGUSD: "SILVER", BTCUSD: "BTC", ETHUSD: "ETH" }[s] || s);
+const pairNice = (s) => { const u = String(s || "").toUpperCase(); return /XAU|GOLD/.test(u) ? "Gold" : /XAG|SILVER/.test(u) ? "Silver" : /BTC/.test(u) ? "BTC" : u.replace(/[^A-Z0-9]/g, "").slice(0, 6); };
+const fmtPts = (n) => n === null || n === undefined ? "bahut door" : Number(n).toLocaleString("en-IN") + " pt";
+const fmtMin = (m) => { m = Math.max(0, Math.round(m || 0)); const h = Math.floor(m / 60); return h ? `${h} ghante ${m % 60} min` : `${m} min`; };
+function soText(so) { return so ? `${pairNice(so.symbol)} ${so.side === "down" ? "neeche" : so.side === "up" ? "upar" : ""} ${so.ratio !== null && so.ratio >= 10 ? "bahut door" : fmtPts(so.points)}` : ""; }
+function ringSvg(score, color) {
+  const c = 2 * Math.PI * 42, d = (Math.max(0, Math.min(100, score)) / 100) * c;
+  return `<svg viewBox="0 0 104 104" aria-hidden="true"><circle cx="52" cy="52" r="49" fill="none" stroke="#12324a" stroke-width="2" stroke-dasharray="2 4"/>
+    <circle cx="52" cy="52" r="42" fill="none" stroke="#12324a" stroke-width="8"/>
+    <circle cx="52" cy="52" r="42" fill="none" stroke="${color}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${d.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 52 52)" style="filter:drop-shadow(0 0 6px ${color})"/></svg>
+    <div class="rv"><div><b>${score}</b><small style="color:${color}">SEHAT</small></div></div>`;
+}
+/** Kisi account mein khatra? (sehat laal / stop-out 1 din ke aam hilne se kam / haal ki loss wali cycle) */
+function khatraInfo() {
+  const now = Date.now() / 1000;
+  let worst = null;
+  for (const a of S.accounts.values()) {
+    const so = a.stopout && a.stopout[0];
+    const bad = (a.health && a.health.level === "khatra") || (so && so.ratio !== null && so.ratio < 1);
+    if (!bad) continue;
+    const sc = a.health ? a.health.score : -1;
+    if (!worst || sc < worst.sc) worst = { a, sc, so };
+  }
+  if (!worst && !F("s_health") && !F("s_stopout")) { // dono tick nahi: haal ka stop-out / sehat alert
+    const al = S.alerts.find((x) => (x.kind === "stopout" || x.kind === "health") && now - x.ts < 1800);
+    if (al) worst = { a: S.accounts.get(al.account) || { name: "" }, sc: -1, so: null, text: al.text };
+  }
+  const l = CC && CC.data && CC.data.last;
+  const loss = l && l.pnl < 0 && now - l.ts < 600 ? l : null;
+  return { worst, loss, on: !!(worst || loss) };
+}
+const MOOD_L = ["SHANT", "KHUSH", "BOL RAHI", "DHOONDH RAHI", "GAMBHIR"];
+function moodUpdate() {
+  if (!MOOD || !PART) return;
+  const st = hudState()[0], k = khatraInfo().on;
+  let m = st === "speak" ? 2 : st === "think" || MOOD.busy > 0 ? 3 : 0;
+  if (m === 0) m = k ? 4 : Date.now() < MOOD.khushUntil ? 1 : 0;
+  MOOD.mode = m; MOOD.danger = k;
+  PART.set(m, k);
+  const col = [C_CY, C_GR, k ? "#fb7185" : "#67e8f9", k ? "#fb923c" : C_AMB, "#ff6b84"][m];
+  const chip = $("moodChip");
+  if (chip) { chip.style.setProperty("--mc", col); chip.querySelector("span").textContent = "NAINA · " + MOOD_L[m]; }
+  $("nainaCanvas").setAttribute("aria-label", "Naina — " + MOOD_L[m]);
+}
+setInterval(() => { if (!document.hidden) moodUpdate(); }, 1000);
+function ccTab(t) { S.tab = t; applyTabs(); if (t === "report") requestReport(); }
+for (const id of ["talkBig", "talkBtn", "talkFoot", "qaTalk"]) $(id).onclick = () => $("micBtn").click();
+$("qaRep").onclick = () => ccTab("report");
+$("qaCyc").onclick = () => { ccTab("report"); setTimeout(() => $("repCycles").click(), 30); };
+$("qaBrk").onclick = () => { ccTab("report"); setTimeout(() => $("repBroker").click(), 30); };
+$("ccAlAll").onclick = () => ccTab("alerts");
+$("bellBtn").onclick = () => ccTab("alerts");
+$("dgAsk").onclick = () => {
+  const k = khatraInfo(), n = k.worst && k.worst.a ? k.worst.a.name : "";
+  ccTab("chat");
+  $("chatIn").value = n ? `${n} ke account mein khatra kya hai? Abhi kya ho raha hai, samjhao.` : "Abhi sabse bada khatra kya hai? Samjhao.";
+  $("chatForm").requestSubmit();
+};
+function renderBell() {
+  const seen = Number(store.get("alSeen", "0")) || 0;
+  const n = S.alerts.filter((a) => a.kind !== "news" && a.ts > seen).length;
+  $("bellN").hidden = !n; $("bellN").textContent = n > 9 ? "9+" : String(n);
+  $("bellBtn").hidden = !F("alertlist");
+}
+function ccDraw() {
+  const accs = [...S.accounts.values()], d = (CC && CC.data) || {}, s = S.settings || {}, now = Date.now() / 1000;
+  const stale = (a) => now - (a.lastSeen || 0) > (s.silentMin || 3) * 60;
+  const kh = khatraInfo();
+  const hs = accs.filter((a) => a.health);
+  const avg = hs.length ? Math.round(hs.reduce((x, a) => x + a.health.score, 0) / hs.length) : null;
+  const low = hs.slice().sort((a, b) => a.health.score - b.health.score)[0];
+  const cur = accs[0]?.currency || "";
+  const tot = (k) => accs.reduce((x, a) => x + Number(a[k] || 0), 0);
+  const trades = accs.reduce((x, a) => x + (a.positions || []).length, 0);
+  const today = d.today || null;
+  const avgLv = avg === null ? "" : avg < 40 ? "khatra" : avg < 70 ? "dhyan" : "theek";
+  // --- header: haal, ghanti, client
+  const ss = $("sysState"), issues = accs.filter((a) => stale(a) || !a.running || !a.connected).length;
+  ss.hidden = !accs.length || !F("live");
+  const nk = accs.filter((a) => (a.health && a.health.level === "khatra") || (a.stopout && a.stopout[0] && a.stopout[0].ratio !== null && a.stopout[0].ratio < 1)).length || (kh.on ? 1 : 0);
+  ss.className = "sysstate " + (nk ? "bad" : issues ? "warn" : "ok");
+  $("sysStateT").textContent = nk ? `${nk} KHATRA${accs.length > nk && WIDE.matches ? " · BAAKI THEEK" : ""}` : issues ? `DHYAN: ${issues} ACCOUNT` : "SAB THEEK";
+  $("whoTop").textContent = S.client || S.who || "";
+  $("whoAv").textContent = (S.client || S.who || "N").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+  renderBell();
+  // --- 1. accounts ka haal (+ phone saar)
+  $("ccOvBox").hidden = !F("live");
+  $("ccOvN").textContent = `${accs.length} A/C${cur ? " · " + cur : ""}`;
+  const kv = [["Kul equity", money(tot("equity")), ""], ["Kul floating", money(tot("floating")), tot("floating") < 0 ? "neg" : "pos"], ["Khuli trades", String(trades), ""], ["Pending orders", String(tot("ordersCount")), ""]];
+  if (today) { kv.push(["Aaj ki cycles", String(today.cycles), ""]); kv.push(["Munafe wali", String(today.munafa), "pos"]); kv.push(["Aaj ka munafa", money(today.pnl), today.pnl < 0 ? "neg" : "pos"]); }
+  const ringHtml = F("s_health") && avg !== null ? `<div class="ring2">${ringSvg(avg, hcol(avgLv))}</div>` : "";
+  $("ccOv").innerHTML = `<div class="ovk"><div class="kvs">${kv.map(([k, v, c]) => `<div><span>${k}</span><b class="${c}">${v}</b></div>`).join("")}</div>${ringHtml}</div>`
+    + (F("s_health") && low ? `<p class="ovlow">Sabse kam: ${esc(low.name)} — ${low.health.score} (${low.health.level})</p>` : "");
+  const ps = $("psum"); ps.hidden = WIDE.matches || !F("live") || !accs.length;
+  $("psRing").innerHTML = F("s_health") && avg !== null ? ringSvg(avg, hcol(avgLv)) : ""; $("psRing").hidden = !(F("s_health") && avg !== null);
+  $("psNums").innerHTML = [["KUL EQUITY", money(tot("equity")), ""], ["FLOATING", money(tot("floating")), tot("floating") < 0 ? "neg" : "pos"], ["KHULI TRADES", String(trades), ""],
+    today ? ["AAJ KA MUNAFA", money(today.pnl), today.pnl < 0 ? "neg" : "pos"] : ["PENDING", String(tot("ordersCount")), ""]].map(([k, v, c]) => `<div><small>${k}</small><b class="${c}">${v}</b></div>`).join("");
+  // --- 2. jude accounts
+  $("ccAccBox").hidden = !F("live");
+  $("ccAccN").textContent = `${accs.filter((a) => !stale(a)).length} LIVE`;
+  $("ccAcc").innerHTML = accs.map((a) => {
+    const pairs = [...new Set((a.positions || []).map((p) => pairNice(p.symbol)))].slice(0, 3).join(", ");
+    const right = a.health ? `<div class="num"><div class="lab">SEHAT</div><b style="color:${hcol(a.health.level)}">${a.health.score}</b></div>` : `<div class="num ${Number(a.floating) < 0 ? "neg" : "pos"}">${money(a.floating)}</div>`;
+    return `<li class="row1"><span class="dotg ${stale(a) ? "off" : ""}" title="${stale(a) ? "Data ruka" : "Live"}"></span><div class="grow"><div class="t1">${esc(a.name)}</div><div class="t2">${esc(a.company || a.server || "")}${pairs ? " · " + esc(pairs) : ""}</div></div>${right}</li>`;
+  }).join("") || '<li class="empty2">Abhi koi account nahi juda — "Jodna" tab dekho</li>';
+  // --- 3. aaj ki badi news
+  $("ccNewsBox").hidden = !(F("k_calendar") || F("a_news"));
+  $("ccNews").innerHTML = (d.news || []).slice(0, 4).map((n) => `<li style="display:flex;gap:12px;align-items:center"><div class="tm">${esc(n.time)}</div><div class="grow"><div class="t1">${esc(n.title)}</div>
+      <div class="t2" style="color:${n.impact === "high" ? C_AMB : "#9fc3d6"}">${n.actual ? "Aankda aaya: " + esc(n.actual) : (n.impact === "high" ? "Bada asar" : "Madhyam asar") + " · " + esc((n.pairs || []).map(pairNice).join(", ") || n.cur + " wale pair")}${n.trades ? ` · ${n.trades} trade khuli` : ""}</div></div></li>`).join("")
+    || '<li class="empty2">Aaj aage koi badi news nahi</li>';
+  // --- 4. zaroori alerts
+  $("ccAlBox").hidden = !F("alertlist");
+  const IMP = { stopout: C_RED, health: C_RED, ea: C_AMB, news_risk: C_AMB, setdiff: C_CY, mt5: C_AMB, error: C_RED, float: C_RED };
+  const ims = S.alerts.filter((a) => IMP[a.kind]).slice(0, 3);
+  $("ccAl").innerHTML = ims.map((a) => `<li class="row1" style="border-color:${IMP[a.kind]}55"><span class="ic" style="color:${IMP[a.kind]}">!</span><div class="grow"><div class="t1" style="white-space:normal">${esc(a.text.length > 90 ? a.text.slice(0, 88) + "…" : a.text)}</div><div class="t2">${esc((S.accounts.get(a.account) || {}).name || "")} · ${new Date(a.ts * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</div></div></li>`).join("")
+    || '<li class="empty2">Koi zaroori alert nahi</li>';
+  // --- 5. chal rahi cycles
+  $("ccCycBox").hidden = !(F("report") || F("trades"));
+  const run = (d.running || []).slice().sort((a, b) => (b.steps / (b.p95 || 99)) - (a.steps / (a.p95 || 99)));
+  $("ccCycN").textContent = run.length ? `${run.length} CHALU` : "";
+  $("ccCyc").innerHTML = run.slice(0, 6).map((c) => {
+    const rec = c.max !== null && c.steps > c.max, hi = c.p95 !== null && c.steps > c.p95;
+    const col = rec ? C_RED : hi ? C_AMB : C_CY, pct = c.max ? Math.min(100, (c.steps / Math.max(c.max, 1)) * 100) : Math.min(100, c.steps * 12);
+    return `<li><div style="display:flex;justify-content:space-between;gap:8px;font-size:13.5px"><span class="t1">${esc(c.ea)} · ${esc(pairNice(c.symbol))} <span class="t2" style="font-weight:400">· ${esc(c.account)}</span></span><b class="mono ${c.pnl < 0 ? "neg" : "pos"}" style="font-family:var(--mono);font-weight:400">${money(c.pnl)}</b></div>
+      <div class="bar3"><i style="width:${pct.toFixed(0)}%;background:${col};box-shadow:0 0 8px ${col}"></i></div>
+      <div class="t2" style="display:flex;justify-content:space-between"><span>${c.steps} step · ${fmtMin(c.minutes)}</span><span style="color:${rec || hi ? col : "inherit"}">${c.aam !== null ? `aam ${c.aam}` : ""}${rec ? " · ab tak ka sabse zyada" : hi ? " · aam se zyada" : ""}</span></div></li>`;
+  }).join("") || '<li class="empty2">Abhi koi cycle nahi chal rahi</li>';
+  // --- 6. stop-out tak doori
+  $("ccSoBox").hidden = !F("s_stopout");
+  const sos = accs.filter((a) => a.stopout && a.stopout.length).map((a) => ({ a, so: a.stopout[0] })).sort((x, y) => (x.so.ratio ?? 1e9) - (y.so.ratio ?? 1e9));
+  $("ccSo").innerHTML = sos.map(({ a, so }) => {
+    const col = so.ratio === null ? C_GR : so.ratio < 1 ? C_RED : so.ratio < 2 ? C_AMB : C_GR, pct = so.ratio === null ? 100 : Math.min(100, (so.ratio / 3) * 100);
+    return `<li style="display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:center"><span class="t1" style="font-size:13px">${esc(a.name)}</span><div><div class="bar3" style="margin:0"><i style="width:${pct.toFixed(0)}%;background:${col}"></i></div>
+      <div class="t2" style="margin-top:3px">${esc(soText(so))} · <span style="color:${col}">${so.ratio === null ? "door" : so.ratio + " din"}</span>${so.pending ? ` · ${so.pending} pending ke baad` : ""}</div></div></li>`;
+  }).join("") || '<li class="empty2">Khuli trade nahi — ya naya Reporter (v26) nahi laga</li>';
+  // --- 7. abhi
+  const items = [];
+  if (kh.worst) {
+    const a = kh.worst.a, so = kh.worst.so;
+    items.push({ c: C_RED, tc: "#ff8da0", t: a.health ? `${a.name} ki sehat ${a.health.score} — khatra` : `${a.name || "Account"}: khatra`, s: kh.worst.text || [so ? "Stop-out: " + soText(so) : "", a.health && a.health.reasons[0]].filter(Boolean).join(" · ") });
+  }
+  if (kh.loss) items.push({ c: C_RED, tc: "#ff8da0", t: `${kh.loss.ea} ${pairNice(kh.loss.symbol)} loss mein band`, s: `${kh.loss.account} · ${money(kh.loss.pnl)} · ${kh.loss.steps} step` });
+  const nx = (d.news || []).find((n) => n.ts > now && n.ts - now < 3600 && n.impact === "high");
+  if (nx) items.push({ c: C_AMB, tc: "#fcd34d", t: `${Math.max(1, Math.round((nx.ts - now) / 60))} min mein ${nx.title}`, s: nx.trades ? `${(nx.pairs || []).map(pairNice).join(", ")} mein ${nx.trades} trade khuli` : `${nx.cur} wale pair hil sakte hain` });
+  for (const t of (d.ea || []).slice(0, 1)) items.push({ c: C_AMB, tc: "#fcd34d", t: "EA ka anokha bartaav", s: t });
+  const l = d.last;
+  if (!kh.on && l && l.pnl > 0 && now - l.ts < 600) items.push({ c: C_GR, tc: "#86efac", t: `Munafa: ${l.ea} ${pairNice(l.symbol)} cycle band`, s: `${l.account} · +${money(l.pnl)} · ${l.steps} step` });
+  if (!items.length) items.push({ c: C_CY, tc: "#a5f3fc", t: "Sab theek — koi khaas baat nahi", s: "Naina nazar rakh rahi hai" });
+  const wideItems = WIDE.matches && kh.worst ? items.slice(1) : items; // bade screen par sabse bada khatra apne kaard mein (upar) — dobara nahi
+  const nowHtml = (wideItems.length ? wideItems : [{ c: C_CY, tc: "#a5f3fc", t: "Aur koi khaas baat nahi", s: "Upar wala khatra dekhiye" }]).slice(0, 3).map((x) => `<li class="row1"><span class="bar4" style="background:${x.c};box-shadow:0 0 8px ${x.c}"></span><div class="grow"><div class="t1" style="color:${x.tc};white-space:normal">${esc(x.t)}</div><div class="t2">${esc(x.s)}</div></div></li>`).join("");
+  const zN = items.filter((x) => x.c === C_RED).length, zW = wideItems.filter((x) => x.c === C_RED).length;
+  $("ccNowBox").hidden = !F("live"); $("ccNow").innerHTML = nowHtml; $("ccNowN").textContent = zW ? `${zW} ZAROORI` : ""; $("ccNowN").className = zW ? "bad" : "";
+  $("psNow").innerHTML = items.slice(0, 2).map((x) => `<li class="row1"><span class="bar4" style="background:${x.c};box-shadow:0 0 8px ${x.c}"></span><div class="grow"><div class="t1" style="color:${x.tc};white-space:normal">${esc(x.t)}</div><div class="t2">${esc(x.s)}</div></div></li>`).join("");
+  $("psNowN").textContent = zN ? `${zN} ZAROORI` : ""; $("psNowN").className = zN ? "bad" : "";
+  // --- 8. sabse bada khatra
+  const dg = $("ccDanger");
+  dg.hidden = !kh.worst;
+  if (kh.worst) {
+    const a = kh.worst.a, so = kh.worst.so;
+    $("dgT").textContent = `${a.name || "Account"}${a.health ? " · Sehat " + a.health.score : ""}`;
+    $("dgS").textContent = kh.worst.text || [so ? `${pairNice(so.symbol)} ${fmtPts(so.points)} aur ${so.side === "down" ? "gira" : "chadha"} to stop-out` : "", a.health && a.health.reasons[1]].filter(Boolean).join(" · ");
+    $("dgAsk").hidden = !F("n_text");
+  }
+  // --- 9. jaldi kaam (tick ke hisaab se)
+  for (const id of ["talkBig", "talkBtn", "talkFoot", "qaTalk"]) $(id).hidden = !F("n_voice");
+  $("qaRep").hidden = !F("report"); $("qaCyc").hidden = !(F("report") || F("trades")); $("qaBrk").hidden = !F("r_broker");
+  // --- 10. neeche ki patti + core ki jaanch
+  const mk = (d.market || []).slice(0, 3);
+  $("footMkt").innerHTML = mk.length ? "MARKET: " + mk.map((x) => `<span class="${x.open ? "on" : "off"}">${esc(symShort(x.sym))} ${x.open ? "KHULA" : "BAND"}</span>`).join(" · ") : "";
+  const age = d.reporter ? d.reporter.age : null;
+  $("footRep").innerHTML = age === null ? "" : `REPORTER: <span class="${age < 120 ? "on" : "off"}">${age < 120 ? "CHAL RAHA" : "RUKA (" + fmtMin(age / 60) + ")"}</span>`;
+  $("footAlert").innerHTML = `ALERT AWAAZ: <span class="${S.mode === "voice" && F("a_voice") ? "on" : "off"}">${S.mode === "voice" && F("a_voice") ? "ON" : "OFF"}</span>`;
+  ccDiag();
+  moodUpdate();
+}
+function ccDiag() {
+  if (!CC) return;
+  const ai = S.ai || {}, d = CC.data || {}, accs = [...S.accounts.values()], s = S.settings || {}, now = Date.now() / 1000;
+  const live = accs.filter((a) => now - (a.lastSeen || 0) <= (s.silentMin || 3) * 60).length;
+  const [st] = hudState();
+  const awaaz = { mute: "Mute", speak: "Bol rahi", think: "Soch rahi", convo: "Sun rahi", idle: '"Naina" boliye' }[st] || "Standby";
+  const age = d.reporter && d.reporter.age !== null ? d.reporter.age : null;
+  const up = Math.round((Date.now() - CC.t0) / 60000);
+  const rows = [
+    ["AI", "AI CORE", ai.gemini || ai.workers ? "Taiyaar" : "Nahi juda", ai.gemini || ai.workers ? "Online" : "Offline"],
+    ["MIC", "AWAAZ", awaaz, LS.on ? "On" : "Off"],
+    ["अ", "BHASHA", "Apne aap", LANG_NATIVE[S.chatLang] || "हिन्दी"],
+    ["AC", "ACCOUNTS", "Jude", `${live} / ${accs.length}`],
+    ["VPS", "REPORTER", age === null ? "—" : age < 120 ? "Data aa raha" : "Ruka", age === null ? "—" : age < 60 ? `${age} sec` : fmtMin(age / 60)],
+  ];
+  if (d.today) rows.push(["CY", "AAJ KI CYCLES", `${(d.running || []).length} chal rahi`, String(d.today.cycles)]);
+  rows.push(["UP", "APP KHULA", "Is baar se", up >= 60 ? `${Math.floor(up / 60)}h ${up % 60}m` : `${up} min`]);
+  $("ccDiag").innerHTML = rows.map(([k, l, sst, v]) => `<li class="row1"><span class="ic" style="color:var(--cy2);width:26px;height:26px;font-size:10px;border-color:var(--line2)">${esc(k)}</span><div class="grow"><div class="lab">${l}</div><div class="t2" style="color:var(--green)">${esc(sst)}</div></div><div class="num" style="color:var(--cy2);font-size:13px">${esc(v)}</div></li>`).join("");
+  for (const li of $("vStates").children) li.classList.toggle("on", li.dataset.s === st);
+}
+
+// ---- Naina ka sar: hazaaron roshni ke kan, 360° ghoomta (canvas 2D) ----
+var PART = {
+  cv: null, P: null, yaw: 0.6, tl: 0, eff: 0, dz: false, spr: {}, raf: 0, ft: [], q: 1, still: matchMedia("(prefers-reduced-motion: reduce)").matches,
+  set(m, dz) { this.eff = m; this.dz = dz; this.kick(); },
+  build() {
+    const big = WIDE.matches, q = this.q;
+    const Q = { N: Math.round((big ? 4300 : 2400) * q), neck: Math.round((big ? 900 : 450) * q), free: Math.round((big ? 260 : 140) * q) };
+    let sd = 7; const rnd = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+    const P = [], R = 150, N = Q.N, ga = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < N; i++) {
+      const y0 = 1 - (i + 0.5) / N * 2, r = Math.sqrt(1 - y0 * y0), th = ga * i, x0 = Math.cos(th) * r, z0 = Math.sin(th) * r;
+      let x = x0 * 0.74, y = y0, z = z0 * 0.86;
+      if (y0 < -0.1) { const t = (-y0 - 0.1) / 0.9; x *= 1 - 0.5 * t * t; z *= 1 - 0.28 * t * t; if (z0 > 0) z += 0.1 * t * z0; }
+      if (z0 < 0) { z *= 1.08; y += 0.04 * (-z0); }
+      const back = z0 < -0.15 ? (-z0 - 0.15) / 0.85 : 0;
+      if (back > 0 && rnd() < 0.62 * back) continue;
+      const sc = back > 0 ? rnd() * 48 * back : 0;
+      P.push({ x: x * R + x0 * sc, y: y * R + y0 * sc, z: z * R + z0 * sc, nx: x0, ny: y0, nz: z0, ph: rnd() * 6.28, sz: 0.7 + rnd() * 0.9, back, free: back > 0.3 && rnd() < 0.35, sp: rnd() });
+    }
+    for (let i = 0; i < Q.neck; i++) {
+      const a = rnd() * 6.283, h = rnd(), rr = R * 0.3 * (1 + 0.35 * h * h);
+      P.push({ x: Math.cos(a) * rr, y: -R * 0.62 - h * R * 0.95, z: Math.sin(a) * rr * 0.9 - 12, nx: Math.cos(a), ny: 0, nz: Math.sin(a), ph: rnd() * 6.28, sz: 0.6 + rnd() * 0.7, back: 0, fade: h, free: false, sp: rnd() });
+    }
+    for (let i = 0; i < Q.free; i++) {
+      const a = rnd() * 6.283, b = (rnd() - 0.5) * 2.4, rr = R * (1.05 + rnd() * 0.9);
+      P.push({ x: Math.sin(a) * rr * 0.9, y: b * R * 0.8, z: -Math.abs(Math.cos(a)) * rr, nx: 0, ny: 0.3, nz: -1, ph: rnd() * 6.28, sz: 0.5 + rnd() * 0.9, back: 1, free: true, loose: true, sp: rnd() });
+    }
+    this.P = P; this.big = big;
+  },
+  sprite(col) {
+    if (this.spr[col]) return this.spr[col];
+    const c = document.createElement("canvas"); c.width = c.height = 32;
+    const g = c.getContext("2d"), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.28, col); gr.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return (this.spr[col] = c);
+  },
+  kick() { if (!this.raf) this.raf = requestAnimationFrame((ts) => { this.raf = 0; this.frame(ts / 1000); }); },
+  frame(t) {
+    const cv = this.cv || (this.cv = $("nainaCanvas"));
+    if (!cv || document.hidden || !cv.offsetParent) { this.tl = 0; setTimeout(() => this.kick(), 600); return; } // dikh nahi raha — ruk jao
+    if (!this.P || this.big !== WIDE.matches) this.build();
+    const t0 = performance.now();
+    this.draw(t, cv);
+    // Phone dheema pade to kan kam (do baar tak)
+    this.ft.push(performance.now() - t0);
+    if (this.ft.length >= 90) { const a = this.ft.reduce((x, y) => x + y, 0) / this.ft.length; this.ft = []; if (a > 14 && this.q > 0.4) { this.q *= 0.65; this.P = null; } }
+    if (this.still) setTimeout(() => this.kick(), 1000); else this.kick();
+  },
+  draw(t, cv) {
+    const W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); g.globalCompositeOperation = "lighter";
+    const e = this.eff, dz = this.dz;
+    const cfg = [{ c1: "#22d3ee", c2: "#cffafe", spd: 0.35 }, { c1: "#34f5a0", c2: "#fde68a", spd: 0.9 }, { c1: dz ? "#fb7185" : "#67e8f9", c2: dz ? "#fecaca" : "#e0fbff", spd: 0.3 },
+      { c1: dz ? "#fb923c" : "#fbbf24", c2: "#fff1c2", spd: 0 }, { c1: "#ff3b5c", c2: "#fb923c", spd: 0.12 }][e];
+    const dt = this.tl ? Math.min(0.05, t - this.tl) : 0.016; this.tl = t;
+    if (this.still) { /* hilna kam: sirf rang */ }
+    else if (e === 3) { const d = ((Math.PI / 2 - this.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI; this.yaw += d * Math.min(1, dt * 3); }
+    else this.yaw += cfg.spd * dt;
+    const lv = Math.min(1, (typeof HUD !== "undefined" ? HUD.level : 0) * 3.5);
+    const cyw = Math.cos(this.yaw), syw = Math.sin(this.yaw), cp = Math.cos(0.14), sp = Math.sin(0.14);
+    const k = Math.min(W, H) / 470, cx = W / 2, cy = H * 0.44, D = 720, R = 150;
+    const sA = this.sprite(cfg.c1), sB = this.sprite(cfg.c2), scanY = Math.sin(t * 1.8) * R * 1.05;
+    const con = e === 4 ? 0.965 + Math.sin(t * 1.4) * 0.01 : 1;
+    for (const p of this.P) {
+      let x = p.x, y = p.y, z = p.z;
+      if (p.free) { const f = ((t * 0.08 * (0.5 + p.sp)) + p.sp) % 1, m = (e === 4 ? 10 : 30) * (p.loose ? 1 : 0.6) * f; x += p.nx * m; y += (p.ny + 0.4) * m; z += p.nz * m; }
+      if (e === 2) { const w = Math.sin(t * 11 - y * 0.06 + p.ph * 0.3) * (0.35 + 0.65 * Math.max(lv, 0.25 + 0.25 * Math.sin(t * 3.1))), a = 5 * w * (p.fade !== undefined ? 0.4 : 1); x += p.nx * a; y += p.ny * a; z += p.nz * a; }
+      let lo = 0;
+      if (e === 1 && p.sp < 0.12 && !p.loose) { lo = (t * 0.7 + p.ph) % 1; const m = 70 * lo; x += p.nx * m; y += p.ny * m + 20 * lo; z += p.nz * m; }
+      x *= con; y *= con; z *= con;
+      const xr = x * cyw + z * syw, zr = -x * syw + z * cyw, yr = y * cp - zr * sp, zr2 = y * sp + zr * cp;
+      const s = D / (D - zr2 * k), X = cx + xr * k * s, Y = cy - yr * k * s;
+      let dep = (zr2 + R * 1.4) / (R * 2.8); dep = dep < 0 ? 0 : dep > 1 ? 1 : dep;
+      let al = (0.18 + 0.82 * dep) * (0.65 + 0.35 * Math.sin(t * 2 + p.ph));
+      if (p.fade !== undefined) al *= 1 - p.fade * 0.85;
+      if (p.back) al *= 1 - 0.4 * p.back;
+      if (e === 4) al *= 0.75 + 0.25 * Math.sin(t * 1.4);
+      if (lo) al *= 1 - lo;
+      let spr = p.sp < 0.18 ? sB : sA, size = (2.2 + 2.6 * p.sz) * (0.6 + 0.6 * dep) * k * s;
+      if (e === 3 && Math.abs(y - scanY) < 7) { spr = sB; al = Math.min(1, al * 2.2); size *= 1.6; }
+      g.globalAlpha = al; g.drawImage(spr, X - size / 2, Y - size / 2, size, size);
+    }
+    if (e === 3) {
+      for (let i = 0; i < 40; i++) {
+        const f = ((t * 0.6) + i / 40) % 1, X = cx + (R * 0.85 * k) + f * (W / 2), Y = cy + Math.sin(i * 1.7) * f * 60 * k, size = (3 + 3 * (1 - f)) * k;
+        g.globalAlpha = 0.8 * (1 - f); g.drawImage(sB, X - size / 2, Y - size / 2, size, size);
+      }
+    }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+  },
+};
+PART.kick();
+WIDE.addEventListener ? WIDE.addEventListener("change", () => { PART.P = null; ccRender(); }) : null;
 
 setInterval(() => { if (S.tab === "live" || WIDE.matches) renderLive(); }, 15000); // "kitni der pehle" taaza rakho
 if ("serviceWorker" in navigator && !isAndroid) navigator.serviceWorker.register("/sw.js").catch(() => {});

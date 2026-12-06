@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=30">
+<link rel="stylesheet" href="/app.css?v=31">
 </head>
 <body>
-<!-- Version 30 -->
+<!-- Version 31 -->
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -33,12 +33,27 @@
 
 <div id="app" hidden>
   <header class="top">
-    <div class="top-l"><span id="conn" class="dot off" title="Agent se judaav"></span><span class="org">N.A. AGENCY</span></div>
-    <div class="brand"><div class="brand-t">NAINA</div><div class="brand-s">AAPKE TRADE KI AANKH</div></div>
+    <div class="top-l">
+      <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><polygon points="20,2 36,11 36,29 20,38 4,29 4,11" fill="none" stroke="#22d3ee" stroke-width="1.6"/><polygon points="20,9 30,14.5 30,25.5 20,31 10,25.5 10,14.5" fill="rgba(255,138,61,.18)" stroke="#ff9a4d" stroke-width="1.3"/><circle cx="20" cy="20" r="4" fill="#ffb26b"/></svg>
+      <div class="brand"><div class="brand-t">N.A.I.N.A.</div><div class="brand-s">COMMAND CENTER · N.A. AGENCY</div></div>
+      <span id="conn" class="dot off" title="Agent se judaav"></span>
+    </div>
+    <div class="clock" aria-hidden="true"><small id="clkDate"></small><b id="clk">--:--:--</b></div>
+    <nav class="tabs">
+      <button data-tab="home" class="wonly"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg><b>Command Center</b></button>
+      <button data-tab="live" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 8-9"/><path d="M14 6h6v6"/></svg><b>Live</b></button>
+      <button data-tab="alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><b>Alerts</b></button>
+      <button data-tab="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><b>Report</b></button>
+      <button data-tab="chat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4z"/></svg><b>Baat-cheet</b></button>
+      <button data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><b>Settings</b></button>
+      <button data-tab="link"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><b>Jodna</b></button>
+    </nav>
     <div class="top-r">
-      <div class="clock" aria-hidden="true"><b id="clk">--:--:--</b><small id="clkDate"></small></div>
+      <div id="sysState" class="sysstate ok" hidden><i></i><span><small>SYSTEM KA HAAL</small><b id="sysStateT">SAB THEEK</b></span></div>
+      <button id="bellBtn" class="bell" aria-label="Alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 0 0 4 0"/></svg><span id="bellN" hidden></span></button>
       <button id="listenBtn" class="mode" aria-label="Naina naam se sunna / Mute"></button>
       <button id="modeBtn" class="mode" aria-label="Alert ka tareeqa"></button>
+      <div class="who"><span><small>CLIENT</small><b id="whoTop"></b></span><i id="whoAv">N</i></div>
     </div>
   </header>
   <div id="unlock" class="unlock" hidden>
@@ -47,27 +62,86 @@
 
   <div class="hudgrid">
 
+  <!-- Command Center: baayein (sirf bada screen) -->
+  <aside class="cc-left">
+    <section class="p" id="ccOvBox"><h2 class="ph">Accounts ka haal <small id="ccOvN"></small></h2><div id="ccOv"></div></section>
+    <section class="p" id="ccAccBox"><h2 class="ph">Jude accounts <small id="ccAccN" class="good"></small></h2><ul id="ccAcc" class="cl"></ul></section>
+    <section class="p" id="ccNewsBox"><h2 class="ph">Aaj ki badi news</h2><ul id="ccNews" class="cl"></ul></section>
+    <section class="p" id="ccAlBox"><h2 class="ph">Zaroori alerts <button type="button" class="lnk" id="ccAlAll">Sab dekho</button></h2><ul id="ccAl" class="cl"></ul></section>
+  </aside>
+
   <div class="center">
   <!-- Naina ka gola: rang = haal (sun rahi / bol rahi / soch rahi / mute) -->
   <section id="core" class="core st-off" aria-live="polite">
     <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
-    <div class="orb-wrap">
-      <div class="ticks"></div><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
-      <div class="orb" id="orb"><span>NAINA</span></div>
+    <div class="core-main">
+      <div class="core-diag">
+        <div class="cd-t">NAINA · CORE</div><div class="cd-s">SYSTEM KI JAANCH</div>
+        <ul id="ccDiag" class="cl"></ul>
+      </div>
+      <div class="stage">
+        <canvas id="nainaCanvas" role="img" aria-label="Naina"></canvas>
+        <div class="orb-wrap" hidden>
+          <div class="ticks"></div><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><div class="ring r4"></div>
+          <div class="orb" id="orb"><span>NAINA</span></div>
+        </div>
+        <div id="moodChip" class="mood"><i></i><span>NAINA · SHANT</span></div>
+      </div>
     </div>
-    <div class="core-st"><i></i><b id="coreSt">STANDBY</b></div>
-    <div class="core-sub" id="coreSub"></div>
-    <div class="wave" id="wave" aria-hidden="true"></div>
+    <div class="voicebar">
+      <button type="button" id="talkBig" class="vb-mic" aria-label="Naina se baat karo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg></button>
+      <div class="vb-mid">
+        <div class="vb-name">N.A.I.N.A.</div>
+        <div class="core-st"><i></i><b id="coreSt">STANDBY</b></div>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+        <div class="core-sub" id="coreSub"></div>
+      </div>
+      <ul id="vStates" class="vstates"><li data-s="convo">SUN RAHI</li><li data-s="think">SOCH RAHI</li><li data-s="speak">BOL RAHI</li></ul>
+    </div>
     <div class="sysrow">
       <div class="pill" id="sysAi">AI CORE<b>—</b></div>
       <div class="pill" id="sysVoice">AWAAZ<b>—</b></div>
       <div class="pill" id="sysLang">BHASHA<b>—</b></div>
     </div>
   </section>
+  <div class="cc-row">
+    <section class="p" id="ccCycBox"><h2 class="ph">Chal rahi cycles <small id="ccCycN"></small></h2><ul id="ccCyc" class="cl"></ul></section>
+    <section class="p" id="ccSoBox"><h2 class="ph">Stop-out tak doori</h2><ul id="ccSo" class="cl"></ul></section>
+  </div>
   </div>
 
   <!-- Daayein: upar baat-cheet, neeche report (Windows); phone par tabs -->
   <div class="right">
+    <section id="hudRep" class="hudrep" aria-label="Report">
+      <div class="rcol"><div class="panel-h">◆ Live accounts</div><div id="sideAcc"></div></div>
+      <div class="rcol"><div class="panel-h">◆ Aaj ka saar</div><div id="hudToday"><p class="muted small">…</p></div></div>
+      <div class="rcol"><div class="panel-h">◆ Alerts</div><ul id="hudAlerts" class="mini"></ul></div>
+    </section>
+
+
+  <!-- Command Center: daayein (sirf bada screen) -->
+  <div class="cc-right">
+    <section id="ccDanger" class="danger" hidden>
+      <h2 class="ph">Sabse bada khatra <i></i></h2>
+      <div class="dg-t" id="dgT"></div><div class="dg-s" id="dgS"></div>
+      <button type="button" id="dgAsk">NAINA SE POOCHHO</button>
+      <div class="dg-n">Naina sirf dekhti aur salaah deti hai — MT5 mein kuch nahi badalti</div>
+    </section>
+    <section class="p" id="ccNowBox"><h2 class="ph">Abhi <small id="ccNowN"></small></h2><ul id="ccNow" class="cl"></ul></section>
+    <section class="p" id="ccQaBox"><h2 class="ph">Jaldi kaam</h2>
+      <div class="qa">
+        <button type="button" data-qa="talk" id="qaTalk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/></svg>Naina se baat</button>
+        <button type="button" data-qa="report" id="qaRep"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Aaj ki report</button>
+        <button type="button" data-qa="cycles" id="qaCyc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg>Cycles ki jaanch</button>
+        <button type="button" data-qa="broker" id="qaBrk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18M5 21V9l7-5 7 5v12"/><path d="M9 21v-6h6v6"/></svg>Broker ki nigrani</button>
+      </div>
+      <div class="cd-s" style="margin:12px 0 6px">POOCHH KE DEKHO</div>
+      <ul class="hints"><li>“Aaj kitni cycle hui?”</li><li>“Stop-out kitni door hai?”</li><li>“Kal ki sabse lambi cycle?”</li><li>“Subah ki baat sunao”</li></ul>
+    </section>
+  </div>
+
+  <main>
+    <div class="ovl-h"><b id="ovlTitle"></b><button type="button" id="ovlClose">✕ Wapas</button></div>
     <section id="tab-chat" class="tab chat" hidden>
       <div class="panel-h">▸ Baat-cheet log</div>
       <div id="aiInfo" class="muted small"></div>
@@ -85,18 +159,14 @@
         <button type="button" id="micToggle" class="bb green">🎙 MIC CHALU<kbd>F4</kbd></button>
       </div>
     </section>
-    <section id="hudRep" class="hudrep" aria-label="Report">
-      <div class="rcol"><div class="panel-h">◆ Live accounts</div><div id="sideAcc"></div></div>
-      <div class="rcol"><div class="panel-h">◆ Aaj ka saar</div><div id="hudToday"><p class="muted small">…</p></div></div>
-      <div class="rcol"><div class="panel-h">◆ Alerts</div><ul id="hudAlerts" class="mini"></ul></div>
-    </section>
-
-
-  <main>
-    <div class="ovl-h"><b id="ovlTitle"></b><button type="button" id="ovlClose">✕ Wapas</button></div>
     <!-- 1. Live -->
     <section id="tab-live" class="tab">
+      <div id="psum" class="psum" hidden>
+        <div class="p ps-top"><div id="psRing" class="ring2"></div><div id="psNums" class="ps-nums"></div></div>
+        <div class="p ps-now" id="psNowBox"><h2 class="ph">Abhi <small id="psNowN"></small></h2><ul id="psNow" class="cl"></ul></div>
+      </div>
       <div id="accChips" class="chips"></div>
+      <button type="button" id="talkBtn" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>NAINA SE BAAT KARO</button>
       <div id="accCards" class="cards"></div>
       <p id="liveEmpty" class="empty" hidden>Abhi koi account nahi juda. "Jodna" tab mein dekho ki VPS par reporter app kaise lagani hai.</p>
     </section>
@@ -242,18 +312,16 @@
 
   </div>
 
-  <nav class="tabs">
-    <button data-tab="home" class="wonly"><span>🌐</span>Naina</button>
-    <button data-tab="live" class="on"><span>📈</span>Live</button>
-    <button data-tab="alerts"><span>🔔</span>Alerts</button>
-    <button data-tab="report"><span>📋</span>Report</button>
-    <button data-tab="chat"><span>💬</span>Baat-cheet</button>
-    <button data-tab="settings"><span>⚙️</span>Settings</button>
-    <button data-tab="link"><span>🔗</span>Jodna</button>
-  </nav>
-  <div class="foot"><span>[Esc] Chup karo · [F4] Mute</span><span id="footVer">N.A. Agency</span></div>
+  <div class="foot">
+    <span class="f-os">NAINA OS <b id="footVer">v31</b></span>
+    <span id="footMkt"></span>
+    <span id="footRep"></span>
+    <button type="button" id="talkFoot" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>NAINA SE BAAT KARO</button>
+    <span id="footAlert"></span>
+    <span>[Esc] Chup · [F4] Mute</span>
+  </div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=30"></script>
+<script src="/app.js?v=31"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 30
+// Version 31
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 30;
+const VERSION = 31;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -368,6 +368,7 @@ export class MonitorHub extends Agent<Env> {
       name: this.accName(id, s),
       login: r.login,
       server: r.server,
+      company: r.company,
       currency: r.currency,
       host: r.host,
       lastSeen: r.last_seen,
@@ -576,7 +577,7 @@ export class MonitorHub extends Agent<Env> {
       this.sql`INSERT INTO trades (account, ticket, ts, day, symbol, side, entry, volume, price, profit, swap, commission, magic, comment, position_id, req_price, order_type)
         VALUES (${id}, ${d.ticket}, ${d.time}, ${this.dayOf(d.time, s)}, ${d.symbol}, ${side}, ${entry}, ${d.volume}, ${d.price},
           ${d.profit}, ${d.swap}, ${d.commission}, ${d.magic}, ${d.comment || ""}, ${d.position_id}, ${Number(d.req_price) || 0}, ${d.order_type ?? -1})`;
-      this.dealsDirty = true;
+      this.dealsDirty = true; this.ccCache = null;
       if (entry === "in") opens.push(d);
       else closes.push(d);
     }
@@ -828,6 +829,7 @@ export class MonitorHub extends Agent<Env> {
       news_search: () => f("k_search"), news_brief: () => f("k_brief"),
       data_query: () => f("report") || f("trades"),
       broker_report: () => f("r_broker"), setdiff: () => f("r_setdiff"), morning: () => f("n_morning"),
+      cc: () => f("live"),
     };
     const gate = need[String(m.t)];
     if (gate && !gate()) {
@@ -849,6 +851,9 @@ export class MonitorHub extends Agent<Env> {
         break;
       case "get_report":
         this.send(c, { t: "report", day: m.day, items: this.report(String(m.day)), hud: !!m.hud }); // hud = Windows ke report hisse ke liye
+        break;
+      case "cc": // v31: Command Center ka saar
+        this.send(c, { t: "cc", ...(await this.ccSummary()) });
         break;
       case "broker_report": // v30: broker ki nigrani (sirf report)
         this.send(c, { t: "broker_report", ...this.brokerReport(Number(m.days) === 30 ? 30 : 7) });
@@ -1898,6 +1903,53 @@ export class MonitorHub extends Agent<Env> {
     } catch {
       return { text: fallback(), ts: now, lang: "hi-IN" };
     }
+  }
+
+  /** v31: Command Center ka saar — chal rahi cycles (us EA ke aam ke saath), aaj ka hisaab, aakhri band cycle,
+   *  agli badi news (kitni trade us currency wale pair par khuli), market khula/band, Reporter kitni der pehle bola */
+  private ccCache: { ts: number; data: Record<string, unknown> } | null = null;
+  private async ccSummary(): Promise<Record<string, unknown>> {
+    const now = Math.floor(Date.now() / 1000);
+    if (this.ccCache && now - this.ccCache.ts < 15) return this.ccCache.data;
+    const s = this.settings(), f = (k: string) => this.feat(k), rows = this.accountRows(), out: Record<string, unknown> = {};
+    const tick = new Map<string, number>();
+    let fresh = 0;
+    for (const r of rows) {
+      fresh = Math.max(fresh, Number(r.last_seen || 0));
+      for (const x of this.extOf(r).symbols || []) { const k = normSym(x.name); tick.set(k, Math.max(tick.get(k) || 0, Number(x.tick_time) || 0)); }
+    }
+    out.market = [...tick.entries()].map(([sym, t]) => ({ sym, open: now - t < 600 }));
+    out.reporter = { age: fresh ? now - fresh : null };
+    if (f("report") || f("trades")) {
+      const rowsT = this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts LIMIT 80000`, now - 37 * 86400).toArray() as unknown as DealRow[];
+      const cs = computeCycles(rowsT, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
+      const bases = this.eaCache && now - this.eaCache.ts < 1800 ? this.eaCache.bases : eaBaselines(cs.filter((c) => (c.end ?? now) >= now - 30 * 86400));
+      const today = this.dayOf(now, s), tc = cs.filter((c) => c.end !== null && c.endDay === today);
+      out.today = { cycles: tc.length, munafa: tc.filter((c) => c.pnl > 0).length, nuksaan: tc.filter((c) => c.pnl < 0).length,
+        pnl: round2(tc.reduce((a, c) => a + c.pnl, 0)), currency: String(rows[0]?.currency || "") };
+      const posBy = new Map<string, number>();
+      for (const r of rows) for (const p of this.positionsOf(r)) { const k = `${r.id}|${p.magic}|${p.symbol}`; posBy.set(k, (posBy.get(k) || 0) + (Number(p.profit) || 0)); }
+      out.running = cs.filter((c) => c.end === null).slice(0, 12).map((c) => {
+        const k = `${c.account}|${c.magic}|${c.symbol}`, b = bases.get(k), ok = !!b && b.n >= 10;
+        return { ea: c.ea, symbol: c.symbol, account: this.accName(c.account, s), steps: c.entries, minutes: c.minutes, open: c.openNow,
+          pnl: round2(posBy.get(k) ?? 0), aam: ok ? pct(b!.steps, 0.5) : null, p95: ok ? pct(b!.steps, 0.95) : null, max: ok ? b!.steps[b!.steps.length - 1] : null };
+      });
+      const lastC = cs.filter((c) => c.end !== null).sort((a, b) => (b.end as number) - (a.end as number))[0];
+      out.last = lastC ? { ts: lastC.end, pnl: lastC.pnl, account: this.accName(lastC.account, s), ea: lastC.ea, symbol: lastC.symbol, steps: lastC.entries, minutes: lastC.minutes } : null;
+    }
+    if (f("k_calendar") || f("a_news")) {
+      const tz = s.tzOffsetMin * 60;
+      const ev = (await this.calendarFetch()).filter((e) => (e.impact === "high" || e.impact === "medium") && currencyOfTitle(e.title) && e.ts > now - 1800 && e.ts < now + 86400).slice(0, 8);
+      out.news = ev.map((e) => {
+        const cur = currencyOfTitle(e.title) as string, pairs = new Set<string>();
+        let trades = 0;
+        for (const r of rows) for (const p of this.positionsOf(r)) if (symbolCurrencies(p.symbol).includes(cur)) { trades++; pairs.add(normSym(p.symbol)); }
+        return { ts: e.ts, time: new Date((e.ts + tz) * 1000).toISOString().slice(11, 16), title: e.title, impact: e.impact, cur, trades, pairs: [...pairs].slice(0, 3), actual: e.actual };
+      });
+    }
+    if (f("a_eaunusual")) out.ea = Object.values(this.riskNow().ea).slice(0, 5);
+    this.ccCache = { ts: now, data: out };
+    return out;
   }
 
   /** Naina ke prompt ke liye: v30 ki jaankari (sirf jinka tick ho) */

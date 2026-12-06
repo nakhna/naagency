@@ -1,5 +1,22 @@
 # Naina — Changelog
 
+## Version 31 — 2026-12-06 (Naya roop: Command Center + Naina ka 3D sar)
+- **Windows / bada screen — Command Center** (mockup jaisa):
+  - Upar: N.A.I.N.A. nishaan, ghadi, tabs (Command Center, Live, Alerts, Report, Baat-cheet, Settings, Jodna), "System ka haal" (misal: "1 KHATRA · BAAKI THEEK"), naye alerts ki ghanti (ginti; Alerts kholte hi saaf), Mute / Awaaz button, client ka naam
+  - Baayein: Accounts ka haal (kul equity, floating, khuli trades, pending, aaj ki cycles, munafe wali, aaj ka munafa + sehat ka gol number aur sabse kam sehat wala account), Jude accounts (Live/ruka, broker, pair, sehat), Aaj ki badi news (samay, asar, kaun se pair, kitni trade khuli), Zaroori alerts
+  - Beech: Naina Core — system ki jaanch (AI core, awaaz, bhasha, accounts, Reporter, aaj ki cycles, app kitni der se khula) + **Naina ka 3D sar** + awaaz ki patti (mic, haal, lehar, Sun rahi / Soch rahi / Bol rahi); neeche Chal rahi cycles (har EA ka step aur uske aam se tulna — misal "6 step · aam 3 · ab tak ka sabse zyada") aur Stop-out tak doori
+  - Daayein: Sabse bada khatra (account, sehat, kitne point par stop-out, "Naina se poochho" — Baat-cheet mein khud sawal bhejta hai), Abhi (sabse zaroori 3 baatein: loss, 1 ghante mein badi news, EA ka anokha bartaav, munafa), Jaldi kaam (Naina se baat, Aaj ki report, Cycles ki jaanch, Broker ki nigrani) aur Poochh ke dekho
+  - Neeche: Naina OS, market khula/band (Gold, BTC…), Reporter chal raha / ruka, bada "NAINA SE BAAT KARO" button, alert awaaz on/off
+  - Baat-cheet ab bhi ek tab hai (baaki tabs ki tarah Command Center ke upar khulti hai, "✕ Wapas" se band)
+- **Phone**: upar chhoti patti (nishaan, khatra, ghanti, Mute, Awaaz); Live tab mein Naina ka sar, sehat + 4 aankde, "Abhi" (2 zaroori baatein), accounts ke chips mein sehat, aur "NAINA SE BAAT KARO" button; neeche ke tabs naye nishaan ke saath
+- **Naina ka 3D sar**: hazaaron roshni ke kanon se bana sar, 360° ghoomta; aankh / naak / kaan / honth nahi. Haalat rang aur chaal se:
+  - Shant (cyan) — sab theek · Khush (hara-sunehra) — munafe wali cycle abhi band hui (25 sec) · Bol rahi — kanon mein awaaz ki lehrein (Naina ki awaaz ke saath) · Dhoondh rahi — data / khabar dhoondhte waqt sar panel ki taraf mudta hai · Gambhir (laal)
+  - **Qaida**: kisi account mein khatra (sehat laal, stop-out 1 din ke aam hilne se kam, ya pichhle 10 min mein loss wali cycle) ho to Naina kabhi shant ya khush nahi dikhti — bolna / dhoondhna bhi laal-narangi mein
+  - Phone dheema pade to kan apne aap kam; app peechhe ho ya sar na dikh raha ho to rukta hai (battery bachat)
+- Server: Command Center ka saar (chal rahi cycles + aam, aaj ka hisaab, aakhri band cycle, agli badi news + khuli trades, market khula/band, Reporter kitni der pehle bola) — har 30 sec aur cycle band hote hi
+- AI provider ka naam (Gemini waghera) ab client ki screen par nahi dikhta — sirf "Online"
+- Naya APK / Reporter nahi chahiye (phone app yahi naya page kholta hai)
+
 ## Version 30 — 2026-12-06 (Aage ka khatra aur EA ki samajh) · Reporter v26
 Naye features (admin panel mein har ek ka alag tick; naye tick sab clients par apne aap chalu — admin hata sakta hai):
 
