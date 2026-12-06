@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 45;
+const VERSION = 46;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -1530,6 +1530,16 @@ export class MonitorHub extends Agent<Env> {
       return;
     }
 
+    // Naina ka apna dimaag (auto mode): aam sawal ka jawab bina Gemini. Match na ho to Gemini.
+    const loc = await this.localAnswer(d.question, d.lang);
+    if (loc) {
+      const ts = Date.now();
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${loc.text}, 'Naina', ${d.lang})`;
+      this.all({ t: "chat", role: "assistant", text: loc.text, model: "Naina", lang: d.lang, speak: true, ts });
+      this.all({ t: "thinking", on: false });
+      return;
+    }
+
     this.all({ t: "thinking", on: true });
     try {
       const system = this.buildSystemPrompt(d.lang);
@@ -1546,6 +1556,66 @@ export class MonitorHub extends Agent<Env> {
     } finally {
       this.all({ t: "thinking", on: false });
     }
+  }
+
+  // ---------- Naina ka apna dimaag (auto mode): aam sawal ka jawab bina Gemini (match na ho to null -> Gemini) ----------
+  private async localAnswer(text: string, _lang: string): Promise<{ text: string } | null> {
+    try { return await this.localAnswerInner(text); } catch { return null; } // koi bhi dikkat -> chup se Gemini par
+  }
+  private async localAnswerInner(text: string): Promise<{ text: string } | null> {
+    if (this.plan().features.n_auto === false) return null; // admin ne auto mode band kiya ho to Gemini
+    const q = " " + String(text || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " ";
+    if (q.trim().length < 2 || q.length > 160) return null; // khaali ya lambi/khuli baat -> Gemini
+    const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " ") || q.includes(" " + x) || q.includes(x + " "));
+    const money = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(round2(n)) + " dollar";
+
+    // Taaza khabrein (store se — bina Gemini, har baar nayi)
+    if (this.feat("k_allnews") && has("news", "khabar", "khabre", "khabrein", "khabren")) {
+      const items = await this.allNewsNext(3);
+      if (!items.length) return { text: "Abhi koi nayi khabar nahi hai." };
+      return { text: "Taaza khabrein: " + items.map((i) => i.title).join(" | ") };
+    }
+    // Sabse achha / bura EA (aaj)
+    if (has("ea", "strategy") && has("achha", "accha", "best", "badhiya", "top", "sabse", "bura", "kharab", "worst", "ghatiya")) {
+      const r = this.dataQuery("trade_data", { from: "aaj" }) as { eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
+      const ea = (r.eaWise || []).filter((e) => e.band > 0).sort((a, b) => b.pnl - a.pnl);
+      if (!ea.length) return { text: "Aaj kisi EA ki band trade nahi — abhi koi natija nahi." };
+      const best = ea[0], worst = ea[ea.length - 1];
+      if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `Aaj sabse kam: ${worst.k} (${money(worst.pnl)}, ${worst.jeet} jeet ${worst.haar} haar).` };
+      return { text: `Aaj sabse achha: ${best.k} (${money(best.pnl)}, ${best.jeet} jeet ${best.haar} haar).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") };
+    }
+    // Aaj ka profit / P&L
+    if (has("profit", "munafa", "faida", "pnl", "p n l", "kamaya", "kamai", "nuksan", "nuksaan", "loss", "ghata")) {
+      const r = this.dataQuery("trade_data", { from: "aaj" }) as { kulPnl?: number; khuli?: number; band?: number; error?: string };
+      if (r.error) return null;
+      return { text: `Aaj ab tak kul P&L: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.` };
+    }
+    // Aaj kitni trade
+    if (has("trade", "trades", "sauda", "saude") && has("kitni", "kitne", "kitna", "count", "ginti", "aaj")) {
+      const r = this.dataQuery("trade_data", { from: "aaj" }) as { khuli?: number; band?: number; error?: string };
+      if (r.error) return null;
+      return { text: `Aaj ${r.khuli || 0} trade khuli aur ${r.band || 0} band hui.` };
+    }
+    // Floating
+    if (has("float", "floating")) {
+      const accs = this.accountRows().map((r) => this.accountView(r));
+      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
+      const tot = accs.reduce((x, a) => x + (Number(a.floating) || 0), 0);
+      const per = accs.map((a) => `${a.name}: ${money(Number(a.floating) || 0)}`).slice(0, 5).join(", ");
+      return { text: `Kul floating: ${money(tot)}.` + (accs.length > 1 ? ` (${per})` : "") };
+    }
+    // Account status / sehat (saral)
+    if (has("health", "sehat", "status", "haalat", "haal", "theek", "kaisa", "kaisi", "chal raha", "chal rahe")) {
+      const accs = this.accountRows().map((r) => this.accountView(r));
+      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
+      const parts = accs.slice(0, 5).map((a) => {
+        const ml = Number(a.marginLevel) || 0;
+        const v = !a.running ? "MT5 band" : (ml && ml < 200 ? "margin kam — dhyan do" : "theek");
+        return `${a.name}: ${v}${ml ? ` (margin ${Math.round(ml)}%)` : ""}`;
+      });
+      return { text: parts.join(". ") };
+    }
+    return null; // samajh na aaya -> Gemini
   }
 
   // ---------- Data ki gehri samajh: cycles aur trades (Naina zaroorat par khud maangti hai) ----------

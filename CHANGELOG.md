@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 46 — 2026-12-07 (Naina ka apna dimaag — Auto mode, Stage 1)
+- **Naya:** "Auto mode" (n_auto, default chalu) — Naina **aam sawal ka jawab khud, bina Gemini** deti hai (fast, free, pakka). Gemini sirf tab jab sawal samajh na aaye ya khuli baat ho (apne aap fallback)
+- **Abhi ye sawal local (bina Gemini):** aaj ka profit/P&L, aaj kitni trade, floating, account status/sehat (margin), sabse achha/bura EA (aaj), taaza khabrein (store se). Baaki sab pehle jaisa Gemini se
+- Sab jawab **ganit/data se** (dataQuery, account view) — andaaza nahi; koi dikkat ho to chup se Gemini par chala jaata hai (safe)
+- Admin se per-client **band** kar sakte ho (Auto mode tick hatao)
+- **Ye Stage 1 (text chat).** Aage: Stage 2 — voice ko device STT se isi "dimaag" par laana (bina Gemini sunna); Stage 3 — Whisper (behtar sunai), aur intents/templates/memory badhaana
+- Badla: server (localAnswer router + deterministic jawab, chat path mein Gemini se pehle, VERSION 46), registry (n_auto feature). App/Reporter/APK waise hi
+
 ## Version 45 — 2026-12-07 (Saari news — ek baar laakar, har baar nayi)
 - **Naya option:** admin mein "Saari news (economics, GDP, Indian business)" tick. On karo to client Naina se aam news par baat kar sakta hai — economics, GDP, Indian business
 - **Kaam ka tareeqa (kharcha bachane):** Naina din mein **ek baar** saari news laakar apne store (KV) mein rakh leti hai; phir client jab bhi poochhe ("news batao / aur sunao / kya chal raha hai") to **har baar nayi** khabar nikaalti hai (pointer aage badhta hai) — baar-baar fetch/AI nahi, isliye read/kharch bachta hai
