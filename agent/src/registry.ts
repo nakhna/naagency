@@ -34,6 +34,7 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "n_wake", group: "Naina", label: "\"Naina\" naam se bulana" },
   { key: "n_welcome", group: "Naina", label: "App khulne par swagat" },
   { key: "n_voiceid", group: "Naina", label: "Awaaz pehchaan aur awaaz-lock" },
+  { key: "n_faceid", group: "Naina", label: "Chehre se pehchaan (camera se — saamne kaun hai)" },
   { key: "n_morning", group: "Naina", label: "Subah ki baat (din mein pehli baar app khulne par)" },
   { key: "k_brief", group: "Khabrein", label: "Subah ki headlines" },
   { key: "k_breaking", group: "Khabrein", label: "Din ki badi khabar" },

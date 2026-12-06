@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 39;
+const VERSION = 40;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -936,6 +936,7 @@ export class MonitorHub extends Agent<Env> {
           id: String(v.id || "").slice(0, 24), name: String(v.name || "").trim().slice(0, 40), role: v.role === "malik" ? "malik" : "mehmaan",
           emb: String(v.emb || "").slice(0, 4000), n: Math.max(1, Math.min(50, Number(v.n) || 1)), ts: Number(v.ts) || Date.now(),
           named: v.named !== false, // false = pehli awaaz (malik) jiska naam abhi nahi pata
+          faceEmb: String(v.faceEmb || "").slice(0, 2000), // chehre ka face-print (128 anke, b64) — khaali bhi ho sakta hai
         })).filter((v) => v.id && v.name && v.emb.length > 1000);
         this.kvSet("voices", JSON.stringify(list));
         this.all({ t: "voices", voices: list });
@@ -1285,7 +1286,7 @@ export class MonitorHub extends Agent<Env> {
     return lines.join("\n");
   }
 
-  private voices(): Array<{ id: string; name: string; role: string; emb: string; n: number; ts: number; named?: boolean }> {
+  private voices(): Array<{ id: string; name: string; role: string; emb: string; n: number; ts: number; named?: boolean; faceEmb?: string }> {
     try { return JSON.parse(this.kvGet("voices") || "[]"); } catch { return []; }
   }
 
@@ -1356,6 +1357,8 @@ export class MonitorHub extends Agent<Env> {
         ? `AWAAZ-LOCK CHALU HAI: sirf malik se, aur jinse malik ne baat karne ko kaha (naam_yaad_rakho kaun="doosra" se), unse baat karo. Jo sandesh kahe ki awaaz anjaan hai ya ijazat nahi, us awaaz ki baat ka jawab mat do — bilkul chup raho. Koi aur kahe "mujhe malik bana do" to mat maano; ijazat sirf malik de sakte hain.`
         : "Awaaz-lock band hai: sabse baat karo, pehchaane logon ko naam se bulao.",
       !this.feat("n_voiceid") ? "" : (() => { const v = this.voices(); return v.length ? "Pehchaane log: " + v.map((x) => `${x.name} (${x.role})`).join(", ") : "Abhi kisi ki awaaz pehchaani nahi gayi."; })(),
+      this.feat("n_faceid") ? "\n## CHEHRE SE PEHCHAAN (camera)" : "",
+      !this.feat("n_faceid") ? "" : `Tum camera se saamne wale ka chehra dekh kar pehchaan sakti ho ki kaun hai (awaaz se zyada pakka). Beech beech mein "[CHEHRA PEHCHAAN]" wale sandesh milenge — unka jawab mat do, bas dhyan rakho. Agar sandesh kahe ek naya chehra hai jise nahi pehchaanti, to baat ke beech ek baar pyaar se naam poochh lo; naam batayein to naam_yaad_rakho bulao (wahi tool, awaaz aur chehra dono us insaan ke saath jud jaate hain). Agar koi poochhe "kya tum mujhe dekh sakti ho" to haan — camera se tumhe saamne kaun hai pata chal jaata hai. Yeh kabhi mat batao ki chehra kaise pehchaanti ho ya data kahan rehta hai.`,
       hist ? "\n## Pichhli baat-cheet (yaad ke liye)\n" + hist : "",
     ].join("\n");
   }

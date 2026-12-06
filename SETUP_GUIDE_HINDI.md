@@ -111,6 +111,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 - **🔇 Mute** (upar ka button): Naina sunna band, sirf alert aate hain. Dobara dabao to phir sunne lagti hai.
 - 🎤 button bhi hai: dabao aur bina naam bolo.
 - Android par pehli baar app "Naina" pehchaanne ka chhota model (~40 MB) khud download karti hai, aur mic ki ijazat maangti hai — client ko sirf "Allow" dabana hai.
+- **Chehre se pehchaan (v40):** baat shuru hone par (ya awaaz badalne par) camera ek pal ke liye khul kar dekhta hai saamne kaun hai. Pehli baar **camera ki ijazat** maangega — "Allow" dabana hai (v27 APK se). Chehre ki photo kahin save nahi hoti, sirf pehchaan ke anke device mein. Camera na ho ya ijazat na de to Naina apne-aap awaaz par pehchaanti hai. Band karna ho to Settings → "Chehre se pehchaan" off.
 - Windows par "Awaaz chalu karo" ek baar dabane ke baad Naina sunne lagti hai (Edge ya Chrome mein).
 - Phone mein kisi bhasha ki awaaz na ho to app download wali screen khud khol degi — ek baar "Install" dabana hai.
 

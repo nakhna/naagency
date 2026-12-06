@@ -1,5 +1,20 @@
 # Naina — Changelog
 
+## Version 40 — 2026-12-06 (Chehre se pehchaan — camera) [abhi deploy nahi]
+- **Naya:** Naina ab camera se saamne wale ka chehra dekh kar pehchaan sakti hai ki kaun hai — awaaz se zyada pakka. Chehre ka "face-print" (128 anke) us insaan ki awaaz wale khate ke saath hi device mein rehta hai; chehre ki photo kahin save nahi hoti, server par bhi nahi
+- **Camera sirf teen mauke par** ek pal ke liye khulti hai, phir band (baaki waqt band):
+  1. Jab baat shuru ho
+  2. Jab beech mein awaaz badle (lage koi doosra bol raha hai)
+  3. (Aage notes feature ke saath) jab koi yaad rakhi hui baat poochhe — taaki pakka ho wahi insaan hai
+- **Chehra + awaaz dono:** camera dikhe to chehre se (jyada pakka, awaaz ki galti theek kar deta hai); andhera/jeb mein ho to apne-aap awaaz par. Camera na ho (jaise VPS) to bhi apne-aap awaaz par
+- **Naya chehra:** Naina pyaar se ek baar naam poochhti hai; naam batao to awaaz aur chehra dono us insaan ke saath jud jaate hain. Shak ho to guess nahi karti — naam poochhti hai (galat insaan ko kisi ki baat nahi batati)
+- Settings → pehchaane log mein "📷 chehra" dikhta hai jiska chehra yaad hai
+- Nayi setting (feature): "Chehre se pehchaan" (n_faceid) — band bhi kar sakte hain
+- **Phone par naya APK (v27) chahiye** — camera ki permission native taraf jodni padti hai (sirf page badalne se nahi hoti); pehli baar camera maangne par ijazat deni hogi. Windows par browser khud ijazat maang lega (jahaan webcam ho)
+- Pehli baar chehra pehchaan ke liye ~8 MB (face-api + model) ek hi baar download, phir device mein hi
+- **Note (antimalware):** APK mein ab CAMERA permission hai — antimalware ka dhyaan thoda badh sakta hai (pehle humne ghataya tha), yeh pata tha
+- Badla: app page (app.js, index.html, naya faceid.js + faceapi.js + models/face), server prompt (Naina ko chehre ki samajh), registry (nayi feature), Android (camera permission + WebView), APK v26 → v27
+
 ## Version 39 — 2026-12-06 (Baat-cheet ka "data padhna" ~100 guna kam) [abhi deploy nahi]
 - Pakda: har ek baat-cheet (ek message / voice turn) "aaj ki cycles" jaanne ke liye 50,000 line tak padh rahi thi, aur "broker ki nigrani" feature on ho to 20,000 aur. Yani ~100 message mein muft plan ki poori din ki had
 - Theek kiya:

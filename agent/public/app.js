@@ -699,7 +699,7 @@ function liveTick() {
 }
 /** Baat khatam — par judaav band nahi; wapas "Naina" naam ka intezaar */
 function liveEndConvo(s) {
-  liveCommit(s); spkReset();
+  liveCommit(s); spkReset(); faceCamStop(); FACE.lastWho = undefined; // baat khatam: camera band
   s.convo = false; s.onFail = null; s.lastActivity = Date.now();
   LS.convo = false; LS.awaiting = false;
   if (isAndroid) safe(() => bridge.setLive(false));
@@ -722,7 +722,7 @@ function liveFail(s, err) {
 function liveClose(s, reason) {
   if (!s || s.closed) return;
   s.closed = true;
-  liveCommit(s); spkReset();
+  liveCommit(s); spkReset(); faceCamStop(); FACE.lastWho = undefined; // baat khatam: camera band
   liveStopPlayback(s);
   try { if (s.ws && s.ws.readyState < 2) s.ws.close(1000); } catch { /* */ }
   if (LIVE.s === s) LIVE.s = null;
@@ -738,6 +738,7 @@ function liveBegin(initial, onFail) {
   const s = liveOpen();
   s.convo = true; s.onFail = onFail || null; s.lastActivity = Date.now();
   spkReset(); SPK.last = null; spkLoad(); // nayi baat: pehli awaaz se pehchaan
+  if (F("n_faceid")) faceGlance("start"); // baat shuru: camera se ek jhalak — saamne kaun hai
   liveSend(liveCtxMsg()); // pehle taaza data, phir aapki awaaz
   for (const b of initial) liveFeed(b);
   return s;
@@ -796,7 +797,9 @@ function spkSetList(voices) {
     const o = old.get(v.id);
     const e = o && o.emb === v.emb ? o.e : safe(() => b64ToF32(v.emb));
     if (!e || e.length !== 512) return null;
-    const next = { ...v, named: v.named !== false, e };
+    let face = o ? o.face : null; // pehle se jo chehra yaad hai (abhi save na hua ho to bhi na khoye)
+    if (v.faceEmb) { const f = safe(() => b64ToF32(v.faceEmb)); if (f && f.length === 128) face = f; }
+    const next = { ...v, named: v.named !== false, e, face };
     return o ? Object.assign(o, next) : next; // wahi object rahe (abhi bolne wale ki pehchaan na toote)
   }).filter(Boolean);
   if (SPK.cur && SPK.cur.who && !SPK.list.includes(SPK.cur.who)) SPK.cur = null;
@@ -808,8 +811,8 @@ function spkSave(now) {
   clearTimeout(SPK.saveT); SPK.dirty = true;
   const go = () => {
     SPK.saveT = 0;
-    for (const p of SPK.list) p.emb = f32ToB64(p.e);
-    const voices = SPK.list.map(({ e, ...p }) => p);
+    for (const p of SPK.list) { p.emb = f32ToB64(p.e); p.faceEmb = p.face ? f32ToB64(p.face) : ""; }
+    const voices = SPK.list.map(({ e, face, ...p }) => p);
     if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify({ t: "voices_save", voices })); SPK.dirty = false; }
     else SPK.saveT = setTimeout(go, 15000); // judaav nahi — phir koshish
   };
@@ -889,9 +892,11 @@ function spkContinuity() {
 }
 function spkVerdict(seq, v) {
   const now = Date.now();
+  const prevWho = SPK.cur ? SPK.cur.who : null;
   if (!v.carry) SPK.cur = { who: v.who, ts: now }; else if (SPK.cur) SPK.cur.ts = now;
   if (v.who && v.who.role === "mehmaan" && v.state === "allow") SPK.allow.set(v.who.id, now + SPK_GUEST_MS); // baat chalti rahe to ijazat aage badhe
   if (seq === SPK.seq) { SPK.last = { seq, state: v.state, who: v.who, ts: now }; spkGateUpdate(); }
+  if (!v.carry && v.who !== prevWho) faceMaybeGlance("change"); // bolne wala badla / naya -> camera se pakka karo
 }
 function spkIdentify(e, seq, speechMs, x) {
   const now = Date.now(), lock = !!(S.settings && S.settings.voiceLock);
@@ -1057,26 +1062,27 @@ async function spkRemember(a) {
   const u = SPK.unknown && now - SPK.unknown.ts < 180000 ? SPK.unknown : null;
   if (self) {
     if (req) { // pehchaani awaaz ne apna naam bataya
-      req.name = naam; req.named = true; req.ts = now; spkSave(true);
+      req.name = naam; req.named = true; req.ts = now; faceAttach(req); spkSave(true);
       return { ok: true, note: `${naam} (${req.role}) yaad ho gaya` };
     }
     if (!u) return { ok: false, note: "awaaz abhi saaf nahi mili — thodi aur baat ke baad dobara bulao" };
     await spkUnknownEmbed(u);
     const p = spkAdd(naam, maliks.length ? "mehmaan" : "malik", u.e, u.parts.length, true);
     SPK.unknown = null; SPK.cur = { who: p, ts: now };
+    faceAttach(p); spkSave(false);
     return { ok: true, note: `${naam} (${p.role}) ki awaaz yaad ho gayi` };
   }
   // doosra: sirf malik ke kehne par baat ki ijazat milti hai
   if (same) {
     if (canMalik && same.role !== "malik") same.role = "malik";
     if (reqMalik && same.role === "mehmaan") SPK.allow.set(same.id, now + SPK_GUEST_MS);
-    same.ts = now; spkSave(true);
+    same.ts = now; faceAttach(same); spkSave(true);
     return { ok: true, note: reqMalik ? `${naam} ko pehchaanti hoon — ab unse baat kar sakti ho` : `${naam} ko pehchaanti hoon` };
   }
   if (u && req) { // jo anjaan awaaz abhi boli thi, wahi yeh hain
     await spkUnknownEmbed(u);
     const p = spkAdd(naam, canMalik ? "malik" : "mehmaan", u.e, u.parts.length, true);
-    SPK.unknown = null;
+    SPK.unknown = null; faceAttach(p); spkSave(false);
     if (reqMalik && p.role === "mehmaan") SPK.allow.set(p.id, now + SPK_GUEST_MS);
     return { ok: true, note: `${naam} (${p.role}) ki awaaz yaad ho gayi${reqMalik ? " — ab unse baat kar sakti ho" : ""}` };
   }
@@ -1088,7 +1094,7 @@ function renderVoices() {
   if (!$("voiceList")) return;
   const lock = !!(S.settings && S.settings.voiceLock);
   $("vLock").checked = lock;
-  $("voiceList").innerHTML = SPK.list.map((p) => `<li><span>${esc(p.name)} <span class="muted small">(${p.role === "malik" ? "👑 malik" : "mehmaan"}${p.named ? "" : " — naam abhi nahi pata"})</span></span><button data-vdel="${esc(p.id)}">Hatao</button></li>`).join("")
+  $("voiceList").innerHTML = SPK.list.map((p) => `<li><span>${esc(p.name)} <span class="muted small">(${p.role === "malik" ? "👑 malik" : "mehmaan"}${p.named ? "" : " — naam abhi nahi pata"}${p.face ? " · 📷 chehra" : ""})</span></span><button data-vdel="${esc(p.id)}">Hatao</button></li>`).join("")
     || '<li class="muted small">Abhi koi awaaz yaad nahi — Naina se baat karo, sabse pehli awaaz malik ban jaayegi.</li>';
   const maliks = SPK.list.filter((p) => p.role === "malik").length;
   $("voiceNote").textContent = lock && !maliks ? "Lock chalu hai par abhi koi malik nahi — jo pehle bolega woh malik banega, tab se lock kaam karega."
@@ -1108,6 +1114,109 @@ $("voiceList").onclick = (e) => {
   if (SPK.cur && SPK.cur.who === p) SPK.cur = null;
   spkSave(true);
 };
+
+// ---------- Chehre se pehchaan (v1): camera se ek pal ke liye chehra dekh kar kaun hai pakka karo ----------
+// Camera do-teen mauke par hi khulti hai (baat shuru / awaaz badle / yaad rakhi baat poochhi jaye), ek frame leti hai, band.
+// Chehre ka face-print (128 anke) har insaan ki awaaz wale khate (SPK.list) ke saath hi rehta hai — p.face.
+const FACE = { loadP: null, ready: false, failUntil: 0, stream: null, video: null, canvas: null, busy: false, lastGlance: 0, lastWho: undefined, pending: null };
+const FACE_COOLDOWN = 4000; // do glance ke beech kam se kam (camera baar-baar na khule)
+function faceOn() { return F("n_faceid") && LIVE.s && LIVE.s.convo && !LIVE.s.closed; }
+/** Model (face-api + weights, ~8 MB) pehli baar load — phir device mein hi */
+function faceLoad() {
+  if (!F("n_faceid")) return Promise.resolve(false);
+  if (FACE.ready) return Promise.resolve(true);
+  if (FACE.loadP) return FACE.loadP;
+  if (Date.now() < FACE.failUntil) return Promise.resolve(false);
+  const p = new Promise((res, rej) => {
+    if (window.FaceID) { res(); return; }
+    const sc = document.createElement("script"); sc.src = "/faceid.js?v=1"; sc.onload = () => res(); sc.onerror = () => rej(new Error("faceid"));
+    document.head.appendChild(sc);
+  }).then(() => window.FaceID.init())
+    .then(() => { FACE.ready = true; return true; })
+    .catch(() => { FACE.failUntil = Date.now() + 120000; return false; })
+    .finally(() => { if (FACE.loadP === p) FACE.loadP = null; });
+  FACE.loadP = p;
+  return p;
+}
+/** Camera on -> ek saaf frame -> canvas (chehra dhoondhne ke liye). Camera na ho / ijazat na ho to null (chup se awaaz par) */
+async function faceCapture() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return null;
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 480 }, height: { ideal: 480 } }, audio: false }); }
+  catch { return null; }
+  FACE.stream = stream;
+  const v = FACE.video || (FACE.video = document.createElement("video"));
+  v.playsInline = true; v.muted = true; v.srcObject = stream;
+  try { await v.play(); } catch { /* */ }
+  await new Promise((r) => setTimeout(r, 500)); // camera ko thoda sa jamne do (pehla frame kaala na ho)
+  const vw = v.videoWidth || 320, vh = v.videoHeight || 240;
+  const c = FACE.canvas || (FACE.canvas = document.createElement("canvas"));
+  c.width = vw; c.height = vh;
+  try { c.getContext("2d").drawImage(v, 0, 0, vw, vh); } catch { return null; }
+  return c;
+}
+function faceCamStop() {
+  if (FACE.stream) { try { FACE.stream.getTracks().forEach((t) => t.stop()); } catch { /* */ } FACE.stream = null; }
+  if (FACE.video) { try { FACE.video.srcObject = null; } catch { /* */ } }
+}
+/** Pehchaana chehra aur pakka karo (ausat se) — din-ba-din behtar */
+function faceLearn(p, desc) {
+  if (!p.face) { p.face = new Float32Array(desc); p.faceN = 1; spkSave(false); return; }
+  const k = Math.min(p.faceN || 1, 10);
+  for (let i = 0; i < 128; i++) p.face[i] = (p.face[i] * k + desc[i]) / (k + 1);
+  p.faceN = Math.min(30, (p.faceN || 1) + 1); spkSave(false);
+}
+/** naam_yaad_rakho ke waqt: abhi dekha chehra us insaan ke saath jod do (agar taaza ho) */
+function faceAttach(p) {
+  if (!p || !FACE.pending || Date.now() - FACE.pending.ts > 120000) return;
+  p.face = new Float32Array(FACE.pending.desc); p.faceN = 1;
+}
+/** Awaaz badli (ya anjaan) — camera se ek jhalak, par cooldown ke andar na ho */
+function faceMaybeGlance(reason) {
+  if (!faceOn()) return;
+  if (Date.now() - FACE.lastGlance < FACE_COOLDOWN) return;
+  faceGlance(reason);
+}
+/** Camera se ek jhalak: chehra dekho, pehchaano / seekho. reason: "start" | "change" | "recall" */
+async function faceGlance(reason) {
+  if (!faceOn() || FACE.busy) return;
+  FACE.busy = true; FACE.lastGlance = Date.now();
+  try {
+    if (!(await faceLoad())) return;
+    const frame = await faceCapture();
+    if (!frame) return; // camera nahi / ijazat nahi -> awaaz par chalega (chup se)
+    const r = await window.FaceID.embed(frame);
+    if (!r) return; // koi chehra nahi dikha
+    FACE.pending = { desc: r.descriptor, ts: Date.now() };
+    const enrolled = SPK.list.filter((p) => p.face).map((p) => ({ id: p.id, name: p.name, face: p.face }));
+    faceApply(window.FaceID.best(r.descriptor, enrolled), r, reason);
+  } catch { /* camera dikkat -> awaaz par */ }
+  finally { FACE.busy = false; faceCamStop(); }
+}
+function faceApply(b, r, reason) {
+  const now = Date.now();
+  if (b.verdict === "match") { // chehre se pakka hua kaun — awaaz ki pehchaan theek karo
+    const p = SPK.list.find((x) => x.id === b.id);
+    if (p) {
+      FACE.lastWho = p.id;
+      SPK.cur = { who: p, ts: now };
+      SPK.last = { seq: SPK.seq, state: spkAllowed(p) ? "allow" : "deny", who: p, ts: now };
+      faceLearn(p, r.descriptor);
+      spkGateUpdate(); spkNoteWho(p);
+    }
+    return;
+  }
+  if (b.verdict === "near") return; // shak — kuch mat badlo (awaaz/Naina naam poochh legi)
+  // naya chehra
+  FACE.lastWho = null;
+  const voiceWho = SPK.cur && now - SPK.cur.ts < 60000 ? SPK.cur.who : null;
+  if (voiceWho && !voiceWho.face) { // awaaz se pehchaan hui thi par chehra nahi tha — ab khud jod lo
+    voiceWho.face = new Float32Array(r.descriptor); voiceWho.faceN = 1; spkSave(false);
+    FACE.lastWho = voiceWho.id; return;
+  }
+  if (!voiceWho) // na awaaz se pata, na chehra — Naina pyaar se naam poochhe
+    spkNote("face", "new" + Math.floor(now / 8000), `[CHEHRA PEHCHAAN — iska jawab mat do] Camera mein ek naya chehra dikha jise main nahi pehchaanti${SPK.list.length ? " (pehchaane log: " + SPK.list.map((p) => p.name).join(", ") + ")" : ""}. Baat ke beech ek baar pyaar se naam poochh lo; naam batayein to naam_yaad_rakho bulao.`);
+}
 
 /** Bolo: bcp47 = kis bhasha mein (alerts "en-IN", baat-cheet usi bhasha mein) */
 function speak(text, bcp47 = "en-IN", force = false) {

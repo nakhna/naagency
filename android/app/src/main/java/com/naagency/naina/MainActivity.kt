@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pendingMic: PermissionRequest? = null
+    private var pendingCam: PermissionRequest? = null
     private var engine: VoiceEngine? = null
     private var resumed = false
     private var pausedAt = 0L
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
         private const val REQ_FILE = 10
         private const val REQ_NOTIF = 12
         private const val REQ_MIC = 13
+        private const val REQ_CAM = 14
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -163,15 +165,26 @@ class MainActivity : Activity() {
             }
         }
         w.webChromeClient = object : WebChromeClient() {
-            // Baat-cheet ke mic ke liye (awaaz record hoti hai, phir agent bhasha pehchaanta hai)
+            // Mic (baat-cheet) aur camera (chehre se pehchaan) dono ke liye
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
-                    if (!request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
-                        request.deny(); return@runOnUiThread
+                    val res = request.resources
+                    val wantAudio = res.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                    val wantVideo = res.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    if (!wantAudio && !wantVideo) { request.deny(); return@runOnUiThread }
+                    val audioOk = !wantAudio || checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    val videoOk = !wantVideo || checkSelfPermission(android.Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                    if (audioOk && videoOk) {
+                        val grant = ArrayList<String>()
+                        if (wantAudio) grant.add(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                        if (wantVideo) grant.add(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                        request.grant(grant.toTypedArray()); return@runOnUiThread
                     }
-                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
-                    } else {
+                    // OS ki ijazat baaki (humari do zarooratein alag-alag aati hain: ya mic ya camera)
+                    if (wantVideo && !videoOk) {
+                        pendingCam = request
+                        requestPermissions(arrayOf(android.Manifest.permission.CAMERA), REQ_CAM)
+                    } else if (wantAudio && !audioOk) {
                         pendingMic = request
                         requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQ_MIC)
                     }
@@ -274,6 +287,14 @@ class MainActivity : Activity() {
                 if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else req.deny()
             }
             if (granted) startListeningIfAllowed()
+        }
+        if (requestCode == REQ_CAM) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            val req = pendingCam
+            pendingCam = null
+            if (req != null) {
+                if (granted) req.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else req.deny()
+            }
         }
     }
 
