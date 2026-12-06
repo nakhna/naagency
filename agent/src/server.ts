@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 38
+// Version 39
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 38;
+const VERSION = 39;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -158,6 +158,8 @@ interface InChart { file: string; mtime: number; symbol: string; expert: string;
 /** accounts.ext: stop-out ki had, pending orders, har pair ki jaankari (v26 Reporter se) */
 interface AccExt { so_mode?: number; so_level?: number; so_call?: number; leverage?: number; margin_mode?: number; orders?: InOrder[]; symbols?: SymInfo[]; ts?: number }
 interface EaWatch { start: number | null; active: number; idle: number; flags: string[] }
+interface BrokerRepSym { symbol: string; avgSpread: number | null; maxSpread: number | null; spikes: number; maxSpike: number | null; slipN: number; slipAvg: number | null; slipWorst: number | null; slipBadPct: number | null }
+interface BrokerRep { days: number; brokers: Array<{ company: string; accounts: string[]; disconnects: number; swaps: Array<{ symbol: string; ts: number; detail: string }>; symbols: BrokerRepSym[] }> }
 interface InPosition {
   ticket: number;
   symbol: string;
@@ -1533,7 +1535,15 @@ export class MonitorHub extends Agent<Env> {
     return new Date((ts + this.settings().tzOffsetMin * 60) * 1000).toISOString().slice(0, 16).replace("T", " ");
   }
   /** Prompt ke liye aaj ki cycles ka chhota saar (jaldi wale sawalon ke liye — baaki ke liye cycle_data tool) */
+  private ctCache: { ts: number; v: string } | null = null;
   private cyclesToday(): string {
+    // v39: har message par 50,000 line scan na ho — 10 min cache (Cloudflare "rows read" bachane ke liye)
+    if (this.ctCache && Date.now() - this.ctCache.ts < 600000) return this.ctCache.v;
+    const out = this.cyclesTodayFresh();
+    this.ctCache = { ts: Date.now(), v: out };
+    return out;
+  }
+  private cyclesTodayFresh(): string {
     try {
       const r = this.dataQuery("cycle_data", {}) as { saar?: unknown; cycles?: Array<Record<string, unknown>>; currency?: string };
       if (!r.cycles || !r.cycles.length) return "Aaj abhi koi cycle nahi.";
@@ -1830,7 +1840,16 @@ export class MonitorHub extends Agent<Env> {
   }
 
   /** 7. Broker ki nigrani (sirf report): spread, achanak bada spread, slippage, connection katna, swap badalna */
-  private brokerReport(days: number) {
+  private brkCache = new Map<number, { ts: number; v: BrokerRep }>();
+  private brokerReport(days: number): BrokerRep {
+    // v39: 10 min cache — har chat message / report par 20,000 line dobara na padhi jaaye
+    const c = this.brkCache.get(days);
+    if (c && Date.now() - c.ts < 600000) return c.v;
+    const v = this.brokerReportFresh(days);
+    this.brkCache.set(days, { ts: Date.now(), v });
+    return v;
+  }
+  private brokerReportFresh(days: number): BrokerRep {
     const s = this.settings(), now = Math.floor(Date.now() / 1000), since = now - days * 86400;
     type Sym = { symbol: string; n: number; sum: number; max: number; spikes: number; maxSpike: number; slipN: number; slipSum: number; slipWorst: number; slipBad: number };
     const brokers = new Map<string, { company: string; accounts: string[]; syms: Map<string, Sym>; disconnects: number; swaps: Array<{ symbol: string; ts: number; detail: string }> }>();

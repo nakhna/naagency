@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 39 — 2026-12-06 (Baat-cheet ka "data padhna" ~100 guna kam) [abhi deploy nahi]
+- Pakda: har ek baat-cheet (ek message / voice turn) "aaj ki cycles" jaanne ke liye 50,000 line tak padh rahi thi, aur "broker ki nigrani" feature on ho to 20,000 aur. Yani ~100 message mein muft plan ki poori din ki had
+- Theek kiya:
+  - "Aaj ki cycles" ka saar ab 10 minute cache se — har message par naya 50,000 scan nahi
+  - "Broker ki nigrani" bhi 10 minute cache — har message/report par naya 20,000 scan nahi
+- Ab ek baat-cheet sirf kuch sau line padhti hai (~100 guna sasti); hazaaron message had ke andar
+- Sirf server badla — naya APK / Reporter nahi chahiye
+
 ## Version 38 — 2026-12-06 (Admin / app band hone ki asli wajah theek ki — "rows read" limit)
 - **Dikkat:** admin portal aur app ka data "Server se judaav nahi hua" / 500 de raha tha. Asli wajah: Cloudflare ke muft plan ki rozana "data padhne" (rows read) ki had khatam ho rahi thi — v30/v31 ke kuch hisse har minute (aur app khulne par har 30 sec) poora trades table (80,000 line tak) padh rahe the. Ek hub ghante bhar mein had paar kar deta tha, phir saari DB reads fail
 - **Theek kiya (reads ~95% kam):**
