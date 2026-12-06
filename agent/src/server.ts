@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 43;
+const VERSION = 44;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -332,23 +332,27 @@ export class MonitorHub extends Agent<Env> {
     return id.split("@")[0];
   }
   // ---------- Admin ke tick (features) — is hub (client) ke liye ----------
-  private planCache: { features: Record<string, boolean>; active: boolean; name: string } | null = null;
+  private planCache: { features: Record<string, boolean>; active: boolean; name: string; gkey: string } | null = null;
   private plan() {
     if (!this.planCache) {
-      let p: { features?: Record<string, unknown>; active?: boolean; name?: string } | null = null;
+      let p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string } | null = null;
       try { p = JSON.parse(this.kvGet("plan") || "null"); } catch { /* */ }
-      this.planCache = { features: fullFeatures(p?.features), active: p?.active !== false, name: String(p?.name || "") };
+      this.planCache = { features: fullFeatures(p?.features), active: p?.active !== false, name: String(p?.name || ""), gkey: String(p?.gkey || "") };
     }
     return this.planCache;
   }
-  private setPlan(p: { features?: Record<string, unknown>; active?: boolean; name?: string }) {
-    const next = { features: fullFeatures(p.features), active: p.active !== false, name: String(p.name || "") };
+  private setPlan(p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string }) {
+    const next = { features: fullFeatures(p.features), active: p.active !== false, name: String(p.name || ""), gkey: String(p.gkey || "") };
     this.kvSet("plan", JSON.stringify(next));
     this.planCache = next;
     return next;
   }
   /** Feature chalu hai? (tick laga ho; purane / bina admin wale hub mein sab chalu) */
   private feat(k: string): boolean { return this.plan().features[k] !== false; }
+  /** Is client ki apni Gemini key (admin ne di ho) — warna owner ki default key */
+  private gkey(): string { return this.plan().gkey || this.env.GEMINI_API_KEY || ""; }
+  /** askAi/geminiJson ke liye env jisme is client ki apni key lagi ho */
+  private aiEnv(): Env { return { ...this.env, GEMINI_API_KEY: this.gkey() } as Env; }
 
   private send(c: Connection, msg: unknown) {
     try {
@@ -932,7 +936,7 @@ export class MonitorHub extends Agent<Env> {
             try {
               const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
                 method: "POST",
-                headers: { "content-type": "application/json", "x-goog-api-key": this.env.GEMINI_API_KEY || "" },
+                headers: { "content-type": "application/json", "x-goog-api-key": this.gkey() },
                 body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Reply with: ok" }] }], ...(search ? { tools: [{ google_search: {} }] } : {}), generationConfig: { maxOutputTokens: 20 } }),
               });
               out[`${model}${search ? " +search" : ""}`] = r.ok ? "OK" : `${r.status} ${(await r.text()).match(/"message":\s*"([^"]{0,90})/)?.[1] || ""}`;
@@ -1003,7 +1007,7 @@ export class MonitorHub extends Agent<Env> {
    * awaaz banwa sake. Asli Gemini key server par hi rehti hai, app tak kabhi nahi jaati.
    */
   private async liveToken(conversation = false, wantModel = ""): Promise<Record<string, unknown>> {
-    const key = this.env.GEMINI_API_KEY;
+    const key = this.gkey(); // is client ki apni key (ho to), warna owner ki
     if (!key) return { error: "no_key" };
     // Galti se bahut zyada na maange: har ghante 600 tak
     const hourKey = `live:${new Date().toISOString().slice(0, 13)}`;
@@ -1172,12 +1176,13 @@ export class MonitorHub extends Agent<Env> {
   }
   /** Gemini (likhit, bina search) — JSON jawab; ek model ki muft had khatam ho to agla */
   private async geminiJson(prompt: string): Promise<unknown | null> {
-    if (!this.env.GEMINI_API_KEY) return null;
+    const gk = this.gkey();
+    if (!gk) return null;
     for (const model of [this.env.GEMINI_MODEL || "gemini-3.6-flash", ...TEXT_LADDER]) {
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
           method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": this.env.GEMINI_API_KEY },
+          headers: { "content-type": "application/json", "x-goog-api-key": gk },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 2048, responseMimeType: "application/json" } }),
         });
         if (r.status === 429 || r.status === 503 || r.status === 404) { this.kvSet("news_err", `${model} ${r.status}`); continue; }
@@ -1277,7 +1282,7 @@ export class MonitorHub extends Agent<Env> {
 
   /** Har 10 min: pichhle ~40 min mein koi nayi BADI khabar ya aankda? Sirf jab koi app khuli ho (muft had bachao) */
   async newsCheck() {
-    if (!this.env.GEMINI_API_KEY || !this.feat("k_breaking")) return;
+    if (!this.gkey() || !this.feat("k_breaking")) return;
     let open = 0;
     for (const _c of this.getConnections()) { open++; break; }
     if (!open) return;
@@ -1359,7 +1364,7 @@ export class MonitorHub extends Agent<Env> {
       const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 16`.reverse();
       const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
       history.push({ role: "user", text: question }); // asli maang aakhir mein (beech mein Naina ka chhota jawab aaya tha)
-      const ans = await askAi(this.env, this.buildSystemPrompt(lang), history, this.chatTools());
+      const ans = await askAi(this.aiEnv(), this.buildSystemPrompt(lang), history, this.chatTools());
       const ts = Date.now();
       this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model}, ${lang})`;
       this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, lang, live: true, ts });
@@ -1488,7 +1493,7 @@ export class MonitorHub extends Agent<Env> {
       const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
       // Switch ke jawab ("haan"/"nahi") ke baad asli sawal ka jawab dena hai
       if (d.question !== text) history.push({ role: "user", text: d.question });
-      const ans = await askAi(this.env, system, history, this.chatTools());
+      const ans = await askAi(this.aiEnv(), system, history, this.chatTools());
       const ts = Date.now();
       this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model}, ${d.lang})`;
       this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, lang: d.lang, speak: true, ts });
@@ -1996,14 +2001,14 @@ export class MonitorHub extends Agent<Env> {
       return `Subah ki baat. Pichhle 12 ghante mein ${tradesIn} trade khuli, ${tradesOut} band hui. ${t ? t + "." : "Abhi koi account nahi."}${news.length ? ` Aaj ki badi news: ${news.join(", ")}.` : ""}`;
     };
     const L = LANGS[this.langState().locked] || LANGS[DEFAULT_LANG];
-    if (!this.env.GEMINI_API_KEY && !this.env.AI) return { text: fallback(), ts: now, lang: "hi-IN" };
+    if (!this.gkey() && !this.env.AI) return { text: fallback(), ts: now, lang: "hi-IN" };
     const system = [
       `Tum Naina ho. User ne aaj pehli baar app khola hai. Neeche ke data se "subah ki baat" bolo: 3 se 6 chhote vakya, poora ${L.name} (${L.native}) mein, ${L.name} ki apni lipi mein.`,
       "Kram: pichhle 12 ghante mein kya hua (band cycles aur munafa/nuksaan), abhi kya chal raha hai (chal rahi cycles, floating, koi khatra jaise kam sehat ya stop-out paas), aaj ki badi news ka samay.",
       "Sirf data ki baat, andaza nahi. Markdown ke nishaan nahi — yeh bol kar sunaya jaayega. Zaroori alert hon to unka saar ek line mein. Sab theek ho to chhota rakho.",
     ].join("\n");
     try {
-      const ans = await askAi(this.env, system, [{ role: "user", text: JSON.stringify(data) }]);
+      const ans = await askAi(this.aiEnv(), system, [{ role: "user", text: JSON.stringify(data) }]);
       const text = String(ans.text || "").trim();
       return text ? { text, ts: now, lang: L.bcp47 } : { text: fallback(), ts: now, lang: "hi-IN" };
     } catch {
@@ -2272,7 +2277,7 @@ export default {
     if (url.pathname === "/ws") {
       const r = await reg.resolve(url.searchParams.get("token") || "", "app");
       if (!r.ok) return new Response(r.error, { status: r.status || 401 });
-      const plan = JSON.stringify({ features: r.features, active: true, name: r.name });
+      const plan = JSON.stringify({ features: r.features, active: true, name: r.name, gkey: r.gkey || "" });
       return (await toHub(env, request, r.hub, "", { "x-naina-plan": plan })) ?? new Response("Not found", { status: 404 });
     }
 
@@ -2310,11 +2315,12 @@ export default {
         case "reset_otp": r = await reg.adminResetOtp(S("otp"), S("password")); break;
         case "features": r = { ok: true, features: await reg.features() }; break;
         case "list": r = await reg.listClients(tok); break;
-        case "create": r = await reg.createClient(tok, { name: S("name"), email: S("email"), mobile: S("mobile"), hub: S("hub") }); break;
+        case "create": r = await reg.createClient(tok, { name: S("name"), email: S("email"), mobile: S("mobile"), hub: S("hub"), gkey: S("gkey") }); break;
         case "update": r = await reg.updateClient(tok, S("id"), {
           name: b.name !== undefined ? S("name") : undefined, email: b.email !== undefined ? S("email") : undefined,
           mobile: b.mobile !== undefined ? S("mobile") : undefined,
           features: b.features && typeof b.features === "object" ? (b.features as Record<string, unknown>) : undefined,
+          gkey: b.gkey !== undefined ? S("gkey") : undefined,
         }); break;
         case "reset": r = await reg.resetPassword(tok, S("id")); break;
         case "qa": r = await reg.adminQA(tok, S("id")); break; // seekhne ke liye sawal-jawab

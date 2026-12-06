@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 44 — 2026-12-07 (Har client ki apni Gemini API key)
+- **Naya:** admin mein client banate/badalte waqt ek khaana — **"Gemini API key"**. Owner us client ki key (aistudio.google.com/apikey se banayi) daal de; us client ki Naina (text + voice dono) **usi key se** chalegi
+- Faida: har client ki **apni free quota** (uske apne Google account ki) — ek ki limit bhare to baaki par asar nahi; AI ka kharcha/limit per-client baant jaata hai
+- Khaali chhodo to purane jaisa **owner ki default key** (GEMINI_API_KEY) chalegi — kuch toota nahi
+- Key server par surakshit (hub ke plan ke saath), kabhi client ko nahi dikhti; text chat, voice (Live token), news — sab is key par
+- Badla: registry (clients mein gkey + sync), server (plan gkey, askAi/liveToken/geminiJson us key par, VERSION 44), admin UI (create+edit mein key field, admin.js v44). App/Reporter/APK waise hi
+
 ## Version 43 — 2026-12-07 (Pair/awaaz accuracy + baatein yaad rakhna + news behtar)
 - **Pair ki galti theek:** Naina ab pair/symbol ka naam hamesha data se hu-ba-hu bolegi — GBPUSD ko kabhi EURUSD nahi kahegi. Jo pair data mein na ho uske baare mein poochho to saaf kahegi "us pair par trade nahi", galat pair nahi banayegi
 - **Awaaz pehchaan sakht:** thresholds badhaye (pehle 0.5 par alag insaan bhi "match" ho jaata tha — yahi galti). Ab zyada milti awaaz par hi pakka; aur agar camera ne abhi kisi aur ko pehchaana ho to **chehre ko maanti hai** (awaaz se zyada pakka). Shak ho to guess ki jagah naam poochhti hai

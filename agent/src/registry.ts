@@ -67,9 +67,9 @@ interface RegEnv {
 type Row = Record<string, SqlStorageValue>;
 export interface ClientView {
   id: string; name: string; email: string; mobile: string; active: boolean; features: Record<string, boolean>;
-  created: number; lastSeen: number; linkedOld: boolean;
+  created: number; lastSeen: number; linkedOld: boolean; gkey: string;
 }
-export interface Resolved { hub: string; features: Record<string, boolean>; name: string; email: string; clientId: string }
+export interface Resolved { hub: string; features: Record<string, boolean>; name: string; email: string; clientId: string; gkey?: string }
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string; status?: number };
 
 function rand(n: number, abc: string): string {
@@ -107,7 +107,8 @@ export class Registry extends DurableObject<RegEnv> {
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, mobile TEXT, salt TEXT, hash TEXT,
-      hub TEXT UNIQUE, features TEXT, active INTEGER, created INTEGER, updated INTEGER, linked_old INTEGER DEFAULT 0)`);
+      hub TEXT UNIQUE, features TEXT, active INTEGER, created INTEGER, updated INTEGER, linked_old INTEGER DEFAULT 0, gkey TEXT)`);
+    try { this.sql.exec(`ALTER TABLE clients ADD COLUMN gkey TEXT`); } catch { /* pehle se hai */ } // purane table ke liye
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, kind TEXT, client_id TEXT, created INTEGER, seen INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS fails (k TEXT PRIMARY KEY, n INTEGER, until INTEGER)`);
   }
@@ -247,7 +248,7 @@ export class Registry extends DurableObject<RegEnv> {
     return {
       id: String(r.id), name: String(r.name || ""), email: String(r.email || ""), mobile: String(r.mobile || ""),
       active: !!Number(r.active), features: fullFeatures(f), created: Number(r.created) || 0,
-      lastSeen: Number(seen[0]?.s) || 0, linkedOld: !!Number(r.linked_old),
+      lastSeen: Number(seen[0]?.s) || 0, linkedOld: !!Number(r.linked_old), gkey: String(r.gkey || ""),
     };
   }
   async features(): Promise<typeof FEATURES> { return FEATURES; }
@@ -255,7 +256,7 @@ export class Registry extends DurableObject<RegEnv> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     return { ok: true, clients: this.sql.exec(`SELECT * FROM clients ORDER BY created DESC`).toArray().map((r) => this.view(r as Row)) };
   }
-  async createClient(token: string, d: { name?: string; email?: string; mobile?: string; hub?: string }): Promise<Result<{ client: ClientView; password: string }>> {
+  async createClient(token: string, d: { name?: string; email?: string; mobile?: string; hub?: string; gkey?: string }): Promise<Result<{ client: ClientView; password: string }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const name = String(d.name || "").trim().slice(0, 60);
     const email = String(d.email || "").trim().toLowerCase().slice(0, 120);
@@ -270,12 +271,13 @@ export class Registry extends DurableObject<RegEnv> {
     const hub = oldHub || "nc-" + rand(24, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789");
     const password = newPassword(), salt = rand(16, PASS_ABC);
     const features = fullFeatures(null);
-    this.sql.exec(`INSERT INTO clients (id, name, email, mobile, salt, hash, hub, features, active, created, updated, linked_old) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-      id, name, email, mobile, salt, await fastHash(password, salt), hub, JSON.stringify(features), Date.now(), Date.now(), oldHub ? 1 : 0);
-    await this.push(hub, { features, active: true, name });
+    const gkey = String(d.gkey || "").trim().slice(0, 200);
+    this.sql.exec(`INSERT INTO clients (id, name, email, mobile, salt, hash, hub, features, active, created, updated, linked_old, gkey) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      id, name, email, mobile, salt, await fastHash(password, salt), hub, JSON.stringify(features), Date.now(), Date.now(), oldHub ? 1 : 0, gkey);
+    await this.push(hub, { features, active: true, name, gkey });
     return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row), password };
   }
-  async updateClient(token: string, id: string, d: { name?: string; email?: string; mobile?: string; features?: Record<string, unknown> }): Promise<Result<{ client: ClientView }>> {
+  async updateClient(token: string, id: string, d: { name?: string; email?: string; mobile?: string; features?: Record<string, unknown>; gkey?: string }): Promise<Result<{ client: ClientView }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const r = this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row | undefined;
     if (!r) return { ok: false, error: "Client nahi mila" };
@@ -287,8 +289,9 @@ export class Registry extends DurableObject<RegEnv> {
     if (email !== r.email && this.sql.exec(`SELECT id FROM clients WHERE email = ?`, email).toArray().length) return { ok: false, error: "Is email ka client pehle se hai" };
     let features: Record<string, boolean>;
     try { features = fullFeatures(d.features !== undefined ? d.features : JSON.parse(String(r.features || "{}"))); } catch { features = fullFeatures(null); }
-    this.sql.exec(`UPDATE clients SET name = ?, email = ?, mobile = ?, features = ?, updated = ? WHERE id = ?`, name, email, mobile, JSON.stringify(features), Date.now(), id);
-    await this.push(String(r.hub), { features, active: !!Number(r.active), name });
+    const gkey = d.gkey !== undefined ? String(d.gkey).trim().slice(0, 200) : String(r.gkey || "");
+    this.sql.exec(`UPDATE clients SET name = ?, email = ?, mobile = ?, features = ?, gkey = ?, updated = ? WHERE id = ?`, name, email, mobile, JSON.stringify(features), gkey, Date.now(), id);
+    await this.push(String(r.hub), { features, active: !!Number(r.active), name, gkey });
     return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row) };
   }
   /** Naya password (bhool gaya). Chalu devices log out nahi hote. */
@@ -309,7 +312,7 @@ export class Registry extends DurableObject<RegEnv> {
     this.sql.exec(`UPDATE clients SET active = ?, updated = ? WHERE id = ?`, active ? 1 : 0, Date.now(), id);
     let f: Record<string, unknown> = {};
     try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
-    await this.push(String(r.hub), { features: fullFeatures(f), active, name: String(r.name) });
+    await this.push(String(r.hub), { features: fullFeatures(f), active, name: String(r.name), gkey: String(r.gkey || "") });
     return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row) };
   }
 
@@ -334,7 +337,7 @@ export class Registry extends DurableObject<RegEnv> {
     if (Date.now() - Number(s.seen) > 10 * 60000) this.sql.exec(`UPDATE sessions SET seen = ? WHERE th = ?`, Date.now(), s.th);
     let f: Record<string, unknown> = {};
     try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
-    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id) };
+    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id), gkey: String(r.gkey || "") };
   }
 
   // ---------- Seekhne ke liye sawal: saare (ya ek) client ki baat-cheet se ----------
@@ -390,7 +393,7 @@ export class Registry extends DurableObject<RegEnv> {
   }
 
   /** Client ke hub ko naye tick / band-chalu ki khabar (khule apps turant badal jaate hain) */
-  private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string }) {
+  private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string; gkey?: string }) {
     try {
       const req = new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/plan`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan),

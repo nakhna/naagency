@@ -108,12 +108,12 @@ document.addEventListener("click", async (e) => {
 // ---------- Naya client ----------
 $("ncGo").onclick = async () => {
   $("ncGo").disabled = true; $("ncCreds").innerHTML = "";
-  const r = await api("create", { name: $("ncName").value.trim(), email: $("ncEmail").value.trim(), mobile: $("ncMobile").value.trim(), hub: $("ncHub").value.trim() });
+  const r = await api("create", { name: $("ncName").value.trim(), email: $("ncEmail").value.trim(), mobile: $("ncMobile").value.trim(), hub: $("ncHub").value.trim(), gkey: $("ncGkey").value.trim() });
   $("ncGo").disabled = false;
   if (!r.ok) { msg("ncMsg", r.error); return; }
   msg("ncMsg", `${r.client.name} ban gaya ✓ — saare features par tick laga hai; neeche list mein click karke badal sakte ho.`, true);
   $("ncCreds").innerHTML = credsHtml(r.client, r.password);
-  $("ncName").value = $("ncEmail").value = $("ncMobile").value = $("ncHub").value = "";
+  $("ncName").value = $("ncEmail").value = $("ncMobile").value = $("ncHub").value = $("ncGkey").value = "";
   A.clients.unshift(r.client); renderList();
 };
 
@@ -134,7 +134,7 @@ function openClient(id) {
   const c = A.clients.find((x) => x.id === id); if (!c) return;
   A.open = c; $("vClient").hidden = false;
   $("cdTitle").textContent = c.name;
-  $("cdName").value = c.name; $("cdEmail").value = c.email; $("cdMobile").value = c.mobile;
+  $("cdName").value = c.name; $("cdEmail").value = c.email; $("cdMobile").value = c.mobile; $("cdGkey").value = c.gkey || "";
   $("cdState").textContent = c.active ? "Chalu" : "Band"; $("cdState").className = "chip " + (c.active ? "on" : "off");
   $("cdActive").textContent = c.active ? "Band karo" : "Chalu karo"; $("cdActive").className = c.active ? "bad" : "ok";
   $("cdInfo").textContent = `Bana: ${new Date(c.created).toLocaleDateString("en-IN")} · ${ago(c.lastSeen)}${c.linkedOld ? " · purane Hub Code se juda" : ""}`;
@@ -153,7 +153,7 @@ $("cdSave").onclick = async () => {
   const features = {};
   for (const i of $("cdFeats").querySelectorAll("input")) features[i.dataset.f] = i.checked;
   $("cdSave").disabled = true;
-  const r = await api("update", { id: c.id, name: $("cdName").value.trim(), email: $("cdEmail").value.trim(), mobile: $("cdMobile").value.trim(), features });
+  const r = await api("update", { id: c.id, name: $("cdName").value.trim(), email: $("cdEmail").value.trim(), mobile: $("cdMobile").value.trim(), features, gkey: $("cdGkey").value.trim() });
   $("cdSave").disabled = false;
   if (!r.ok) { msg("cdMsg", r.error); return; }
   replace(r.client); openClient(r.client.id); msg("cdMsg", "Save ho gaya ✓ — client ke app mein turant badal jaayega", true);
