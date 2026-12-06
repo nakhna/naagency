@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 45 — 2026-12-07 (Saari news — ek baar laakar, har baar nayi)
+- **Naya option:** admin mein "Saari news (economics, GDP, Indian business)" tick. On karo to client Naina se aam news par baat kar sakta hai — economics, GDP, Indian business
+- **Kaam ka tareeqa (kharcha bachane):** Naina din mein **ek baar** saari news laakar apne store (KV) mein rakh leti hai; phir client jab bhi poochhe ("news batao / aur sunao / kya chal raha hai") to **har baar nayi** khabar nikaalti hai (pointer aage badhta hai) — baar-baar fetch/AI nahi, isliye read/kharch bachta hai
+- Text aur voice dono mein: naya tool khabar_sunao; jo store se aaye wahi sunati hai, apne se khabar nahi banati
+- Yeh **alag** hai trading wali high-impact risk-news se (woh pehle jaisa apne aap aata hai, aur woh filter default on hai — admin se per-client band/chaloo)
+- Badla: registry (k_allnews feature), server (allNewsPool/allNewsNext store+rotate, tool, ws handler, prompt, VERSION 45), app.js (voice tool + ws round-trip), app asset v45
+
 ## Version 44 — 2026-12-07 (Har client ki apni Gemini API key)
 - **Naya:** admin mein client banate/badalte waqt ek khaana — **"Gemini API key"**. Owner us client ki key (aistudio.google.com/apikey se banayi) daal de; us client ki Naina (text + voice dono) **usi key se** chalegi
 - Faida: har client ki **apni free quota** (uske apne Google account ki) — ek ki limit bhare to baaki par asar nahi; AI ka kharcha/limit per-client baant jaata hai

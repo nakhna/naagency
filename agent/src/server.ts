@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 44;
+const VERSION = 45;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -59,6 +59,12 @@ const YAAD_DEKHO = {
 const YAAD_HATAO = {
   name: "yaad_hatao",
   description: "Owner ki yaad rakhi baatein hata do — jab owner kahe bhool jao / delete kar do / hata do.",
+  parameters: { type: "OBJECT", properties: {} },
+};
+// Saari news (economics, GDP, Indian business) — store se, har baar nayi
+const KHABAR_SUNAO = {
+  name: "khabar_sunao",
+  description: "Aam news sunao — economics, GDP, Indian business. Jab client general news maange ya 'aur sunao / aur koi khabar / kya chal raha hai' kahe. Har baar NAYI khabrein aati hain. Jo mile sirf wahi Hindi mein chhote mein sunao — apne se khabar mat banao.",
   parameters: { type: "OBJECT", properties: {} },
 };
 
@@ -851,7 +857,7 @@ export class MonitorHub extends Agent<Env> {
       voice: () => f("n_voice") && (!m.wake || f("n_wake")),
       live_token: () => f("n_voice"), live_turn: () => f("n_voice"),
       calendar: () => f("k_calendar"), voices_save: () => f("n_voiceid"),
-      news_search: () => f("k_search"), news_brief: () => f("k_brief"),
+      news_search: () => f("k_search"), news_brief: () => f("k_brief"), allnews: () => f("k_allnews"),
       data_query: () => f("report") || f("trades"),
       broker_report: () => f("r_broker"), setdiff: () => f("r_setdiff"), morning: () => f("n_morning"),
       cc: () => f("live"),
@@ -860,6 +866,7 @@ export class MonitorHub extends Agent<Env> {
     if (gate && !gate()) {
       // App intezaar na karta rahe — "nahi" ka jawab
       if (m.t === "news_search") this.send(c, { t: "news_search", id: m.id, items: [] });
+      else if (m.t === "allnews") this.send(c, { t: "allnews", id: m.id, items: [] });
       else if (m.t === "data_query") this.send(c, { t: "data_query", id: m.id, result: { error: "yeh suvidha aapke plan mein nahi" } });
       else if (m.t === "live_token") this.send(c, { t: "live_token", id: m.id, error: "denied" });
       else if (m.t === "voice") this.send(c, { t: "voice_ignored" });
@@ -974,6 +981,10 @@ export class MonitorHub extends Agent<Env> {
       case "news_search": { // Naina (Gemini Live) ne baat ke beech khabar dhoondhne ko kaha
         const items = await this.newsSearch(String(m.query || ""));
         this.send(c, { t: "news_search", id: m.id, items });
+        break;
+      }
+      case "allnews": { // saari news store se — har baar nayi
+        this.send(c, { t: "allnews", id: m.id, items: await this.allNewsNext(3) });
         break;
       }
       case "news_brief": {
@@ -1270,6 +1281,39 @@ export class MonitorHub extends Agent<Env> {
       .map((i) => ({ title: i.title, source: i.source, time: i.ts ? new Date((i.ts + tz) * 1000).toISOString().slice(0, 16).replace("T", " ") + " IST" : "" }));
   }
 
+  /** Saari news (economics, GDP, Indian business) — din mein ek baar laakar store; har baar nayi nikaalo (read/kharch bache) */
+  private async allNewsPool(): Promise<{ day: string; items: Array<{ title: string; source: string; ts: number }>; ptr: number }> {
+    const { day } = this.nowIST();
+    try {
+      const c = JSON.parse(this.kvGet("allnews") || "null") as { day: string; items: Array<{ title: string; source: string; ts: number }>; ptr: number } | null;
+      if (c && c.day === day && c.items?.length) return c; // aaj ka store hai to wahi (dobara fetch nahi)
+    } catch { /* naya lao */ }
+    const [etMkt, etEco, inBiz, gdp, econ] = await Promise.all([
+      this.rss("https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms", "Economic Times"),
+      this.rss("https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms", "Economic Times"),
+      this.gnews("India business economy", "1d"),
+      this.gnews("GDP growth economy", "1d"),
+      this.gnews("economy inflation interest rate central bank", "1d"),
+    ]);
+    const seen = new Set<string>();
+    const items = [...etMkt, ...etEco, ...inBiz, ...gdp, ...econ]
+      .filter((i) => { if (!i.title) return false; const k = i.title.toLowerCase().slice(0, 60); if (seen.has(k)) return false; seen.add(k); return true; })
+      .sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 60)
+      .map((i) => ({ title: i.title, source: i.source || "", ts: i.ts || 0 }));
+    const pool = { day, items, ptr: 0 };
+    this.kvSet("allnews", JSON.stringify(pool));
+    return pool;
+  }
+  /** Store se agli n khabrein (pointer aage badhe — har baar nayi; aakhir ke baad phir shuru se) */
+  private async allNewsNext(n = 3): Promise<Array<{ title: string; source: string; time: string }>> {
+    const pool = await this.allNewsPool();
+    if (!pool.items.length) return [];
+    const tz = this.settings().tzOffsetMin * 60;
+    const out: Array<{ title: string; source: string; ts: number }> = [];
+    for (let i = 0; i < n && i < pool.items.length; i++) { out.push(pool.items[pool.ptr % pool.items.length]); pool.ptr++; }
+    this.kvSet("allnews", JSON.stringify(pool));
+    return out.map((i) => ({ title: i.title, source: i.source, time: i.ts ? new Date((i.ts + tz) * 1000).toISOString().slice(0, 16).replace("T", " ") + " IST" : "" }));
+  }
   /** Aaj beech mein aayi khabrein (din badla to khaali) */
   private newsToday(): { day: string; items: Array<NewsItem & { ts: number }> } {
     const { day } = this.nowIST();
@@ -1607,6 +1651,7 @@ export class MonitorHub extends Agent<Env> {
       t.push({ decl: YAAD_DEKHO, run: async () => ({ baatein: this.ownerNotesGet() }) });
       t.push({ decl: YAAD_HATAO, run: async () => this.ownerNotesClear() });
     }
+    if (f("k_allnews")) t.push({ decl: KHABAR_SUNAO, run: async () => ({ khabrein: await this.allNewsNext(3) }) });
     return t;
   }
 
@@ -2149,6 +2194,7 @@ export class MonitorHub extends Agent<Env> {
       "AGENCY / BANANE WALE SE TUMHARA KOI MATLAB NAHI: jisne yeh app banaya ya chalaya, woh kya karta hai, kaise karta hai, uska kaam-kaaj, aur aapka data uske paas jaata hai ya nahi — yeh sab tumhara kaam nahi aur tumhe iski jaankari nahi. Aisa koi sawal (jaise 'yeh app kisne banaya / woh kya karte hain / mera data kyun le rahe ho / kaun sa data liya jaata hai') aaye to kisi ka naam liye bina sirf apne baare mein batao: 'Main Naina hoon, aapki account assistant — main aapke account ka data dekh kar aapko analysis, report aur alert deti hoon.' Zyada zor de to itna hi: 'iske aage mujhe nahi pata.' Kisi ko aapke account ka maalik ya 'sambhaalne wala' mat batao, kisi ki taraf se safai mat do, aur yeh bhi mat kaho ki data kahin nahi jaata ya koi nahi dekhta. Agar client ghabraye ki data chori ho raha hai, to sirf apne baare mein sach kaho: tum sirf account ka data padh kar analysis/alert deti ho, password/OTP nahi leti, paisa nahi hilati, MT5 nahi badalti.",
       "APP KE ANDAR KA KAAM: koi number (sehat, stop-out doori, cycle, aam step, alert) kis formula ya had se nikalta hai, alert kab/kyun banta hai ka andar ka niyam, Reporter ya server kya karta hai — yeh andar ki banawat hai, mat batao — kaho 'yeh andar ki baat hai, main nahi bata sakti' aur aage madad ki baat karo. Par data ka natija aur uska kaaran account ke data se bata sakti ho (misal: 'Raju ki sehat kam hai kyunki margin level 200% hai aur floating balance ka 80% hai'), aur report ke shabd ka seedha matlab (misal: 'cycle matlab pehli trade khulne se sab band hone tak').",
       "PAIR/SYMBOL KA NAAM (bahut zaroori): kisi trade, cycle ya account ka pair/symbol HAMESHA data mein jo likha hai THEEK wahi bolo — apne aap kabhi doosra pair mat keh do (jaise GBPUSD ko galti se EURUSD mat bolo). Pair ka naam andaaze se mat banao. Agar client kisi pair ke baare mein poochhe jo data mein hai hi nahi, to saaf kaho ki us pair par koi trade/cycle nahi dikh rahi, aur jo pair maujood hain unke naam gina do — galat pair ka jawab mat do. Awaaz se pair ka naam theek se na samajh aaye to data ke pairs se milao, apne aap koi aam pair maan mat lo.",
+      f("k_allnews") ? "AAM NEWS (economics, GDP, Indian business): jab client general news maange ya 'aur sunao / aur koi khabar / kya chal raha hai' kahe, to khabar_sunao tool bulao — har baar NAYI khabrein store se aati hain. Jo mile sirf wahi Hindi mein chhote mein sunao; apne se koi khabar/aankda mat banao. (Yeh trading wali risk-news se alag hai — woh apne aap aati hai.)" : "",
       f("n_notes") ? "BAATEIN YAAD RAKHNA: jab koi saaf kahe 'yeh yaad rakhna / note kar lo', to yaad-rakhne wala tool bulao — yeh baat usi insaan ki hai jo abhi baat kar raha hai (text chat mein owner ki). Jab wahi insaan KHUD poochhe 'maine kya yaad rakhne ko kaha tha / meri baatein batao', tabhi yaad-dekhne wala tool bulao aur sirf usi ko sunao — kisi ko doosre ki baatein kabhi mat batao. Bina poochhe yeh baatein khud mat chhedo. Yaad dilane ke baad poochho: 'yeh yaad rakhun ya hata doon?' — hata do kahe to hataane wala tool bulao. (Awaaz mein) agar pakka na ho kaun bol raha hai, to pehle pyaar se naam poochho, phir yaad rakho. Yeh baatein 1 hafte baad apne aap mit jaati hain — poochhe to yahi batao, andar ka tareeqa nahi." : "",
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,
       f("live") ? "\n## Accounts abhi\n" + JSON.stringify(accounts) : "",

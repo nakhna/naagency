@@ -156,6 +156,7 @@ function onMsg(m) {
       break;
     case "news_brief": newsShowBrief(m); break;
     case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
+    case "allnews": { const r = ALLNEWS_WAIT.get(m.id); if (r) { ALLNEWS_WAIT.delete(m.id); r(m.items || []); } break; }
     case "data_query": { const r = DATA_WAIT.get(m.id); if (r) { DATA_WAIT.delete(m.id); r(m.result || {}); } break; }
     case "news":
       for (const n of m.items || []) { const a = newsAsAlert(n); S.alerts.unshift(a); newsAnnounce(a); }
@@ -492,6 +493,10 @@ function liveOpen() {
         name: "baat_bhula_do", need: "n_notes",
         description: "Jo insaan abhi baat kar raha hai uski yaad rakhi baatein hata do — jab woh kahe bhool jao / delete kar do.",
         parameters: { type: "OBJECT", properties: {} },
+      }, {
+        name: "khabar_sunao", need: "k_allnews",
+        description: "Aam news sunao — economics, GDP, Indian business. Jab client general news maange ya 'aur sunao / kya chal raha hai' kahe. Har baar NAYI khabrein; jo mile wahi chhote mein sunao, apne se mat banao.",
+        parameters: { type: "OBJECT", properties: {} },
       }]),
     } }));
     ws.onmessage = async (e) => {
@@ -557,6 +562,19 @@ function newsSearchReq(query) {
     setTimeout(() => { if (SEARCH_WAIT.has(id)) { SEARCH_WAIT.delete(id); res([]); } }, 9000);
   });
 }
+/** Naina ne aam news maangi: store se agli (nayi) khabrein server se laao */
+const ALLNEWS_WAIT = new Map();
+function allNewsReq() {
+  return new Promise((resolve) => {
+    let res = resolve;
+    const id = "an" + (++GEM.seq);
+    if (!S.ws || S.ws.readyState !== 1) { res([]); return; }
+    moodBusy(1); const r0 = res; res = (v) => { moodBusy(-1); r0(v); };
+    ALLNEWS_WAIT.set(id, res);
+    S.ws.send(JSON.stringify({ t: "allnews", id }));
+    setTimeout(() => { if (ALLNEWS_WAIT.has(id)) { ALLNEWS_WAIT.delete(id); res([]); } }, 9000);
+  });
+}
 function liveToolCall(s, tc) {
   for (const fc of tc.functionCalls || []) {
     s.lastActivity = Date.now(); s.searching = (s.searching || 0) + 1;
@@ -569,6 +587,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "baat_yaad_rakho") { done(noteSave(fc.args || {})); continue; }
     if (fc.name === "yaad_dilao") { noteRecall().then(done, () => done({ ok: false, note: "abhi nahi ho paaya" })); continue; }
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
+    if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
     if (fc.name === "cycle_data" || fc.name === "trade_data") { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
