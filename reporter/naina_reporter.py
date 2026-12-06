@@ -24,7 +24,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 27
+VERSION = 28
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -221,6 +221,7 @@ class Reporter:
         self.stop = threading.Event()
         self.last_send = 0
         self.terminals_seen = 0
+        self.unpicked = 0  # kitne login mein account chuna nahi
         self.mt5_lock = threading.Lock()  # MT5 ek hi global judaav rakhta hai — loop aur GUI-scan takraye nahi
         try:
             import MetaTrader5 as mt5  # noqa: F401
@@ -484,17 +485,28 @@ class Reporter:
             mt5.shutdown()
             self.mt5_lock.release()
 
-    # ---- login <-> account jodaayiyan (ek login = ek Naina = ek account)
+    # ---- login <-> account jodaayiyan (ek login mein ek ya kai account; sirf jo jode wahi)
     def bindings(self):
-        """config se saari jodaayiyan: [{token/hub, user, account(login number ya None), label}].
-        account None = purana tareeqa (us login ko saare account bhejo). accounts list na ho to purana single login."""
-        accs = self.cfg.get("accounts")
-        if isinstance(accs, list) and accs:
-            return [a for a in accs if (a.get("token") or a.get("hub"))]
-        if self.cfg.get("token") or self.cfg.get("hub"):  # legacy single login (migration ke pehle)
-            return [{"token": self.cfg.get("token"), "hub": self.cfg.get("hub"), "user": self.cfg.get("user", ""),
-                     "account": self.cfg.get("account"), "label": self.cfg.get("user", "")}]
-        return []
+        """config se saari jodaayiyan: [{token/hub, user, label, accounts:[login numbers]}].
+        accounts khaali = us login ko kuch mat bhejo (khud se koi account nahi jodte)."""
+        src = self.cfg.get("accounts")
+        if not (isinstance(src, list) and src):
+            if self.cfg.get("token") or self.cfg.get("hub"):  # legacy single login (migration ke pehle)
+                src = [{"token": self.cfg.get("token"), "hub": self.cfg.get("hub"), "user": self.cfg.get("user", ""),
+                        "accounts": ([self.cfg["account"]] if self.cfg.get("account") else []), "label": self.cfg.get("user", "")}]
+            else:
+                return []
+        out = []
+        for a in src:
+            if not (a.get("token") or a.get("hub")):
+                continue
+            al = a.get("accounts")
+            if not isinstance(al, list):  # purana single "account" -> list
+                al = [a["account"]] if a.get("account") else []
+            al = [int(x) for x in al if str(x).strip().lstrip("-").isdigit()]
+            out.append({"token": a.get("token"), "hub": a.get("hub"), "user": a.get("user", ""),
+                        "label": a.get("label") or a.get("user", ""), "accounts": al})
+        return out
 
     def list_accounts(self):
         """Is machine par chalu terminals ke account (login chunne ke liye). [{login, server, name, company}]"""
@@ -581,21 +593,25 @@ class Reporter:
         return c
 
     def build_jobs(self):
+        binds = self.bindings()
+        self.unpicked = sum(1 for b in binds if not b.get("accounts"))
+        if not any(b.get("accounts") for b in binds):  # kahin koi account chuna hi nahi — scan bhi nahi
+            return []
         items = self.scan_terminals()
         jobs = []
-        for b in self.bindings():
-            acc = b.get("account")
-            if acc:  # sirf us ek account ka terminal
-                sel = [it for it in items if it["login"] == int(acc)]
-            else:  # purana: is login ko saare terminals (account null)
-                sel = items
+        for b in binds:
+            accs = b.get("accounts") or []
+            if not accs:  # khud se koi account nahi jodte — sirf jo jode wahi
+                continue
+            aset = set(accs)
+            sel = [it for it in items if it["login"] in aset]
             body = {"v": 1, "batch": uuid.uuid4().hex,
                     "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION},
                     "terminals": [it["term"] for it in sel]}
             commits = self._merge_frags([it["frag"] for it in sel])
             jobs.append({"token": b.get("token"), "hub": b.get("hub"), "body": body, "commits": commits,
-                         "label": b.get("label") or b.get("user") or "", "account": acc,
-                         "found": any(it["login"] is not None for it in sel)})
+                         "label": b.get("label") or b.get("user") or "", "accounts": accs,
+                         "want": len(accs), "found": sum(1 for it in sel if it["login"] is not None)})
         return jobs
 
     def send_job(self, job):
@@ -633,10 +649,10 @@ class Reporter:
             else:
                 if self.pending_jobs is None:
                     self.pending_jobs = self.build_jobs()
-                remaining, okc, last_err, miss = [], 0, None, 0
+                remaining, okc, last_err, want, found = [], 0, None, 0, 0
                 for job in self.pending_jobs:
-                    if job.get("account") and not job.get("found"):
-                        miss += 1  # us login ka account abhi is machine par chalu nahi mila
+                    want += job.get("want", 0)
+                    found += job.get("found", 0)
                     try:
                         self.send_job(job)
                         self.commit(job["commits"])
@@ -649,123 +665,175 @@ class Reporter:
                     self.pending_jobs = remaining  # wahi batch id — agli baar dobara; server dobara nahi ginega
                     self.ok = False
                     self.status = f"{okc} bheja, {len(remaining)} baaki — {str(last_err)[:60]}"
+                elif not self.pending_jobs:  # koi job nahi — kisi login mein account chuna hi nahi
+                    self.pending_jobs = None
+                    self.ok = False
+                    self.status = "Account chuna nahi — 'Accounts' mein account number jodo"
                 else:
                     self.pending_jobs = None
                     self.last_send = time.time()
                     self.ok = True
-                    extra = f" ({miss} ka account band)" if miss else ""
-                    self.status = f"Chal raha hai · {okc} login{extra} · {datetime.now():%H:%M:%S}"
+                    bits = [f"{okc} login"]
+                    if want - found > 0:
+                        bits.append(f"{want - found} account band")
+                    if self.unpicked:
+                        bits.append(f"{self.unpicked} mein account chuna nahi")
+                    self.status = "Chal raha hai · " + ", ".join(bits) + f" · {datetime.now():%H:%M:%S}"
             wait = max(1.0, float(self.cfg.get("interval_sec", 5)) - (time.time() - t0))
             self.stop.wait(wait)
 
 
 # ---------------------------------------------------------------- Windows UI (tray + settings)
 def _migrate_cfg(cfg):
-    """Purana single-login config -> nayi accounts list (ek entry)."""
+    """Purana config -> nayi accounts list jahaan har entry ka 'accounts' (login numbers ki list) ho."""
     if not isinstance(cfg.get("accounts"), list):
         cfg["accounts"] = []
-    if (cfg.get("token") or cfg.get("hub")) and not cfg["accounts"]:
+    if (cfg.get("token") or cfg.get("hub")) and not cfg["accounts"]:  # pre-v41 single login
         cfg["accounts"].append({"token": cfg.get("token", ""), "hub": cfg.get("hub", ""), "user": cfg.get("user", ""),
-                                "account": cfg.get("account"), "label": cfg.get("user", "")})
-    for k in ("token", "hub", "account"):  # ab accounts list mein — do baar na jaaye
+                                "accounts": ([int(cfg["account"])] if str(cfg.get("account") or "").lstrip("-").isdigit() else []),
+                                "label": cfg.get("user", "")})
+    for k in ("token", "hub", "account"):  # top-level ab entry mein — do baar na jaaye
         cfg.pop(k, None)
+    for e in cfg["accounts"]:  # v41 ka single "account" -> "accounts" list
+        if not isinstance(e.get("accounts"), list):
+            a = e.get("account")
+            e["accounts"] = [int(a)] if str(a or "").lstrip("-").isdigit() else []
+        e["accounts"] = [int(x) for x in e["accounts"] if str(x).strip().lstrip("-").isdigit()]
+        e.pop("account", None)
+        e.setdefault("label", e.get("user", ""))
 
 
-def _add_account_dialog(parent, rep, cfg, on_done):
-    """Ek login jodo: username+password se login -> machine ke account mein se ek chuno."""
+def _edit_accounts_dialog(parent, rep, binding, title, on_save):
+    """Ek login ke account (ek ya kai) jodo/hatao. Sirf jo yahaan ho wahi us Naina mein dikhenge — khud se kuch nahi."""
     import tkinter as tk
     from tkinter import messagebox
-    import requests
     import threading as _th
 
     win = tk.Toplevel(parent)
-    win.title("Account jodo")
-    win.geometry("500x460")
+    win.title(title)
+    win.geometry("540x520")
     win.transient(parent)
     win.grab_set()
-    st = {"token": None, "user": "", "accounts": []}
-    pick = tk.StringVar(win)
-    manual = tk.StringVar(win)
+    nums = [int(x) for x in (binding.get("accounts") or []) if str(x).strip().lstrip("-").isdigit()]
 
-    tk.Label(win, text="Us aadmi ka username (email)").pack(anchor="w", padx=12, pady=(12, 2))
-    e1 = tk.Entry(win, width=58)
+    tk.Label(win, text=f"Login: {binding.get('user') or binding.get('label') or '—'}", fg="#111").pack(anchor="w", padx=12, pady=(12, 2))
+    tk.Label(win, text="Is login ke account (jitne jodoge utne is Naina mein dikhenge). Khud se koi account nahi judega — sirf jo yahaan honge.",
+             wraplength=512, justify="left", fg="#555").pack(anchor="w", padx=12, pady=(0, 6))
+    lb = tk.Listbox(win, height=6)
+    lb.pack(fill="x", padx=12)
+
+    def redraw():
+        lb.delete(0, tk.END)
+        for n in nums:
+            lb.insert(tk.END, str(n))
+        if not nums:
+            lb.insert(tk.END, "(abhi koi account nahi — niche number daal kar 'Jodo')")
+
+    def add_num(n=None):
+        v = (str(n) if n is not None else nv.get()).strip()
+        if not v.lstrip("-").isdigit():
+            messagebox.showerror("Naina Reporter", "Account ka login number (sirf ank) daalo")
+            return
+        iv = int(v)
+        if iv not in nums:
+            nums.append(iv)
+        nv.set("")
+        redraw()
+
+    def remove_sel():
+        s = lb.curselection()
+        if s and s[0] < len(nums):
+            nums.pop(s[0])
+            redraw()
+
+    redraw()
+    row = tk.Frame(win)
+    row.pack(fill="x", padx=12, pady=(8, 2))
+    tk.Label(row, text="Account number:").pack(side="left")
+    nv = tk.StringVar(win)
+    ent = tk.Entry(row, textvariable=nv, width=18)
+    ent.pack(side="left", padx=6)
+    ent.bind("<Return>", lambda e: add_num())
+    tk.Button(row, text="Jodo", width=8, command=lambda: add_num()).pack(side="left")
+    tk.Button(win, text="Chuna hua account hatao", command=remove_sel).pack(anchor="w", padx=12, pady=(4, 2))
+
+    detf = tk.LabelFrame(win, text="Is machine par mile account (dabao to jud jaaye)")
+    detf.pack(fill="both", expand=True, padx=12, pady=(8, 4))
+    info = tk.Label(detf, text="Dhoondh rahe hain…", fg="#555")
+    info.pack(anchor="w", padx=6, pady=4)
+
+    def scan():
+        accs = rep.list_accounts()
+
+        def apply():
+            info.destroy()
+            if not accs:
+                tk.Label(detf, text="Koi chalu account nahi mila (MT5 band ho sakta hai) — upar number khud daalo.",
+                         fg="#555", wraplength=480, justify="left").pack(anchor="w", padx=6)
+            for a in accs:
+                tk.Button(detf, text=f"+ {a['login']}   {a.get('name', '')} ({a.get('server', '')})", anchor="w",
+                          command=lambda L=a["login"]: add_num(L)).pack(fill="x", padx=6, pady=1)
+        win.after(0, apply)
+    _th.Thread(target=scan, daemon=True).start()
+
+    def do_save():
+        binding["accounts"] = list(nums)
+        on_save()
+        win.destroy()
+
+    br = tk.Frame(win)
+    br.pack(fill="x", padx=12, pady=10)
+    tk.Button(br, text="Save", width=12, command=do_save).pack(side="left")
+    tk.Button(br, text="Band karo", width=10, command=win.destroy).pack(side="right")
+
+
+def _add_account_dialog(parent, rep, cfg, on_done):
+    """Naya login jodo: username+password se login, phir uske account chuno."""
+    import tkinter as tk
+    from tkinter import messagebox
+    import requests
+
+    win = tk.Toplevel(parent)
+    win.title("Naya login jodo")
+    win.geometry("460x240")
+    win.transient(parent)
+    win.grab_set()
+    tk.Label(win, text="Us aadmi ka username (email)").pack(anchor="w", padx=12, pady=(14, 2))
+    e1 = tk.Entry(win, width=56)
     e1.pack(padx=12, fill="x")
     tk.Label(win, text="Password").pack(anchor="w", padx=12, pady=(8, 2))
-    e2 = tk.Entry(win, width=58, show="•")
+    e2 = tk.Entry(win, width=56, show="•")
     e2.pack(padx=12, fill="x")
-    info = tk.Label(win, text="", wraplength=470, justify="left", fg="#555")
-    info.pack(anchor="w", padx=12, pady=(8, 2))
-    pickframe = tk.Frame(win)
-    pickframe.pack(fill="both", expand=True, padx=12)
-    btn_save = tk.Button(win, text="Save", width=14, state="disabled")
-    btn_save.pack(pady=(0, 10))
-
-    def render_accounts():
-        for w in pickframe.winfo_children():
-            w.destroy()
-        pick.set("")
-        tk.Label(pickframe, text="Is login ko kaun sa account dena hai? (ek chuno)", fg="#111").pack(anchor="w", pady=(6, 2))
-        for a in st["accounts"]:
-            tk.Radiobutton(pickframe, variable=pick, value=str(a["login"]),
-                           text=f"{a['login']}  —  {a.get('name', '')} ({a.get('server', '')})").pack(anchor="w")
-        if not st["accounts"]:
-            tk.Label(pickframe, text="Koi chalu account nahi mila (MT5 band ho sakta hai).").pack(anchor="w")
-        tk.Label(pickframe, text="…ya account ka login number khud daalo:").pack(anchor="w", pady=(8, 2))
-        tk.Entry(pickframe, textvariable=manual, width=24).pack(anchor="w")
 
     def do_login():
         user, pw = e1.get().strip().lower(), e2.get().strip()
         if not user or not pw:
             messagebox.showerror("Naina Reporter", "Username aur password dono daalo")
             return
-        info.config(text="Login ho raha hai…")
-        win.update()
         try:
             r = requests.post(SERVER + "/api/login", json={"email": user, "password": pw, "kind": "reporter"}, timeout=20)
             j = r.json()
         except Exception as ex:
             messagebox.showerror("Naina Reporter", f"Server se judaav nahi hua: {str(ex)[:80]}")
-            info.config(text="")
             return
         if not j.get("ok"):
             messagebox.showerror("Naina Reporter", j.get("error") or "Login nahi hua")
-            info.config(text="")
             return
-        st["token"], st["user"] = j["token"], user
-        info.config(text="Login ho gaya. Machine par account dhoondh rahe hain…")
-        win.update()
-
-        def scan():
-            accs = rep.list_accounts()
-
-            def apply():
-                st["accounts"] = accs
-                info.config(text=(f"{len(accs)} account mile — ek chuno." if accs else "Koi chalu account nahi mila — login number khud daalo."))
-                render_accounts()
-                btn_save.config(state="normal")
-            win.after(0, apply)
-        _th.Thread(target=scan, daemon=True).start()
-
-    def do_save():
-        if not st["token"]:
-            messagebox.showerror("Naina Reporter", "Pehle login karo")
-            return
-        acc = (pick.get() or manual.get()).strip()
-        if not acc.isdigit():
-            messagebox.showerror("Naina Reporter", "Ek account chuno (ya login number daalo)")
-            return
-        cfg.setdefault("accounts", [])
-        cfg["accounts"] = [a for a in cfg["accounts"] if not (a.get("user") == st["user"] and str(a.get("account")) == acc)]
-        cfg["accounts"].append({"token": st["token"], "hub": "", "user": st["user"], "account": int(acc), "label": st["user"]})
-        on_done()
+        binding = {"token": j["token"], "hub": "", "user": user, "label": user, "accounts": []}
         win.destroy()
 
-    btn_save.config(command=do_save)
-    tk.Button(win, text="Login karo", width=14, command=do_login).pack(pady=(10, 4))
+        def saved():
+            cfg.setdefault("accounts", [])
+            cfg["accounts"] = [a for a in cfg["accounts"] if a.get("user") != user]  # wahi user do baar na ho
+            cfg["accounts"].append(binding)
+            on_done()
+        _edit_accounts_dialog(parent, rep, binding, f"Account jodo — {user}", on_save=saved)
+
+    tk.Button(win, text="Login karo", width=14, command=do_login).pack(pady=16)
 
 
 def accounts_manager(rep):
-    """Kai login <-> ek account. Ek VPS par kai account alag-alag logon ko dene ke liye."""
+    """Kai login, har login mein ek ya kai account. Ek VPS par kai alag logon ko kai account dene ke liye."""
     import tkinter as tk
     from tkinter import messagebox
 
@@ -773,43 +841,56 @@ def accounts_manager(rep):
     _migrate_cfg(cfg)
     root = tk.Tk()
     root.title(f"Naina Reporter v{VERSION} — Accounts")
-    root.geometry("580x400")
-    tk.Label(root, text="Har login ko ek account. Ek VPS par kai account alag-alag logon ko de sakte ho — har aadmi apni Naina mein sirf apna account dekhega.",
-             wraplength=556, justify="left").pack(anchor="w", padx=12, pady=(12, 6))
+    root.geometry("600x430")
+    tk.Label(root, text="Har login (id/password) ke saath uske account jodo — sirf jo jodoge wahi us Naina mein dikhenge, khud se kuch nahi. Ek VPS par kai alag logon ko kai account de sakte ho.",
+             wraplength=576, justify="left").pack(anchor="w", padx=12, pady=(12, 6))
     lb = tk.Listbox(root, height=11)
     lb.pack(fill="both", expand=True, padx=12)
 
     def refresh():
         lb.delete(0, tk.END)
         for a in cfg.get("accounts", []):
-            acc = a.get("account")
-            tag = f"account {acc}" if acc else "account: chuna nahi (saare aayenge)"
+            accs = a.get("accounts") or ([a["account"]] if a.get("account") else [])
+            tag = ", ".join(str(x) for x in accs) if accs else "account chuna nahi"
             lb.insert(tk.END, f"{a.get('user') or a.get('label') or '—'}   →   {tag}")
         if not cfg.get("accounts"):
-            lb.insert(tk.END, "(abhi koi login nahi — niche 'Account jodo' dabao)")
+            lb.insert(tk.END, "(abhi koi login nahi — niche 'Naya login jodo' dabao)")
 
     def save_cfg():
         cfg["server"] = SERVER
         save_json(CONFIG_PATH, cfg)
 
-    def do_remove():
-        sel = lb.curselection()
+    def sel_binding():
+        s = lb.curselection()
         accs = cfg.get("accounts", [])
-        if not sel or not accs or sel[0] >= len(accs):
-            return
-        if messagebox.askyesno("Naina Reporter", "Yeh login hata dein?"):
-            accs.pop(sel[0])
-            save_cfg()
-            refresh()
+        return accs[s[0]] if (s and s[0] < len(accs)) else None
 
     def do_add():
         _add_account_dialog(root, rep, cfg, on_done=lambda: (save_cfg(), refresh()))
 
+    def do_edit():
+        b = sel_binding()
+        if not b:
+            messagebox.showinfo("Naina Reporter", "Pehle list mein ek login chuno")
+            return
+        _edit_accounts_dialog(root, rep, b, f"Account badlo — {b.get('user', '')}", on_save=lambda: (save_cfg(), refresh()))
+
+    def do_remove():
+        s = lb.curselection()
+        accs = cfg.get("accounts", [])
+        if not s or not accs or s[0] >= len(accs):
+            return
+        if messagebox.askyesno("Naina Reporter", "Yeh login hata dein?"):
+            accs.pop(s[0])
+            save_cfg()
+            refresh()
+
     refresh()
     btns = tk.Frame(root)
     btns.pack(fill="x", padx=12, pady=10)
-    tk.Button(btns, text="Account jodo", width=16, command=do_add).pack(side="left")
-    tk.Button(btns, text="Hatao", width=10, command=do_remove).pack(side="left", padx=8)
+    tk.Button(btns, text="Naya login jodo", width=15, command=do_add).pack(side="left")
+    tk.Button(btns, text="Account badlo", width=13, command=do_edit).pack(side="left", padx=6)
+    tk.Button(btns, text="Login hatao", width=11, command=do_remove).pack(side="left")
     tk.Button(btns, text="Band karo", width=10, command=root.destroy).pack(side="right")
     root.mainloop()
     return bool(cfg.get("accounts"))

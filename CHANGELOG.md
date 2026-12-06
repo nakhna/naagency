@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 42 — 2026-12-06 (Reporter: ek login mein ek ya kai account, number daal kar jodo)
+- **Badlaav (v41 par):** ab ek login mein **ek ya kai account** jod sakte ho — account ka **login number daal kar** (search karke) jodo, ya machine par mile account mein se ek-click. Jaise kisi ek aadmi ke paas 534675 aur 4578433 dono — uski ek hi Naina mein dono
+- **Khud se koi account nahi judega** — sirf jo tum jodo wahi us login/Naina mein dikhenge (pehle ka "saare utha lo" wala vyavhaar poori tarah khatam)
+- Reporter "Accounts" khidki: **Naya login jodo** (id/password), **Account badlo** (mojooda login mein account add/hataao — dobara login nahi), **Login hatao**
+- Status mein saaf: kitne login chal rahe, kitne account band (chune par bhi VPS par abhi nahi chalu), kitne login mein account chuna nahi
+- Purana v41 single-account aur usse bhi purana login apne aap nayi list mein — kuch toota nahi
+- Badla: Reporter (naina_reporter.py) + version.txt, Reporter v27 → v28. Product version 42. App/APK waisa hi
+
 ## Version 41 — 2026-12-06 (Reporter: ek login = ek account; ek VPS par kai aadmi)
 - **Dikkat:** Reporter us computer ke **saare** MT5 account ek hi Naina (ek login) mein daal deta tha. Jisko account diya woh baaki sab account bhi dekh leta tha
 - **Hal:** ab Reporter mein ek **"Accounts" khidki** — har login (id/password) ke saamne **ek chuna hua account**. Us aadmi ki Naina mein sirf wahi ek account dikhega

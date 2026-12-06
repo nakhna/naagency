@@ -54,7 +54,7 @@ Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banat
    - Cloudflare → Workers → `naina-trade` → Settings → Variables and Secrets → **Add** → Type: Secret, Name: `RESEND_API_KEY`, Value: wahi key → Deploy
    - OTP wala email pehli baar Spam folder mein ja sakta hai
 8. **Seekhne ke liye sawal (v28):** admin panel mein "Sawal dekho" — pichhle 30 din mein clients ne kya poochha. Sabse upar **⚠ privacy khatra** (Naina ke jawab mein andar ki baat aa gayi), phir **Naina atki** wale EA sawal. Inhe dekh kar batao ki Naina ko kya aur sikhana hai.
-9. **Naye features (v30):** stop-out doori, sehat ka number, broker ki nigrani, settings ka farq, EA ka anokha bartaav, badi news se pehle khatra, subah ki baat — har ek ka alag tick. Inke liye VPS par **Naina_Reporter_v27.exe** lagana zaroori hai (purana band karo, naya chalao — login dobara nahi maangta).
+9. **Naye features (v30):** stop-out doori, sehat ka number, broker ki nigrani, settings ka farq, EA ka anokha bartaav, badi news se pehle khatra, subah ki baat — har ek ka alag tick. Inke liye VPS par **Naina_Reporter_v28.exe** lagana zaroori hai (purana band karo, naya chalao — login dobara nahi maangta).
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 
@@ -71,10 +71,10 @@ Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banat
 - **(A) VPS par khud banao:** VPS par Python 3.12 (64-bit) install karo (https://python.org, "Add to PATH" tick karna). Phir `reporter` folder mein `build_exe.bat` par double-click karo. Isse `reporter\dist\Naina_Reporter\` folder banega jisme `Naina_Reporter.exe` hoga.
 - **(B) GitHub se banwao:** Step 5 wala tareeqa. Wahi build Android APK ke saath EXE bhi bana deta hai.
 
-**Chalana (v27 se — ek login = ek account):**
+**Chalana (v28 se — har login ke apne account, sirf jo jodo wahi):**
 1. VPS par MT5 chalu rakho (jitne bhi terminal/account hon).
-2. `Naina_Reporter.exe` chalao → **"Accounts"** khidki khulegi → **"Account jodo"** dabao → us aadmi ka **username/password** daal kar **Login karo**. Reporter machine ke chalu account dikhayega → us login ke liye **ek account chuno** (ya login number khud daalo) → **Save**.
-3. **Ek VPS par kai aadmi:** har aadmi ke liye Step 2 dohraao — ek hi Reporter mein kai login, har ek apne ek account par. Us aadmi ki Naina mein sirf wahi account dikhega, baaki nahi. (Account badalna/hatana: icon par right-click → "Accounts".)
+2. `Naina_Reporter.exe` chalao → **"Accounts"** khidki → **"Naya login jodo"** → us aadmi ka **username/password** daal kar **Login karo**. Phir us login ke **account jodo**: account ka **login number daalo → "Jodo"** (ya machine par mile account mein se ek-click). Ek login mein **ek ya kai** account jod sakte ho. **Save**.
+3. **Ek VPS par kai aadmi:** har aadmi ke liye Step 2 dohraao — ek hi Reporter mein kai login, har login ke apne account. Us aadmi ki Naina mein **sirf wahi account** dikhenge jo tumne jode, baaki koi nahi (khud se kuch nahi judta). Baad mein account add/hatana: **"Account badlo"**; login hatana: **"Login hatao"**.
 4. Ghadi ke paas gol icon: **hara** = data ja raha hai, **laal** = dikkat (mouse rakho to wajah dikhegi; "X ka account band" matlab us login ka chuna account abhi VPS par chalu nahi).
 5. Icon par right-click → **"Windows ke saath chalu ho"** tick karo, taake VPS restart ke baad apne aap chal jaaye.
 6. Kuch second mein har aadmi ke app ke **Live** tab mein uska account dikh jaayega.
@@ -90,7 +90,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v27.apk` aur `Naina_Reporter_v27.zip`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v27.apk` aur `Naina_Reporter_v28.zip`) milenge. Download karo.
    - **Reporter ab ek zip hai** (v34 se, antivirus kam pakadta hai): zip ko VPS par extract karo, phir `Naina_Reporter` folder ke andar `Naina_Reporter.exe` chalao. Poora folder saath rakho — akeli exe mat nikalo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
    - Pehli baar **Play Protect** warning aa sakti hai ("unsafe / unknown app"). Yeh har bahar se install hone wale app par aati hai, galat kuch nahi: **"More details" → "Install anyway"** dabao. (v34 se APK release-signed hai, isliye warning pehle se kam aati hai.)
