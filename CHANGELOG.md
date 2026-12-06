@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 36 — 2026-12-06 (Naina "N.A. Agency" ka naam nahi legi)
+- Naina ab kisi bhi company/agency/service ka naam (N.A. Agency samet) khud kabhi nahi bolti — sirf apne baare mein baat karti hai (kya karti hai, kya nahi)
+- Kisi ko "sampark karein" kehna ho (feature plan mein nahi, data wali baat) to bina naam ke: "jinhone aapko yeh app diya unse baat kar lijiye"
+- Parichay se bhi "N.A. Agency ki banayi hui" hata diya
+- Account band hone wala login error bhi ab naam ke bina: "Login band hai — jinhone aapko yeh app diya unse sampark karein"
+- Sirf server badla — naya APK / Reporter nahi chahiye
+
 ## Version 35 — 2026-12-06 (Naina ka N.A. Agency se koi matlab nahi — sirf account assistant)
 - Dikkat (asli baat-cheet se): client ne poochha "N.A. Agency kaun hai", Naina ne kaha "N.A. Agency aapke account ke system aur details ko sambhaalti hai" — isse client ko laga agency uska account control karti/data chura rahi hai; phir "mera data kaun sa chura rahe ho" par Naina ne "N.A. Agency se poochho" keh kar shak aur badha diya
 - Theek kiya:
