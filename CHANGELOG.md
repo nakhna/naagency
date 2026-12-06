@@ -1,5 +1,12 @@
 # Naina — Changelog
 
+## Version 47 — 2026-12-07 (Naina Gemini se seekhti hai — khud smart hoti jaati hai)
+- **Naya:** jab koi sawal Gemini ko jaata hai aur uska jawab **sthir** hota hai (koi number/date/"aaj" nahi — jaise "cycle kya hai", "ye EA kaise kaam karta hai", app ki madad), Naina us **sawal→jawab ko seekh leti hai**. Agli baar **milta-julta sawal** aaye to **khud jawab** deti hai, Gemini nahi
+- Jaise-jaise log poochhte jaate hain, Naina **zyada sawal khud** sambhalti hai — Gemini (RPD/kharch) ghatta jaata hai
+- **Safety:** badalne wale jawab (profit/trade/status/news — jinme number/date ho) **kabhi yaad nahi** hote (woh hamesha fresh, pehle se local). Match **pakka** hone par hi khud jawab (warna Gemini). 30 din baad seekhi baat apne aap hat jaati. "**seekhi baatein bhula do**" kaho to turant clear
+- Auto mode ke saath chalta hai (band ho to ye bhi band)
+- Badla: server (learnMaybe/learnedFind + chat path wiring, VERSION 47). App/Reporter/APK waise hi
+
 ## Version 46 — 2026-12-07 (Naina ka apna dimaag — Auto mode, Stage 1)
 - **Naya:** "Auto mode" (n_auto, default chalu) — Naina **aam sawal ka jawab khud, bina Gemini** deti hai (fast, free, pakka). Gemini sirf tab jab sawal samajh na aaye ya khuli baat ho (apne aap fallback)
 - **Abhi ye sawal local (bina Gemini):** aaj ka profit/P&L, aaj kitni trade, floating, account status/sehat (margin), sabse achha/bura EA (aaj), taaza khabrein (store se). Baaki sab pehle jaisa Gemini se

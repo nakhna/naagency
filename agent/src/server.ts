@@ -20,7 +20,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 46;
+const VERSION = 47;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -1551,6 +1551,7 @@ export class MonitorHub extends Agent<Env> {
       const ts = Date.now();
       this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model}, ${d.lang})`;
       this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, lang: d.lang, speak: true, ts });
+      this.learnMaybe(d.question, ans.text); // Gemini se sthir jawab seekh lo — agli baar khud
     } catch (e) {
       this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paayi: ${(e as Error).message}`, model: "error", lang: "hi", ts: Date.now() });
     } finally {
@@ -1568,6 +1569,9 @@ export class MonitorHub extends Agent<Env> {
     if (q.trim().length < 2 || q.length > 160) return null; // khaali ya lambi/khuli baat -> Gemini
     const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " ") || q.includes(" " + x) || q.includes(x + " "));
     const money = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(round2(n)) + " dollar";
+
+    // Seekhi hui baatein bhula do
+    if (has("seekhi", "seekh", "learned") && has("bhula", "bhul", "hata", "clear", "mita")) { this.kvSet("learned", "[]"); return { text: "Seekhi hui baatein bhula di." }; }
 
     // Taaza khabrein (store se — bina Gemini, har baar nayi)
     if (this.feat("k_allnews") && has("news", "khabar", "khabre", "khabrein", "khabren")) {
@@ -1615,7 +1619,52 @@ export class MonitorHub extends Agent<Env> {
       });
       return { text: parts.join(". ") };
     }
+    // Pehle Gemini se seekhi hui sthir baat (milta-julta sawal) — to khud jawab
+    const learned = this.learnedFind(q);
+    if (learned) return { text: learned };
     return null; // samajh na aaya -> Gemini
+  }
+
+  // ---------- Seekhne wala dimaag: Gemini-answered STHIR Q&A yaad, agli baar khud (data/date/number wale kabhi nahi) ----------
+  private learnNorm(s: string): string { return " " + String(s || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " "; }
+  private learnStable(q: string, a: string): boolean {
+    if (/\d/.test(a) || /\d/.test(q)) return false; // koi bhi ank = badalne wala (profit/trade/price/%) -> yaad nahi
+    if (/\b(aaj|kal|abhi|parson|today|now|is\s*hafte|this\s*week|tareekh|baje|minute|ghant)\b/i.test(q + " " + a)) return false; // samay-wala -> yaad nahi
+    const al = a.trim().length;
+    return al >= 12 && al <= 600; // bahut chhota/bada nahi
+  }
+  private learnMaybe(q: string, a: string) {
+    try {
+      if (this.plan().features.n_auto === false) return;
+      if (!this.learnStable(q, a)) return;
+      const qn = this.learnNorm(q), now = Date.now();
+      let list: Array<{ qn: string; q: string; a: string; ts: number }>;
+      try { list = JSON.parse(this.kvGet("learned") || "[]"); } catch { list = []; }
+      list = list.filter((x) => x.qn !== qn && now - x.ts < 30 * 86400000); // same/purana hata
+      list.push({ qn, q: q.slice(0, 200), a, ts: now });
+      this.kvSet("learned", JSON.stringify(list.slice(-200)));
+    } catch { /* seekhna best-effort */ }
+  }
+  private learnedFind(qSpaced: string): string | null {
+    try {
+      let list: Array<{ qn: string; a: string; ts: number }>;
+      try { list = JSON.parse(this.kvGet("learned") || "[]"); } catch { return null; }
+      if (!list.length) return null;
+      const now = Date.now();
+      const toks = (s: string) => new Set(s.split(" ").filter((w) => w.length > 2));
+      const qt = toks(qSpaced);
+      if (qt.size < 2) return null;
+      let best: { a: string; score: number } | null = null;
+      for (const x of list) {
+        if (now - x.ts > 30 * 86400000) continue;
+        const xt = toks(x.qn);
+        let inter = 0; for (const w of qt) if (xt.has(w)) inter++;
+        const uni = new Set([...qt, ...xt]).size;
+        const score = uni ? inter / uni : 0;
+        if (!best || score > best.score) best = { a: x.a, score };
+      }
+      return best && best.score >= 0.6 ? best.a : null; // pakka match hi, warna Gemini
+    } catch { return null; }
   }
 
   // ---------- Data ki gehri samajh: cycles aur trades (Naina zaroorat par khud maangti hai) ----------
