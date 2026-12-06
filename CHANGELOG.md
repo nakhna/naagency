@@ -1,5 +1,11 @@
 # Naina — Changelog
 
+## Version 37 — 2026-12-06 (Naina pehle apne baare mein batati hai)
+- "Yeh app kisne banaya / woh kya karte hain / mera data kyun le rahe ho" jaise sawal par Naina ab seedha "yeh mera kaam nahi, mujhe jaankari nahi" nahi kehti — pehle apne baare mein batati hai: "Main Naina hoon, aapki account assistant — main aapke account ka data dekh kar analysis, report aur alert deti hoon." Zyada zor de to itna: "iske aage mujhe nahi pata"
+- Parichay par bhi: "Main Naina hoon, aapki account assistant — aapke trade ki aankh. Main aapke trading data ka analysis, report aur alert deti hoon."
+- Pehle jaisa: kisi agency/company ka naam nahi, kisi ko account ka maalik nahi batati, "data kahin nahi jaata" nahi kehti
+- Sirf server badla — naya APK / Reporter nahi chahiye
+
 ## Version 36 — 2026-12-06 (Naina "N.A. Agency" ka naam nahi legi)
 - Naina ab kisi bhi company/agency/service ka naam (N.A. Agency samet) khud kabhi nahi bolti — sirf apne baare mein baat karti hai (kya karti hai, kya nahi)
 - Kisi ko "sampark karein" kehna ho (feature plan mein nahi, data wali baat) to bina naam ke: "jinhone aapko yeh app diya unse baat kar lijiye"
