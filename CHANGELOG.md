@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 35 — 2026-12-06 (Naina ka N.A. Agency se koi matlab nahi — sirf account assistant)
+- Dikkat (asli baat-cheet se): client ne poochha "N.A. Agency kaun hai", Naina ne kaha "N.A. Agency aapke account ke system aur details ko sambhaalti hai" — isse client ko laga agency uska account control karti/data chura rahi hai; phir "mera data kaun sa chura rahe ho" par Naina ne "N.A. Agency se poochho" keh kar shak aur badha diya
+- Theek kiya:
+  - **N.A. Agency se Naina ka koi lena-dena nahi:** agency kya/kaise karti hai, data uske paas jaata hai ya nahi, woh kya karti hai — yeh Naina ka kaam hi nahi aur use jaankari nahi. Aisa sawal → "Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon." Agency ko "account ka maalik / sambhaalne wali" nahi batayegi, na uski safai degi
+  - **Tum kaun ho:** "Main aapki account assistant hoon — aapke trading data ka analysis, report aur alert deti hoon." Sirf dekhti aur batati hai — password/OTP nahi leti, paisa nahi hilati, MT5 nahi badalti
+  - **Data chori ka darr ho to** sirf apne baare mein sach: account ka data padh kar analysis/alert deti hoon, password/OTP nahi leti, paisa nahi hilati, MT5 nahi badalti. ("Koi data kahin nahi jaata / koi nahi dekhta" phir bhi nahi kahegi)
+  - **Andar ka kaam** (number kis formula se, alert ka niyam, Reporter/server) ab "yeh andar ki baat hai, main nahi bata sakti" — pehle galti se "N.A. Agency se lijiye" keh deti thi
+- Voice aur text dono par lagu
+- Sirf server badla — naya APK / Reporter nahi chahiye
+
 ## Version 34 — 2026-12-06 (Antimalware kam pakde — build saaf kiya)
 - **Android:** ab **release** APK banti hai (pehle debug banti thi). Debug APK ko Play Protect sabse zyada "unsafe" dikhata tha; release-signed APK par warning kaafi kam. Wahi fixed key hai, isliye purane app ke upar seedhe chadh jaayegi (uninstall nahi). versionCode 25 → 26
 - **Windows Reporter:** ab **onedir** mode (folder + exe) mein banti hai, pehle `--onefile` thi. onefile EXE chalte waqt khud ko temp folder mein kholti hai — antivirus isi ko malware samajh kar pakadta tha. Ab woh dikkat nahi. EXE par company/version ki jaankari (metadata) bhi daali, jisse false-positive aur kam hote hain
