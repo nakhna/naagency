@@ -22,7 +22,10 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 50;
+const VERSION = 51;
+/** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
+const KEEP_DAYS = 7;
+const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -31,6 +34,12 @@ const DATA_FILTERS = {
   pair: { type: "STRING", description: "Pair / symbol, jaise 'XAUUSD', 'EURUSD', 'gold', 'silver'. Khaali = saare pair" },
   from: { type: "STRING", description: "Shuru ka din: YYYY-MM-DD, ya 'aaj' / 'kal' / 'parson'. Khaali = aaj" },
   to: { type: "STRING", description: "Aakhri din: YYYY-MM-DD ya 'aaj' / 'kal'. Khaali = from wala din" },
+};
+// v51: trades sirf 7 din rehti hain — usse purane din ka hisaab roz ke saar se
+const SAAR_TOOL = {
+  name: "din_saar",
+  description: "Purane dino (7 din se pehle bhi) ka hisaab roz ke saar se: kul munafa/nuksaan, kitni trade khuli/band, EA-wise aur pair-wise munafa, jeet/haar. Hafte/mahine/kisi tareekh ka profit ya trades poochhe aur din 7 din se purana ho to yeh bulao (trade_data sirf pichhle 7 din ki trades jaanta hai). Cycle-wise byora purane din ka nahi milta.",
+  parameters: { type: "OBJECT", properties: { from: DATA_FILTERS.from, to: DATA_FILTERS.to, pair: DATA_FILTERS.pair, ea: DATA_FILTERS.ea } },
 };
 const NEWS_TOOL = {
   name: "khabar_dhundo",
@@ -274,6 +283,10 @@ export class MonitorHub extends Agent<Env> {
       volume REAL, price REAL, profit REAL, swap REAL, commission REAL, magic INTEGER, comment TEXT,
       position_id INTEGER, PRIMARY KEY (account, ticket))`;
     this.sql`CREATE INDEX IF NOT EXISTS trades_day ON trades(day)`;
+    // v51: samay / position / EA ke index — poori table padhe bina sahi lines (Cloudflare "rows read" bachat)
+    this.sql`CREATE INDEX IF NOT EXISTS trades_ts ON trades(ts)`;
+    this.sql`CREATE INDEX IF NOT EXISTS trades_pos ON trades(account, position_id)`;
+    this.sql`CREATE INDEX IF NOT EXISTS trades_ems ON trades(account, magic, symbol, ts)`;
     this.sql`CREATE TABLE IF NOT EXISTS floats (account TEXT, ts INTEGER, day TEXT, floating REAL, equity REAL, balance REAL)`;
     this.sql`CREATE INDEX IF NOT EXISTS floats_day ON floats(day)`;
     this.sql`CREATE INDEX IF NOT EXISTS floats_acc_ts ON floats(account, ts)`; // cycle ka drawdown jaldi nikalne ke liye
@@ -298,6 +311,7 @@ export class MonitorHub extends Agent<Env> {
       "ALTER TABLE accounts ADD COLUMN health_alerted INTEGER DEFAULT 0",
       "ALTER TABLE trades ADD COLUMN req_price REAL",
       "ALTER TABLE trades ADD COLUMN order_type INTEGER",
+      "ALTER TABLE accounts ADD COLUMN rver INTEGER DEFAULT 0", // v51: Reporter ka version (29+ = khuli line wala)
     ]) { try { this.ctx.storage.sql.exec(q); } catch { /* column pehle se hai */ } }
     this.sql`CREATE TABLE IF NOT EXISTS charts (account TEXT, file TEXT, symbol TEXT, expert TEXT, period TEXT, inputs TEXT, mtime INTEGER, ts INTEGER, PRIMARY KEY (account, file))`;
     this.sql`CREATE TABLE IF NOT EXISTS spread_hour (account TEXT, symbol TEXT, hour INTEGER, n INTEGER, sum REAL, max INTEGER, PRIMARY KEY (account, symbol, hour))`;
@@ -306,13 +320,20 @@ export class MonitorHub extends Agent<Env> {
     this.sql`CREATE TABLE IF NOT EXISTS prices (sym TEXT, minute INTEGER, bid REAL, PRIMARY KEY (sym, minute))`;
     this.sql`CREATE TABLE IF NOT EXISTS econ_moves (title TEXT, ts INTEGER, sym TEXT, points REAL, PRIMARY KEY (title, ts, sym))`;
 
-    // Har minute: data ruka / MT5 band check. Roz raat: saar + safai.
-    await this.scheduleEvery(60, "minuteCheck");
-    await this.scheduleEvery(15 * 60, "dailyCheck");
-    // Har 10 min: nayi badi khabar / aankda (sirf jab koi app khuli ho)
-    await this.scheduleEvery(10 * 60, "newsCheck");
-    // Har 2 min: aankde (CPI, NFP…) ka asli number aaya to turant
-    await this.scheduleEvery(120, "calCheck");
+    // v51: timer kam (har timer bhi Cloudflare request ginta hai). Trade/khatra ke alert Reporter se turant aate hain.
+    const want: Record<string, number> = { minuteCheck: 300, dailyCheck: 3600, newsCheck: 900, calCheck: 300 };
+    try {
+      for (const sc of (await this.listSchedules()) as Array<{ id: string; callback: string; type: string; intervalSeconds?: number }>) {
+        if (sc.type === "interval" && want[sc.callback] && sc.intervalSeconds !== want[sc.callback]) await this.cancelSchedule(sc.id); // purana (60/120/600/900 sec) hatao
+      }
+    } catch (e) { console.log("schedule cleanup", String(e)); }
+    // Har 5 min: data ruka / MT5 band / EA ki nigrani. Har ghante: din badla ho to saar + safai.
+    await this.scheduleEvery(want.minuteCheck, "minuteCheck");
+    await this.scheduleEvery(want.dailyCheck, "dailyCheck");
+    // Har 15 min: nayi badi khabar / aankda (sirf jab koi app khuli ho)
+    await this.scheduleEvery(want.newsCheck, "newsCheck");
+    // Har 5 min: aankde (CPI, NFP…) ka asli number aaya to
+    await this.scheduleEvery(want.calCheck, "calCheck");
   }
 
   // ---------- Chhote madadgar ----------
@@ -374,14 +395,39 @@ export class MonitorHub extends Agent<Env> {
     }
   }
   private all(msg: unknown) {
-    this.broadcast(JSON.stringify(msg));
+    const j = JSON.stringify(msg);
+    for (const c of this.getConnections()) if (!this.isRep(c)) { try { c.send(j); } catch { /* */ } } // v51: Reporter ki line par app ke sandesh nahi
+  }
+  // ---------- v51: Reporter ki khuli line (WebSocket) ----------
+  getConnectionTags(_c: Connection, ctx: ConnectionContext): string[] {
+    return ctx.request.headers.get("x-naina-role") === "reporter" ? ["reporter"] : ["app"];
+  }
+  private isRep(c: Connection): boolean { return (c.state as { role?: string } | null)?.role === "reporter"; }
+  private appCount(exceptId = ""): number { let n = 0; for (const c of this.getConnections()) if (!this.isRep(c) && c.id !== exceptId) n++; return n; }
+  private toReporters(msg: unknown) { const j = JSON.stringify(msg); for (const c of this.getConnections()) if (this.isRep(c)) { try { c.send(j); } catch { /* */ } } }
+  /** Reporter ko hadein: inke paar hote hi woh turant bheje (margin, floating, log ke shabd, log khamoshi) */
+  private reporterCfg() {
+    const s = this.settings();
+    const fl: Record<string, number> = {};
+    for (const r of this.accountRows()) fl[String(r.id)] = Number(s.floatLimits[String(r.id)] ?? s.floatLimit) || 0;
+    return { liveSec: 300, floatLimit: Number(s.floatLimit) || 0, floatLimits: fl, keywords: s.logKeywords, logSilenceMin: s.logSilenceMin,
+      marginBands: [1000, 500, 300, 200, 150, 120, 100, 80, 60, 50], floatStepPct: 5 };
+  }
+  private repState(rid: string): { up: boolean; ts: number } {
+    try { return JSON.parse(this.kvGet("rws:" + rid) || "null") || { up: false, ts: 0 }; } catch { return { up: false, ts: 0 }; }
+  }
+  /** Reporter 29+: data band tabhi jab line kati ho (app band ho to baar-baar data aata hi nahi — wo theek hai) */
+  private repSilent(r: Row, now: number, minSec: number): boolean {
+    if (Number(r.rver || 0) < 29) return now - Number(r.last_seen || 0) > minSec;
+    const st = this.repState(String(r.reporter || ""));
+    return !st.up && now - st.ts > minSec;
   }
 
   private addAlert(account: string, kind: string, akey: string, text: string, detail = ""): Alert {
     const ts = Math.floor(Date.now() / 1000);
     // Admin ne is tarah ke alert ka tick hataya ho to alert banta hi nahi
     const fk = ({ open: "a_open", close: "a_close", error: "a_error", float: "a_float", mt5: "a_mt5", keyword: "a_keyword",
-      stopout: "a_stopout", news_risk: "a_news", ea: "a_eaunusual", setdiff: "a_setdiff", health: "a_health" } as Record<string, string>)[kind];
+      stopout: "a_stopout", news_risk: "a_news", ea: "a_eaunusual", setdiff: "a_setdiff", health: "a_health", cycle: "a_cycle" } as Record<string, string>)[kind];
     if (fk && !this.feat(fk)) return { id: 0, ts, account, kind, text, detail };
     const day = this.dayOf(ts);
     this.sql`INSERT INTO alerts (ts, day, account, kind, akey, text, detail) VALUES (${ts}, ${day}, ${account}, ${kind}, ${akey}, ${text}, ${detail})`;
@@ -391,8 +437,13 @@ export class MonitorHub extends Agent<Env> {
     return a;
   }
 
+  // v51: account ki live halat har 10 sec MEMORY mein; database mein 5 min mein ek baar (ya badi badli par) — likhna kam
+  private accMem = new Map<string, Row>();
+  private accSaved = new Map<string, number>();
+  private withMem(r: Row): Row { const m = this.accMem.get(String(r.id)); return m ? { ...r, ...m } : r; }
+  private accRow(id: string): Row | undefined { const r = this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0]; return r ? this.withMem(r) : undefined; }
   private accountRows(): Row[] {
-    return this.sql<Row>`SELECT * FROM accounts ORDER BY id`;
+    return this.sql<Row>`SELECT * FROM accounts ORDER BY id`.map((r) => this.withMem(r));
   }
   private accountView(r: Row) {
     const s = this.settings();
@@ -472,17 +523,23 @@ export class MonitorHub extends Agent<Env> {
         return Response.json({ ok: false, error: "galat JSON" }, { status: 400 });
       }
       if (!body || !Array.isArray(body.terminals)) return Response.json({ ok: false, error: "terminals nahi mile" }, { status: 400 });
-      if (body.batch) {
-        const key = `batches:${body.reporter?.id || ""}`;
-        const seen = JSON.parse(this.kvGet(key) || "[]") as string[];
-        if (seen.includes(body.batch)) return Response.json({ ok: true, version: VERSION, duplicate: true, accepted: 0 });
-        seen.push(body.batch);
-        this.kvSet(key, JSON.stringify(seen.slice(-50)));
-      }
-      const res = this.ingest(body);
-      return Response.json({ ok: true, version: VERSION, ...res });
+      const res = this.acceptIngest(body);
+      return Response.json(res, { status: res.ok ? 200 : 400 });
     }
     return new Response("Not found", { status: 404 });
+  }
+
+  /** HTTP ya Reporter ki line — dono ka ek hi rasta (batch dobara aaye to dobara na gino) */
+  private acceptIngest(body: IngestBody): Record<string, unknown> & { ok: boolean } {
+    if (!body || !Array.isArray(body.terminals)) return { ok: false, error: "terminals nahi mile" };
+    if (body.batch) {
+      const key = `batches:${body.reporter?.id || ""}`;
+      const seen = JSON.parse(this.kvGet(key) || "[]") as string[];
+      if (seen.includes(body.batch)) return { ok: true, version: VERSION, duplicate: true, accepted: 0 };
+      seen.push(body.batch);
+      this.kvSet(key, JSON.stringify(seen.slice(-50)));
+    }
+    return { ok: true, version: VERSION, ...this.ingest(body) };
   }
 
   private ingest(body: IngestBody) {
@@ -496,10 +553,24 @@ export class MonitorHub extends Agent<Env> {
         continue;
       }
       const id = `${t.account.login}@${t.account.server}`;
-      const prev = this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0];
+      const prev = this.accRow(id);
       const live = t.live;
       const positions = live ? JSON.stringify(live.positions || []) : prev?.positions ?? "[]";
-      this.sql`INSERT INTO accounts (id, login, server, name, currency, company, terminal_id, reporter, host, last_seen, last_log,
+      // v51: database mein tabhi likho jab naya account ho, 1 min ho gaya ho, ya kuch bada badla (purana Reporter har 5 sec bhejta hai) (MT5 chalu/band, judaav, AutoTrading, khuli trades ki ginti)
+      const dbHas = !!this.sql<{ x: number }>`SELECT 1 AS x FROM accounts WHERE id = ${id}`.length;
+      const posCount = (v: unknown) => { try { return (JSON.parse(String(v || "[]")) as unknown[]).length; } catch { return -1; } };
+      const bigChange = !prev || Number(prev.running) !== (t.terminal.running ? 1 : 0) || Number(prev.connected) !== (t.terminal.connected ? 1 : 0)
+        || Number(prev.trade_allowed) !== (t.terminal.trade_allowed ? 1 : 0) || posCount(prev.positions) !== posCount(positions);
+      const persist = !dbHas || bigChange || now - (this.accSaved.get(id) || 0) >= 60;
+      const memRow: Row = {
+        name: t.account.name ?? "", currency: t.account.currency ?? "", company: t.account.company ?? "", terminal_id: t.terminal.id,
+        reporter: body.reporter.id, host: body.reporter.host, last_seen: now,
+        running: t.terminal.running ? 1 : 0, connected: t.terminal.connected ? 1 : 0, trade_allowed: t.terminal.trade_allowed ? 1 : 0,
+        balance: live?.balance ?? prev?.balance ?? 0, equity: live?.equity ?? prev?.equity ?? 0, floating: live?.profit ?? prev?.floating ?? 0,
+        margin: live?.margin ?? prev?.margin ?? 0, margin_level: live?.margin_level ?? prev?.margin_level ?? 0, positions,
+        orders_count: live?.orders_count ?? prev?.orders_count ?? 0, last_log: prev?.last_log ?? now,
+      } as Row;
+      if (persist) this.sql`INSERT INTO accounts (id, login, server, name, currency, company, terminal_id, reporter, host, last_seen, last_log,
           running, connected, trade_allowed, balance, equity, floating, margin, margin_level, positions, orders_count)
         VALUES (${id}, ${t.account.login}, ${t.account.server}, ${t.account.name ?? ""}, ${t.account.currency ?? ""}, ${t.account.company ?? ""},
           ${t.terminal.id}, ${body.reporter.id}, ${body.reporter.host}, ${now}, ${prev?.last_log ?? now},
@@ -511,6 +582,9 @@ export class MonitorHub extends Agent<Env> {
           running = excluded.running, connected = excluded.connected, trade_allowed = excluded.trade_allowed,
           balance = excluded.balance, equity = excluded.equity, floating = excluded.floating, margin = excluded.margin,
           margin_level = excluded.margin_level, positions = excluded.positions, orders_count = excluded.orders_count`;
+      memRow.rver = Number(body.reporter?.version) || 0;
+      if (persist) { this.sql`UPDATE accounts SET last_log = ${Number(memRow.last_log) || now}, rver = ${Number(memRow.rver)} WHERE id = ${id}`; this.accSaved.set(id, now); }
+      this.accMem.set(id, memRow);
 
       // v30: stop-out ki had, pending orders, har pair (v26 Reporter) — purana Reporter ho to pehle wala rehta hai
       const prevExt = this.extOf(prev);
@@ -523,10 +597,11 @@ export class MonitorHub extends Agent<Env> {
           symbols: Array.isArray(live.symbols) ? live.symbols.slice(0, 20) : prevExt.symbols || [],
           ts: now,
         };
-        this.sql`UPDATE accounts SET ext = ${JSON.stringify(ext)} WHERE id = ${id}`;
+        const extJ = JSON.stringify(ext);
+        if (persist) this.sql`UPDATE accounts SET ext = ${extJ} WHERE id = ${id}`;
+        memRow.ext = extJ; this.accMem.set(id, memRow);
         if (Array.isArray(live.symbols) && live.symbols.length) this.symbolTrack(id, live.symbols, prevExt, now);
       }
-      if (prev && Number(prev.connected) === 1 && !t.terminal.connected) this.brokerEvent(id, "", "disconnect", 0, "");
       if (t.charts && Array.isArray(t.charts.list)) this.chartsSave(id, t.charts.list, now);
 
       // Data wapas aaya to "data ruka" waala nishaan hatao
@@ -536,12 +611,19 @@ export class MonitorHub extends Agent<Env> {
       }
       this.connectionChecks(id, t, prev, s);
 
-      if (live) {
-        this.sql`INSERT INTO floats (account, ts, day, floating, equity, balance) VALUES (${id}, ${now}, ${this.dayOf(now, s)}, ${live.profit}, ${live.equity}, ${live.balance})`;
-        this.floatCheck(id, live.profit, s);
-      }
-      if (t.deals?.length) this.handleDeals(id, t.deals, s);
+      if (live) this.floatCheck(id, live.profit, s);
+      const newDeals = t.deals?.length ? this.handleDeals(id, t.deals, s, live?.positions) : 0;
+      const fm = (live as { float_min?: number; float_min_ts?: number } | undefined);
+      if (live && fm && typeof fm.float_min === "number") { // Reporter 29: pichhle bhejne se ab tak ka SABSE KAM floating (Reporter ne har 2 sec dekha)
+        const ft = Math.min(now, Math.floor(Number(fm.float_min_ts) || now));
+        this.sql`INSERT INTO floats (account, ts, day, floating, equity, balance) VALUES (${id}, ${ft}, ${this.dayOf(ft, s)}, ${fm.float_min}, ${live.equity}, ${live.balance})`;
+      } else if (live) this.floatTick(id, live, now, newDeals > 0, s);
       if (t.logs?.length) this.handleLogs(id, t.logs, s);
+      // Reporter 29: log khamosh (Reporter ne computer par dekha) — purana minute wala tareeqa iske liye nahi chalta
+      if ((t as { log_silent?: boolean }).log_silent && s.logSilenceMin > 0) {
+        const r = this.sql<Row>`SELECT silence_alerted AS sa FROM accounts WHERE id = ${id}`[0];
+        if (r && !Number(r.sa)) { this.sql`UPDATE accounts SET silence_alerted = 1 WHERE id = ${id}`; this.addAlert(id, "mt5", "log_silence", `${this.accName(id, s)}: no new log line for ${s.logSilenceMin} minutes`); }
+      }
       try { this.riskCheck(id, s); } catch (e) { console.log("riskCheck", String(e)); }
       if (t.presets?.length) {
         for (const p of t.presets) {
@@ -550,8 +632,8 @@ export class MonitorHub extends Agent<Env> {
         }
       }
       accepted++;
-      const row = this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0];
-      if (this.feat("live")) this.all({ t: "account", account: this.accountView(row) });
+      const row = this.accRow(id);
+      if (row && this.feat("live")) this.all({ t: "account", account: this.accountView(row) });
     }
     return { accepted };
   }
@@ -562,12 +644,14 @@ export class MonitorHub extends Agent<Env> {
     if (!r) return;
     const id = String(r.id);
     this.sql`UPDATE accounts SET running = ${t.terminal.running ? 1 : 0}, connected = 0, last_seen = ${now} WHERE id = ${id}`;
+    const mem = this.accMem.get(id); // v51: memory wali halat bhi (warna purana "chalu" database ko dhak deta)
+    if (mem) { mem.running = t.terminal.running ? 1 : 0; mem.connected = 0; mem.last_seen = now; }
     if (!t.terminal.running && !Number(r.down_alerted)) {
       this.sql`UPDATE accounts SET down_alerted = 1 WHERE id = ${id}`;
       if (s.alertMt5) this.addAlert(id, "mt5", "down", `Warning! ${this.accName(id, s)}: MT5 has stopped`, t.terminal.path);
     }
-    const row = this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0];
-    if (this.feat("live")) this.all({ t: "account", account: this.accountView(row) });
+    const row = this.accRow(id);
+    if (row && this.feat("live")) this.all({ t: "account", account: this.accountView(row) });
   }
 
   /** Broker connection aur AutoTrading ki haalat badle to alert (har badlav par ek baar) */
@@ -611,10 +695,24 @@ export class MonitorHub extends Agent<Env> {
     return s.magicNames[String(magic)] || (magic ? `magic ${magic}` : "haath se");
   }
 
-  private handleDeals(id: string, deals: InDeal[], s: Settings) {
+  /** v51: floating ka itihaas — har 10 sec nahi; 30 min (ya nayi trade aane par) ek line, us samay ka SABSE KAM floating (drawdown sahi rahe) */
+  private fWin = new Map<string, { start: number; min: number; minTs: number; eq: number; bal: number }>();
+  private floatTick(id: string, live: { profit: number; equity: number; balance: number }, now: number, flushNow: boolean, s: Settings) {
+    let w = this.fWin.get(id);
+    if (w && (flushNow || now - w.start >= 1800)) {
+      this.sql`INSERT INTO floats (account, ts, day, floating, equity, balance) VALUES (${id}, ${w.minTs}, ${this.dayOf(w.minTs, s)}, ${w.min}, ${w.eq}, ${w.bal})`;
+      w = undefined;
+    }
+    const f = Number(live.profit) || 0;
+    if (!w) w = { start: now, min: f, minTs: now, eq: Number(live.equity) || 0, bal: Number(live.balance) || 0 };
+    else if (f < w.min) { w.min = f; w.minTs = now; w.eq = Number(live.equity) || 0; w.bal = Number(live.balance) || 0; }
+    this.fWin.set(id, w);
+  }
+  private handleDeals(id: string, deals: InDeal[], s: Settings, livePos?: Array<{ ticket?: number; symbol?: string; magic?: number; volume?: number }>): number {
     const name = this.accName(id, s);
     const opens: InDeal[] = [];
     const closes: InDeal[] = [];
+    const lateDays = new Set<string>();
     for (const d of deals) {
       if (d.type !== 0 && d.type !== 1) continue; // balance/credit waghera chhodo
       const exists = this.sql`SELECT 1 FROM trades WHERE account = ${id} AND ticket = ${d.ticket}`;
@@ -625,8 +723,14 @@ export class MonitorHub extends Agent<Env> {
         VALUES (${id}, ${d.ticket}, ${d.time}, ${this.dayOf(d.time, s)}, ${d.symbol}, ${side}, ${entry}, ${d.volume}, ${d.price},
           ${d.profit}, ${d.swap}, ${d.commission}, ${d.magic}, ${d.comment || ""}, ${d.position_id}, ${Number(d.req_price) || 0}, ${d.order_type ?? -1})`;
       this.dealsDirty = true;
+      const dday = this.dayOf(d.time, s);
+      if (dday < this.dayOf(Math.floor(Date.now() / 1000), s)) lateDays.add(dday); // pichhle din ki der se aayi trade -> us din ka saar dobara
       if (entry === "in") opens.push(d);
       else closes.push(d);
+    }
+    if (lateDays.size) {
+      let redo: string[] = []; try { redo = JSON.parse(this.kvGet("sum_redo") || "[]"); } catch { /* */ }
+      this.kvSet("sum_redo", JSON.stringify([...new Set([...redo, ...lateDays])].slice(-20)));
     }
     // Lagi hui trades
     if (s.alertTradeOpen && opens.length) {
@@ -653,10 +757,36 @@ export class MonitorHub extends Agent<Env> {
           // Band karne wala deal ulta hota hai: Sell deal = Buy trade band hui
           const side = d.type === 1 ? "Buy" : "Sell";
           const tag = d.comment ? ` (${d.comment})` : "";
-          this.addAlert(id, "close", "close", `${name}: ${side}${tag} closed, lot ${d.volume}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
+          // v51: partial close — position ka kuch lot abhi bhi khula
+          const pv = this.sql<Row>`SELECT SUM(CASE WHEN entry = 'in' THEN volume ELSE 0 END) AS vin, SUM(CASE WHEN entry != 'in' THEN volume ELSE 0 END) AS vout FROM trades WHERE account = ${id} AND position_id = ${d.position_id}`[0];
+          const vin = Number(pv?.vin) || 0, vout = Number(pv?.vout) || 0;
+          const stillOpen = vin > 0 ? vout + 1e-9 < vin : !!(livePos || []).some((p) => Number(p.ticket) === Number(d.position_id));
+          if (stillOpen) {
+            const left = vin > 0 ? ` (${round2(vin - vout)} of ${round2(vin)} still open)` : " (rest still open)";
+            this.addAlert(id, "close", "partial", `${name}: ${side}${tag} partially closed, lot ${d.volume}${left}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
+          } else this.addAlert(id, "close", "close", `${name}: ${side}${tag} closed, lot ${d.volume}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
         }
       }
     }
+    // v51: cycle band — is EA (magic) + pair ki koi trade khuli nahi bachi
+    if (closes.length && Array.isArray(livePos) && this.feat("a_cycle")) {
+      const keys = new Map<string, InDeal>();
+      for (const d of closes) keys.set(`${d.magic}|${d.symbol}`, d);
+      for (const d of keys.values()) {
+        if (livePos.some((p) => Number(p.magic) === Number(d.magic) && String(p.symbol) === String(d.symbol))) continue; // abhi bhi khuli — cycle chal rahi
+        try {
+          const nowS = Math.floor(Date.now() / 1000);
+          const rows = this.sql<Row>`SELECT * FROM trades WHERE account = ${id} AND magic = ${d.magic} AND symbol = ${d.symbol} AND ts >= ${nowS - KEEP_DAYS * 86400} ORDER BY ts` as unknown as DealRow[];
+          const cs = computeCycles(rows, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), nowS).filter((c) => c.end !== null);
+          const c = cs[cs.length - 1];
+          if (!c || nowS - (c.end as number) > 3600) continue;
+          const mins = Math.max(1, Math.round(c.minutes));
+          const dur = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+          this.addAlert(id, "cycle", `${d.magic}|${d.symbol}`, `${name}: ${c.ea} ${c.symbol} cycle closed — ${c.entries} step${c.entries === 1 ? "" : "s"}, ${dur}, biggest lot ${c.biggestLot}, ${fmtMoney(c.pnl)}${c.partial ? " (start data missing)" : ""}`, c.ea);
+        } catch (e) { console.log("cycleAlert", String(e)); }
+      }
+    }
+    return opens.length + closes.length;
   }
 
   private handleLogs(id: string, logs: NonNullable<InTerminal["logs"]>, s: Settings) {
@@ -666,15 +796,18 @@ export class MonitorHub extends Agent<Env> {
     for (const l of logs) {
       const ts = l.ts || now;
       last = Math.max(last, ts);
-      this.sql`INSERT INTO logs (account, ts, day, src, line) VALUES (${id}, ${ts}, ${this.dayOf(ts, s)}, ${l.src}, ${l.line})`;
       const err = detectError(l.line);
+      const kw = s.logKeywords.length ? s.logKeywords.find((k) => k && l.line.toUpperCase().includes(k.toUpperCase())) : undefined;
+      // v51: sirf kaam ki lines jama (error / khaas shabd) — baaki log MT5 mein hai hi
+      if (err || kw) this.sql`INSERT INTO logs (account, ts, day, src, line) VALUES (${id}, ${ts}, ${this.dayOf(ts, s)}, ${l.src}, ${l.line})`;
       if (err) this.errorAlert(id, name, err.key, err.meaning, l.line, s);
-      if (s.alertKeyword && s.logKeywords.length) {
-        const kw = s.logKeywords.find((k) => k && l.line.toUpperCase().includes(k.toUpperCase()));
-        if (kw) this.addAlert(id, "keyword", kw, `${name}: log shows "${kw}"`, l.line.slice(0, 300));
-      }
+      if (kw && s.alertKeyword) this.addAlert(id, "keyword", kw, `${name}: log shows "${kw}"`, l.line.slice(0, 300));
     }
-    if (last) this.sql`UPDATE accounts SET last_log = ${last}, silence_alerted = 0 WHERE id = ${id}`;
+    if (last) {
+      const m = this.accMem.get(id); if (m) m.last_log = last; // v51: memory mein (har baar database nahi)
+      const r = this.sql<Row>`SELECT silence_alerted AS sa FROM accounts WHERE id = ${id}`[0];
+      if (r && Number(r.sa)) this.sql`UPDATE accounts SET last_log = ${last}, silence_alerted = 0 WHERE id = ${id}`;
+    }
   }
 
   /** Ek hi error baar baar aaye to errRepeatSec mein ek baar bolo, ginti ke saath */
@@ -701,14 +834,14 @@ export class MonitorHub extends Agent<Env> {
     if (s.alertMt5) for (const r of this.accountRows()) {
       const id = String(r.id);
       const name = this.accName(id, s);
-      if (!Number(r.down_alerted) && now - Number(r.last_seen || 0) > s.silentMin * 60) {
+      if (!Number(r.down_alerted) && this.repSilent(r, now, s.silentMin * 60)) {
         this.sql`UPDATE accounts SET down_alerted = 1 WHERE id = ${id}`;
         this.addAlert(id, "mt5", "silent", `Warning! ${name}: no data for ${s.silentMin} minutes. Check the VPS or the reporter app`);
       }
       // Log khamoshi: sirf hafte ke kaam ke dino mein (Shanivaar/Itvaar market band)
       const wd = new Date((now + s.tzOffsetMin * 60) * 1000).getUTCDay();
       const weekday = wd >= 1 && wd <= 5;
-      if (s.logSilenceMin > 0 && weekday && Number(r.running) && !Number(r.silence_alerted)
+      if (s.logSilenceMin > 0 && weekday && Number(r.running) && !Number(r.silence_alerted) && Number(r.rver || 0) < 29
           && now - Number(r.last_log || now) > s.logSilenceMin * 60) {
         this.sql`UPDATE accounts SET silence_alerted = 1 WHERE id = ${id}`;
         this.addAlert(id, "mt5", "log_silence", `${name}: no new log line for ${s.logSilenceMin} minutes`);
@@ -720,55 +853,52 @@ export class MonitorHub extends Agent<Env> {
 
   // ---------- Roz ka saar + safai ----------
   async dailyCheck() {
+    // v51: har 15 min sirf chhoti jaanch. Asli kaam din badalne par EK baar (kal ka saar + safai), aur der se aayi trades wale din ka saar dobara
     const s = this.settings();
     const now = Math.floor(Date.now() / 1000);
     const today = this.dayOf(now, s);
-    // Jin dino ka saar nahi bana (aaj ko chhod kar), unka banao
-    const days = this.sql<{ day: string }>`
-      SELECT DISTINCT day FROM (SELECT day FROM floats UNION SELECT day FROM trades UNION SELECT day FROM logs UNION SELECT day FROM alerts)
-      WHERE day < ${today} ORDER BY day`;
-    for (const { day } of days) {
+    let redo: string[] = [];
+    try { redo = JSON.parse(this.kvGet("sum_redo") || "[]"); } catch { redo = []; }
+    const last = this.kvGet("sum_day") || "";
+    if (last === today && !redo.length) return;
+    const minus = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") - n * 86400000).toISOString().slice(0, 10);
+    const days = new Map<string, boolean>(); // din -> dobara banana hai?
+    for (const d of redo) if (d < today) days.set(d, true);
+    if (!last) { // v51: pehli baar (deploy ke baad) — jitne din ki trades hain sabka saar naye pair-wise tareeqe se dobara, PHIR safai (purani trades mitne se pehle)
+      for (const r of this.sql<{ day: string }>`SELECT DISTINCT day FROM trades WHERE day < ${today}`) days.set(String(r.day), true);
+    }
+    if (last !== today) for (let n = 1; n <= KEEP_DAYS; n++) { const d = minus(today, n); if (last && d < last) break; if (!days.has(d)) days.set(d, false); }
+    for (const [day, force] of [...days.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
       for (const r of this.accountRows()) {
         const id = String(r.id);
-        const have = this.sql`SELECT 1 FROM summaries WHERE day = ${day} AND account = ${id}`;
-        if (have.length) continue;
+        if (!force && this.sql`SELECT 1 FROM summaries WHERE day = ${day} AND account = ${id}`.length) continue;
         const data = this.buildSummary(id, day);
         if (!data.hasData) continue;
-        this.sql`INSERT INTO summaries (day, account, data) VALUES (${day}, ${id}, ${JSON.stringify(data)})`;
+        this.sql`INSERT OR REPLACE INTO summaries (day, account, data) VALUES (${day}, ${id}, ${JSON.stringify(data)})`;
         if (this.feat("report")) this.all({ t: "summary", day, account: id, data });
       }
     }
-    this.cleanup(today, s);
+    this.kvSet("sum_redo", "[]");
+    if (last !== today) { this.cleanup(today, s); this.kvSet("sum_day", today); }
   }
 
-  /** Kachcha data hatao: sirf un dino ka jinka saar ban chuka. Trades kabhi nahi hatti. */
-  private cleanup(today: string, s: Settings) {
-    const cutoff = new Date(Date.parse(today + "T00:00:00Z") - s.rawKeepDays * 86400000).toISOString().slice(0, 10);
-    this.sql`DELETE FROM floats WHERE day < ${cutoff} AND day IN (SELECT day FROM summaries)`;
-    this.sql`DELETE FROM logs WHERE day < ${cutoff} AND day IN (SELECT day FROM summaries)`;
-    // Database bharne lage to purane (saar bane hue) dino ka kachcha data pehle hatao
-    const sizeMB = () => this.ctx.storage.sql.databaseSize / 1e6;
-    let guard = 0;
-    while (sizeMB() > s.dbSoftLimitMB && guard++ < 30) {
-      const oldest = this.sql<{ day: string }>`
-        SELECT day FROM (SELECT day FROM logs UNION SELECT day FROM floats) WHERE day IN (SELECT day FROM summaries) ORDER BY day LIMIT 1`;
-      if (!oldest.length) break;
-      this.sql`DELETE FROM logs WHERE day = ${oldest[0].day}`;
-      this.sql`DELETE FROM floats WHERE day = ${oldest[0].day}`;
-    }
-    // Purane alerts (90 din) aur bahut purani chat (500 se zyada) hatao
-    const alertCut = new Date(Date.parse(today + "T00:00:00Z") - 90 * 86400000).toISOString().slice(0, 10);
-    this.sql`DELETE FROM alerts WHERE day < ${alertCut}`;
-    // Baat-cheet 30 din tak (sudhaar ke liye), aur suraksha ke liye zyada se zyada 5000 line
-    this.sql`DELETE FROM chat WHERE ts < ${Date.now() - 30 * 86400 * 1000}`; // chat.ts milli-second mein
-    this.sql`DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 5000)`;
-    // v38: purane trades hatao (free-tier "rows read" bachane ke liye table chhoti rahe)
-    this.sql`DELETE FROM trades WHERE ts < ${Math.floor(Date.now() / 1000) - 45 * 86400}`;
-    this.sql`DELETE FROM trades WHERE id NOT IN (SELECT id FROM trades ORDER BY id DESC LIMIT 40000)`;
-    // v30: broker ki nigrani 35 din, bhav (news ke asar ke liye) 2 din
+  /** v51: Kachcha data sirf KEEP_DAYS (7) din + ginti ki had (pehle jo poora ho). Din ka saar kabhi nahi hatta. Din mein ek baar chalta hai */
+  private cleanup(today: string, _s: Settings) {
     const nowS = Math.floor(Date.now() / 1000);
-    this.sql`DELETE FROM spread_hour WHERE hour < ${nowS - 35 * 86400}`;
-    this.sql`DELETE FROM broker_events WHERE ts < ${nowS - 35 * 86400}`;
+    const cutDay = new Date(Date.parse(today + "T00:00:00Z") - KEEP_DAYS * 86400000).toISOString().slice(0, 10);
+    this.sql`DELETE FROM trades WHERE ts < ${nowS - KEEP_DAYS * 86400}`;
+    this.sql`DELETE FROM trades WHERE rowid NOT IN (SELECT rowid FROM trades ORDER BY ts DESC LIMIT 20000)`;
+    this.sql`DELETE FROM floats WHERE day < ${cutDay}`;
+    this.sql`DELETE FROM logs WHERE day < ${cutDay}`;
+    this.sql`DELETE FROM logs WHERE id NOT IN (SELECT id FROM logs ORDER BY id DESC LIMIT 20000)`;
+    this.sql`DELETE FROM alerts WHERE day < ${cutDay}`;
+    this.sql`DELETE FROM alerts WHERE id NOT IN (SELECT id FROM alerts ORDER BY id DESC LIMIT 2000)`;
+    // Baat-cheet 30 din tak (sudhaar ke liye), aur zyada se zyada 5000 line
+    this.sql`DELETE FROM chat WHERE ts < ${Date.now() - 30 * 86400 * 1000}`;
+    this.sql`DELETE FROM chat WHERE id NOT IN (SELECT id FROM chat ORDER BY id DESC LIMIT 5000)`;
+    // Broker ki nigrani band (v51) — purana data hatao; bhav (news ke asar ke liye) 2 din
+    this.sql`DELETE FROM spread_hour`;
+    this.sql`DELETE FROM broker_events`;
     this.sql`DELETE FROM prices WHERE minute < ${nowS - 2 * 86400}`;
     this.sql`DELETE FROM econ_moves WHERE ts < ${nowS - 400 * 86400}`;
   }
@@ -800,6 +930,21 @@ export class MonitorHub extends Agent<Env> {
       else { byMagic[m].closes++; byMagic[m].realized += Number(x.profit) + Number(x.swap) + Number(x.commission); }
     }
     for (const k of Object.keys(byMagic)) byMagic[k].realized = round2(byMagic[k].realized);
+    // v51: pair-wise saar (7 din baad trades mit jaati hain — purane din ka pair hisaab isi se)
+    type PairSum = { opens: number; closes: number; buys: number; sells: number; wins: number; losses: number; realized: number; bestWin: number; worstLoss: number; lots: number; eas: string[] };
+    const bySymbol: Record<string, PairSum> = {};
+    let wins = 0, losses = 0;
+    for (const x of t) {
+      const sym = symBase(String(x.symbol || "")) || String(x.symbol || "?");
+      const b = (bySymbol[sym] ||= { opens: 0, closes: 0, buys: 0, sells: 0, wins: 0, losses: 0, realized: 0, bestWin: 0, worstLoss: 0, lots: 0, eas: [] });
+      const ea = this.magicName(Number(x.magic), s);
+      if (!b.eas.includes(ea)) b.eas.push(ea);
+      if (x.entry === "in") { b.opens++; if (x.side === "Buy") b.buys++; else b.sells++; b.lots += Number(x.volume) || 0; continue; }
+      const pl = Number(x.profit) + Number(x.swap) + Number(x.commission);
+      b.closes++; b.realized += pl;
+      if (pl > 0) { b.wins++; wins++; b.bestWin = Math.max(b.bestWin, pl); } else if (pl < 0) { b.losses++; losses++; b.worstLoss = Math.min(b.worstLoss, pl); }
+    }
+    for (const b of Object.values(bySymbol)) { b.realized = round2(b.realized); b.bestWin = round2(b.bestWin); b.worstLoss = round2(b.worstLoss); b.lots = round2(b.lots); }
     const lots = opens.map((x) => Number(x.volume));
     return {
       hasData: t.length > 0 || f.length > 0 || errLines.length > 0,
@@ -820,6 +965,7 @@ export class MonitorHub extends Agent<Env> {
       keywordHits, // jaise PPLE ke "NEW CYCLE" ki ginti
       alertCounts: al.map((x) => ({ kind: x.kind, key: x.akey, n: x.n })),
       byStrategy: byMagic,
+      bySymbol, wins, losses,
       logLines: errLines.length,
     };
   }
@@ -830,7 +976,26 @@ export class MonitorHub extends Agent<Env> {
     const h = ctx.request.headers.get("x-naina-plan");
     if (h) { try { this.setPlan(JSON.parse(h)); } catch { /* */ } }
     if (!this.plan().active) { this.send(c, { t: "blocked" }); try { c.close(4003, "band"); } catch { /* */ } return; }
+    if (ctx.request.headers.get("x-naina-role") === "reporter") { // v51: Reporter ki khuli line
+      const rid = (ctx.request.headers.get("x-naina-rid") || "").slice(0, 80);
+      c.setState({ role: "reporter", rid });
+      this.kvSet("rws:" + rid, JSON.stringify({ up: true, ts: Math.floor(Date.now() / 1000) }));
+      this.send(c, { t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() });
+      return;
+    }
     this.sendSnapshot(c);
+    this.toReporters({ t: "send_now" }); // app khuli: Reporter turant taaza data bheje, phir har 5 min
+    this.toReporters({ t: "mode", live: true });
+  }
+
+  async onClose(c: Connection) {
+    if (this.isRep(c)) { // Reporter ki line kati (computer/Reporter band, ya internet) — 5 min ki jaanch mein alert
+      const rid = String((c.state as { rid?: string } | null)?.rid || "");
+      let other = false; for (const x of this.getConnections()) if (x.id !== c.id && this.isRep(x) && (x.state as { rid?: string } | null)?.rid === rid) other = true;
+      if (!other) this.kvSet("rws:" + rid, JSON.stringify({ up: false, ts: Math.floor(Date.now() / 1000) }));
+      return;
+    }
+    if (this.appCount(c.id) === 0) this.toReporters({ t: "mode", live: false }); // koi dekh nahi raha — Reporter chup (sirf trade/khatra par)
   }
 
   private sendSnapshot(c: Connection) {
@@ -860,6 +1025,15 @@ export class MonitorHub extends Agent<Env> {
 
   async onMessage(c: Connection, message: WSMessage) {
     if (typeof message !== "string") return;
+    if (this.isRep(c)) { // v51: Reporter line par data bhejta hai
+      let rm: { t?: string; body?: IngestBody } = {};
+      try { rm = JSON.parse(message); } catch { return; }
+      if (rm.t === "ingest" && rm.body) {
+        const res = this.acceptIngest(rm.body);
+        this.send(c, { t: "ack", batch: rm.body.batch || "", ...res });
+      } else if (rm.t === "hello") this.send(c, { t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() });
+      return;
+    }
     let m: Record<string, unknown>;
     try {
       m = JSON.parse(message);
@@ -927,6 +1101,7 @@ export class MonitorHub extends Agent<Env> {
         const next = sanitizeSettings({ ...cur, ...(m.settings as Partial<Settings>) });
         this.kvSet("settings", JSON.stringify(next));
         this.all({ t: "settings", settings: next });
+        this.toReporters({ t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() }); // v51: nayi hadein Reporter ko
         break;
       }
       case "add_doc": {
@@ -1615,6 +1790,61 @@ export class MonitorHub extends Agent<Env> {
   }
 
   // ---------- Naina ka apna dimaag (auto mode): aam sawal ka jawab bina Gemini (match na ho to null -> Gemini) ----------
+  /**
+   * v51: kisi bhi din-daayre ka hisaab — jin dino ka saar bana hai unka saar se (trades 7 din baad mit jaati hain),
+   * baaki (aaj / abhi saar nahi bana) trades se. Pair + EA dono ek saath purane din ke liye saar mein nahi -> null (Gemini/mana).
+   */
+  private rangeStats(from: string, to: string, pair: string, ea: string): { kulPnl: number; khuli: number; band: number; eaWise: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; note: string; none?: boolean } | null {
+    const s = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s);
+    const minus = (d: string, n: number) => new Date(Date.parse(d + "T00:00:00Z") - n * 86400000).toISOString().slice(0, 10);
+    const plus = (d: string) => new Date(Date.parse(d + "T00:00:00Z") + 86400000).toISOString().slice(0, 10);
+    const tradesFrom = minus(today, KEEP_DAYS - 1); // itne din ki trades poori hain
+    const pairSym = pair === "gold" ? "XAUUSD" : pair === "silver" ? "XAGUSD" : pair ? symBase(pair) : "";
+    const eaQ = ea.toLowerCase();
+    let kulPnl = 0, khuli = 0, band = 0, missingPair = false;
+    const eaMap = new Map<string, { k: string; pnl: number; jeet: number; haar: number; band: number }>();
+    const addEa = (k: string, pnl: number, jeet: number, haar: number, b: number) => {
+      const e = eaMap.get(k) || { k, pnl: 0, jeet: 0, haar: 0, band: 0 };
+      e.pnl += pnl; e.jeet += jeet; e.haar += haar; e.band += b; eaMap.set(k, e);
+    };
+    // 1) Saar wale din
+    const covered = new Set<string>();
+    for (const row of this.sql<Row>`SELECT day, data FROM summaries WHERE day >= ${from} AND day <= ${to}`) {
+      const day = String(row.day);
+      if (day >= today) continue; // aaj ka saar nahi hota
+      covered.add(day);
+      let d: { realized?: number; opens?: number; closes?: number; byStrategy?: Record<string, { opens: number; closes: number; realized: number }>; bySymbol?: Record<string, { opens: number; closes: number; realized: number; wins: number; losses: number }> };
+      try { d = JSON.parse(String(row.data)); } catch { continue; }
+      if (pairSym && ea) return null; // purane din: pair + EA ek saath saar mein nahi
+      if (pairSym) {
+        if (!d.bySymbol) { missingPair = true; continue; }
+        const b = d.bySymbol[pairSym]; if (!b) continue;
+        kulPnl += b.realized; khuli += b.opens; band += b.closes;
+      } else if (eaQ) {
+        for (const [k, v] of Object.entries(d.byStrategy || {})) if (k.toLowerCase().includes(eaQ)) { kulPnl += v.realized; khuli += v.opens; band += v.closes; }
+      } else { kulPnl += Number(d.realized) || 0; khuli += Number(d.opens) || 0; band += Number(d.closes) || 0; }
+      if (!eaQ) for (const [k, v] of Object.entries(d.byStrategy || {})) if (!pairSym) addEa(k, v.realized, 0, 0, v.closes);
+    }
+    // 2) Baaki din (aaj, ya jinka saar abhi nahi bana) — trades se, lagataar tukdon mein
+    let run: string[] = [];
+    const flush = () => {
+      if (!run.length) return;
+      const r = this.dataQuery("trade_data", { from: run[0], to: run[run.length - 1], ...(pair ? { pair } : {}), ...(ea ? { ea } : {}) }) as { kulPnl?: number; khuli?: number; band?: number; eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
+      if (!r.error) { kulPnl += r.kulPnl || 0; khuli += r.khuli || 0; band += r.band || 0; for (const e of r.eaWise || []) addEa(e.k, e.pnl, e.jeet, e.haar, e.band); }
+      run = [];
+    };
+    for (let d = from < tradesFrom ? tradesFrom : from; d <= to && d <= today; d = plus(d)) { if (covered.has(d)) flush(); else run.push(d); }
+    flush();
+    const notes: string[] = [];
+    if (from < tradesFrom) { // purane din jinka saar nahi — data tha hi nahi (ya saar se pehle ka)
+      let gap = false; for (let d = from; d < tradesFrom && d <= to; d = plus(d)) if (!covered.has(d)) { gap = true; break; }
+      if (gap && !covered.size) notes.push("Itne purane din ka hisaab mere paas nahi hai.");
+    }
+    if (missingPair) notes.push("Kuch purane din ka pair-wise hisaab nahi tha — woh din is ginti mein nahi.");
+    const none = !covered.size && to < tradesFrom; // poora daayra saar se pehle ka aur trades bhi nahi
+    return { kulPnl: round2(kulPnl), khuli, band, eaWise: [...eaMap.values()].map((e) => ({ ...e, pnl: round2(e.pnl) })), note: notes.length ? " (" + notes.join(" ") + ")" : "", none };
+  }
+
   private async localAnswer(text: string, _lang: string): Promise<{ text: string } | null> {
     try { return await this.localAnswerInner(text); } catch { return null; } // koi bhi dikkat -> chup se Gemini par
   }
@@ -1642,34 +1872,34 @@ export class MonitorHub extends Agent<Env> {
     const pr = parseRange(q, today);
     const wide = pr === "bad"; // samay ki baat hai par samajh nahi aayi ("1 se 5 tak") -> Gemini (ya Gemini band ho to mana)
     const rg = pr && pr !== "bad" ? pr : { from: today, to: today, label: "Aaj", today: true };
-    let keepNote = "";
-    const oldest = (() => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 44); return d.toISOString().slice(0, 10); })();
-    if (rg.from < oldest) { keepNote = " (Mere paas sirf pichhle 45 din ka data rehta hai — utna hi gina.)"; if (rg.to < oldest) return { text: "Itne purane din ka data mere paas nahi hai — main sirf pichhle 45 din ka data rakhti hoon." }; rg.from = oldest; }
-    const day = rg.from, dayName = rg.label;
+    const dayName = rg.label;
     const vo = this.vocab();
     let pair = vo.syms.find((x) => q.includes(" " + x.toLowerCase() + " ")) || "";
     if (!pair && has("gold", "sona", "सोना")) pair = "gold"; else if (!pair && has("silver", "chandi", "चांदी")) pair = "silver";
     const eaName = vo.eas.find((x) => { const n = this.learnNorm(x); return n.trim().length >= 3 && q.includes(n); }) || "";
-    const flt: Record<string, unknown> = { from: rg.from, to: rg.to, ...(pair ? { pair } : {}), ...(eaName ? { ea: eaName } : {}) };
     const tag = [pair ? (pair === "gold" ? "Gold" : pair === "silver" ? "Silver" : pair) : "", eaName ? eaName + " EA" : ""].filter(Boolean).join(", ");
     const tagS = tag ? ` (${tag})` : "";
 
     // Sabse achha / bura EA (aaj / kal)
     if (has("ea", "strategy") && has("achha", "accha", "best", "badhiya", "top", "sabse", "bura", "kharab", "worst", "ghatiya")) {
       if (wide) return null;
-      const r = this.dataQuery("trade_data", { from: rg.from, to: rg.to, ...(pair ? { pair } : {}) }) as { eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
-      const ea = (r.eaWise || []).filter((e) => e.band > 0).sort((a, b) => b.pnl - a.pnl);
-      if (!ea.length) return { text: `${dayName} kisi EA ki band trade nahi — koi natija nahi.${keepNote}` };
+      const r = this.rangeStats(rg.from, rg.to, pair, "");
+      if (!r) return null;
+      if (r.none) return { text: OLD_NONE };
+      const ea = r.eaWise.filter((e) => e.band > 0).sort((a, b) => b.pnl - a.pnl);
+      if (!ea.length) return { text: `${dayName} kisi EA ki band trade nahi — koi natija nahi.${r.note}` };
       const best = ea[0], worst = ea[ea.length - 1];
-      if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `${dayName} sabse kam: ${worst.k} (${money(worst.pnl)}, ${worst.jeet} jeet ${worst.haar} haar).` };
-      return { text: `${dayName} sabse achha: ${best.k} (${money(best.pnl)}, ${best.jeet} jeet ${best.haar} haar).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") + keepNote };
+      const jh = (e: { jeet: number; haar: number }) => (e.jeet || e.haar ? `, ${e.jeet} jeet ${e.haar} haar` : "");
+      if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `${dayName} sabse kam: ${worst.k} (${money(worst.pnl)}${jh(worst)}).${r.note}` };
+      return { text: `${dayName} sabse achha: ${best.k} (${money(best.pnl)}${jh(best)}).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") + r.note };
     }
     // Aaj ka profit / P&L
     if (has("profit", "munafa", "faida", "pnl", "p n l", "kamaya", "kamai", "nuksan", "nuksaan", "loss", "ghata")) {
       if (wide) return null;
-      const r = this.dataQuery("trade_data", flt) as { kulPnl?: number; khuli?: number; band?: number; error?: string };
-      if (r.error) return null;
-      return { text: `${dayName}${rg.today ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.${keepNote}` };
+      const r = this.rangeStats(rg.from, rg.to, pair, eaName);
+      if (!r) return null;
+      if (r.none) return { text: OLD_NONE };
+      return { text: `${dayName}${rg.today ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl)}. ${r.band} trade band, ${r.khuli} khuli.${r.note}` };
     }
     // v48: Abhi khuli trades (positions) — "abhi kitni trade khuli hain"
     if (has("trade", "trades", "sauda", "saude", "position", "positions") && word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe") && !word("tak", "hui", "huin", "hue", "band", "lagi", "lagin")) { // "abhi tak kitni hui" = ginti, khuli nahi
@@ -1683,9 +1913,10 @@ export class MonitorHub extends Agent<Env> {
     // Aaj kitni trade
     if (has("trade", "trades", "sauda", "saude") && has("kitni", "kitne", "kitna", "count", "ginti", "aaj")) {
       if (wide) return null;
-      const r = this.dataQuery("trade_data", flt) as { khuli?: number; band?: number; error?: string };
-      if (r.error) return null;
-      return { text: `${dayName}${tagS} ${r.khuli || 0} trade khuli aur ${r.band || 0} band hui.${keepNote}` };
+      const r = this.rangeStats(rg.from, rg.to, pair, eaName);
+      if (!r) return null;
+      if (r.none) return { text: OLD_NONE };
+      return { text: `${dayName}${tagS} ${r.khuli} trade khuli aur ${r.band} band hui.${r.note}` };
     }
     // Floating
     if (has("float", "floating")) {
@@ -1802,7 +2033,8 @@ export class MonitorHub extends Agent<Env> {
     if (tool === "trade_data") {
       const rows = this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE account IN (${ph}) AND ts BETWEEN ? AND ? ORDER BY ts LIMIT 20000`, ...accs, fromTs, toTs).toArray() as unknown as DealRow[];
       const ds = rows.filter((d) => eaOk(d)).map((d) => ({ ...d, account: name(d.account) }));
-      return { daayra: { from, to }, accounts: accs.map(name), filter: { ea: eaQ || "sab", pair: symWant || "sab" }, ...tradeStats(ds, (m) => this.magicName(m, s)), currency: this.accountRows().find((r) => accs.includes(String(r.id)))?.currency || "" };
+      const oldNote = from < this.dayOf(now - (KEEP_DAYS - 1) * 86400, s) ? `trades sirf pichhle ${KEEP_DAYS} din ki rehti hain — usse purane din ke liye din_saar tool` : "";
+      return { daayra: { from, to }, accounts: accs.map(name), filter: { ea: eaQ || "sab", pair: symWant || "sab" }, ...(oldNote ? { note: oldNote } : {}), ...tradeStats(ds, (m) => this.magicName(m, s)), currency: this.accountRows().find((r) => accs.includes(String(r.id)))?.currency || "" };
     }
     // cycle_data: cycle sahi ginne ke liye pichhli deals bhi (daayre se 7 din pehle tak)
     const rows = this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE account IN (${ph}) AND ts BETWEEN ? AND ? ORDER BY ts LIMIT 50000`, ...accs, fromTs - 7 * 86400, toTs).toArray() as unknown as DealRow[];
@@ -1858,6 +2090,13 @@ export class MonitorHub extends Agent<Env> {
     if (f("report") || f("trades")) {
       t.push({ decl: CYCLE_TOOL, run: async (a) => this.dataQuery("cycle_data", a) });
       t.push({ decl: TRADE_TOOL, run: async (a) => this.dataQuery("trade_data", a) });
+      t.push({ decl: SAAR_TOOL, run: async (a) => {
+        const s0 = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s0);
+        let from = this.parseDay(a.from, today), to = this.parseDay(a.to, a.from ? from : today);
+        if (from > to) [from, to] = [to, from];
+        const r = this.rangeStats(from, to, String(a.pair || ""), String(a.ea || ""));
+        return r ? { daayra: { from, to }, ...r } : { error: "purane din ke liye pair aur EA ek saath nahi milte — ek hi filter lagao" };
+      } });
     }
     if (f("n_notes")) { // text chat = owner ki baatein
       t.push({ decl: YAAD_RAKHO, run: async (a) => { const w = this.curWho; return this.ownerNotesAdd((w && w.role !== "malik" ? `${w.name} ne kaha: ` : "") + String(a.baat || "")); } });
@@ -1939,17 +2178,39 @@ export class MonitorHub extends Agent<Env> {
   private dealsDirty = true;
   // v38: trades ka bhaari scan ek hi jagah, 30 min cache (Cloudflare free-tier "rows read" bachane ke liye)
   private cycCache: { ts: number; cycles: Cycle[]; bases: Map<string, EaBase> } | null = null;
+  /**
+   * v51: purane din ka data din mein EK baar padho (badalta nahi), aaj ka chhota hissa zaroorat par.
+   * cycBase = kal tak ki band cycles + EA ka aam (din badalne / restart par banta hai).
+   * Har EA (account|magic|pair) ki "cut" = uski pehli cycle jo aaj band hui / chal rahi hai (warna aaj ki shuruaat) — usse aage ka hissa har baar naya.
+   */
+  private cycBase: { day: string; old: Cycle[]; bases: Map<string, EaBase>; keyCut: Map<string, number>; oldCount: Map<string, number>; globalCut: number; todayStart: number } | null = null;
   private cycleData(now: number): { cycles: Cycle[]; bases: Map<string, EaBase> } {
-    if (this.cycCache && now - this.cycCache.ts < 1800) return this.cycCache;
+    if (this.cycCache && !this.dealsDirty && now - this.cycCache.ts < 1800) return this.cycCache;
     const s = this.settings();
-    const rows = (this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts DESC LIMIT 20000`, now - 30 * 86400).toArray() as unknown as DealRow[]).reverse();
-    const cycles = computeCycles(rows, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
-    const bases = eaBaselines(cycles.filter((c) => (c.end ?? now) >= now - 30 * 86400));
-    this.cycCache = { ts: now, cycles, bases };
+    const today = this.dayOf(now, s);
+    const keyOf = (d: { account: string; magic: number; symbol: string }) => `${d.account}|${d.magic}|${d.symbol}`;
+    if (!this.cycBase || this.cycBase.day !== today) {
+      const rows = (this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts DESC LIMIT 20000`, now - KEEP_DAYS * 86400).toArray() as unknown as DealRow[]).reverse();
+      const all = computeCycles(rows, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
+      const bases = eaBaselines(all.filter((c) => (c.end ?? now) >= now - KEEP_DAYS * 86400));
+      const todayStart = this.dayStart(today);
+      const keyCut = new Map<string, number>();
+      for (const c of all) if (c.end === null || c.end >= todayStart) { const k = keyOf(c); keyCut.set(k, Math.min(keyCut.get(k) ?? todayStart, c.start)); }
+      const old = all.filter((c) => c.start < (keyCut.get(keyOf(c)) ?? todayStart));
+      const oldCount = new Map<string, number>();
+      for (const c of old) oldCount.set(keyOf(c), (oldCount.get(keyOf(c)) || 0) + 1);
+      let globalCut = todayStart; for (const v of keyCut.values()) globalCut = Math.min(globalCut, v);
+      this.cycBase = { day: today, old, bases, keyCut, oldCount, globalCut, todayStart };
+    }
+    const b = this.cycBase;
+    const recentRows = (this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts LIMIT 20000`, b.globalCut).toArray() as unknown as DealRow[])
+      .filter((d) => d.ts >= (b.keyCut.get(keyOf(d)) ?? b.todayStart));
+    const recent = computeCycles(recentRows, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now).map((c) => ({ ...c, no: c.no + (b.oldCount.get(keyOf(c)) || 0) }));
+    this.cycCache = { ts: now, cycles: [...b.old, ...recent], bases: b.bases };
+    this.dealsDirty = false;
     return this.cycCache;
   }
   private eaCache: { ts: number; bases: Map<string, EaBase>; running: Map<string, Cycle> } | null = null;
-  private spBase = new Map<string, { hour: number; base: number; lastSpike: number }>();
 
   private extOf(r: Row | undefined | null): AccExt {
     if (!r || !r.ext) return {};
@@ -1958,38 +2219,32 @@ export class MonitorHub extends Agent<Env> {
   private positionsOf(r: Row): InPosition[] {
     try { return r.positions ? (JSON.parse(String(r.positions)) as InPosition[]) : []; } catch { return []; }
   }
-  private brokerEvent(account: string, symbol: string, kind: string, value: number, detail: string) {
-    this.sql`INSERT INTO broker_events (ts, account, symbol, kind, value, detail) VALUES (${Math.floor(Date.now() / 1000)}, ${account}, ${symbol}, ${kind}, ${value}, ${detail})`;
-  }
+  private brokerEvent(_account: string, _symbol: string, _kind: string, _value: number, _detail: string) { /* v51: broker ki nigrani band */ }
   /** Har pair: spread ka ghante-wise hisaab, achanak bada spread, swap badla, aur minute-wise bhav (news ka asar naapne ke liye) */
-  private symbolTrack(id: string, syms: SymInfo[], prevExt: AccExt, now: number) {
-    const hour = Math.floor(now / 3600) * 3600, minute = Math.floor(now / 60) * 60;
+  private symbolTrack(id: string, syms: SymInfo[], _prevExt: AccExt, now: number) {
+    // v51: spread / broker ki nigrani band (MT5 khud dikhata hai). Bhav sirf badi news ke aas-paas (pichhli news ka asar naapne ke liye)
+    if (!this.nearBigNews(now)) return;
+    const minute = Math.floor(now / 60) * 60;
+    if (this.lastPriceMin.get(id) === minute) return; // minute mein ek baar
+    this.lastPriceMin.set(id, minute);
     for (const x of syms) {
-      if (!x || !x.name) continue;
-      const sp = Math.max(0, Math.round(Number(x.spread) || 0));
-      const fresh = now - Number(x.tick_time || 0) < 600; // bhav taaza = market chal raha
-      if (fresh) {
-        const k = `${id}|${x.name}`;
-        let b = this.spBase.get(k);
-        if (!b || b.hour !== hour) {
-          const a = this.sql<Row>`SELECT SUM(sum) AS s, SUM(n) AS n FROM spread_hour WHERE account = ${id} AND symbol = ${x.name} AND hour >= ${hour - 24 * 3600} AND hour < ${hour}`[0];
-          b = { hour, base: Number(a?.n) >= 100 ? Number(a?.s) / Number(a?.n) : 0, lastSpike: b?.lastSpike || 0 };
-          this.spBase.set(k, b);
-        }
-        this.sql`INSERT INTO spread_hour (account, symbol, hour, n, sum, max) VALUES (${id}, ${x.name}, ${hour}, 1, ${sp}, ${sp})
-          ON CONFLICT(account, symbol, hour) DO UPDATE SET n = n + 1, sum = sum + ${sp}, max = MAX(max, ${sp})`;
-        // Aam (pichhle 24 ghante ka ausat) se 3 guna — sirf report mein (awaaz nahi)
-        if (b.base > 0 && sp >= b.base * 3 && sp - b.base >= 5 && now - b.lastSpike > 600) {
-          b.lastSpike = now;
-          this.brokerEvent(id, x.name, "spread", sp, `aam ${Math.round(b.base)}`);
-        }
-        this.sql`INSERT OR IGNORE INTO prices (sym, minute, bid) VALUES (${normSym(x.name)}, ${minute}, ${Number(x.bid) || 0})`;
-      }
-      const p = (prevExt.symbols || []).find((y) => y.name === x.name);
-      if (p && (Number(p.swap_long) !== Number(x.swap_long) || Number(p.swap_short) !== Number(x.swap_short))) {
-        this.brokerEvent(id, x.name, "swap", Number(x.swap_long) || 0, `long ${p.swap_long} → ${x.swap_long}, short ${p.swap_short} → ${x.swap_short}`);
-      }
+      if (!x || !x.name || now - Number(x.tick_time || 0) >= 600) continue;
+      this.sql`INSERT OR IGNORE INTO prices (sym, minute, bid) VALUES (${normSym(x.name)}, ${minute}, ${Number(x.bid) || 0})`;
     }
+  }
+  private lastPriceMin = new Map<string, number>();
+  private nbnCache: { min: number; v: boolean } | null = null;
+  /** Abhi kisi badi (high impact) news se 5 min pehle se 35 min baad tak? (calendar KV cache se, bina fetch) */
+  private nearBigNews(now: number): boolean {
+    const min = Math.floor(now / 60);
+    if (this.nbnCache && this.nbnCache.min === min) return this.nbnCache.v;
+    let v = false;
+    try {
+      const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null;
+      v = !!c && c.ev.some((e) => e.impact === "high" && now >= e.ts - 300 && now <= e.ts + 2100);
+    } catch { /* */ }
+    this.nbnCache = { min, v };
+    return v;
   }
   /** Chart par chal rahe EA ki settings (MT5 ki chart files) — naya farq mile to ek baar batao */
   private chartsSave(id: string, list: InChart[], now: number) {
@@ -2075,7 +2330,7 @@ export class MonitorHub extends Agent<Env> {
   }
   /** Har nayi jaankari par: stop-out ki seedhi badhi? sehat laal hui? */
   private riskCheck(id: string, s: Settings) {
-    const r = this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0];
+    const r = this.accRow(id);
     if (!r) return;
     const name = this.accName(id, s);
     const so = this.stopoutOf(r);
@@ -2120,7 +2375,7 @@ export class MonitorHub extends Agent<Env> {
     this.kvSet("risk_now", JSON.stringify(rn));
     await this.econMoves(now, pointOf);
     // Data ruka ho to ingest nahi aata — sehat yahan se bhi jaancho
-    for (const r of rows) if (now - Number(r.last_seen || 0) > s.silentMin * 60) this.healthAlert(r, this.stopoutOf(r), s);
+    for (const r of rows) if (Number(r.rver || 0) < 29 && now - Number(r.last_seen || 0) > s.silentMin * 60) this.healthAlert(r, this.stopoutOf(r), s);
   }
   /** 5. Har EA (account + magic + pair): chal rahi cycle ke step / time, ya khaali hone ka samay — uske apne aam se */
   private eaWatch(s: Settings, now: number, isOpen: (sym: string) => boolean, rn: { ea: Record<string, string> }) {
@@ -2370,7 +2625,7 @@ export class MonitorHub extends Agent<Env> {
       const lines = [...this.eaCache.bases.values()].filter((b) => b.n >= 10).slice(0, 12).map((b) =>
         `${b.ea} ${b.symbol} (${this.accName(b.account, s)}): ${b.n} band cycles; aam step ${pct(b.steps, 0.5)} (95% cycles ${pct(b.steps, 0.95)} step tak), aam time ${fmtMinHi(pct(b.minutes, 0.5))}, do cycles ke beech aam ${fmtMinHi(pct(b.gaps, 0.5))}`);
       const now = Object.values(this.riskNow().ea);
-      if (lines.length || now.length) out.push("## Har EA ka aam (pichhle 30 din)\n" + lines.join("\n") + (now.length ? "\nAbhi anokha: " + now.join("; ") : ""));
+      if (lines.length || now.length) out.push("## Har EA ka aam (pichhle 7 din)\n" + lines.join("\n") + (now.length ? "\nAbhi anokha: " + now.join("; ") : ""));
     }
     if (f("a_news")) {
       try {
@@ -2580,6 +2835,13 @@ export default {
       return (await toHub(env, request, r.hub, "", { "x-naina-plan": plan })) ?? new Response("Not found", { status: 404 });
     }
 
+    // ----- v51: Reporter ki khuli line: WebSocket /rws?token=...&rid=... (login token) -----
+    if (url.pathname === "/rws") {
+      const r = await reg.resolve(url.searchParams.get("token") || "", "reporter");
+      if (!r.ok) return new Response(r.error, { status: r.status || 401 });
+      const plan = JSON.stringify({ features: r.features, active: true, name: r.name, gkey: r.gkey || "" });
+      return (await toHub(env, request, r.hub, "", { "x-naina-plan": plan, "x-naina-role": "reporter", "x-naina-rid": (url.searchParams.get("rid") || "").slice(0, 80) })) ?? new Response("Not found", { status: 404 });
+    }
     // ----- Reporter: POST /api/ingest (login token) -----
     if (url.pathname === "/api/ingest") {
       if (request.method !== "POST") return new Response("POST chahiye", { status: 405 });

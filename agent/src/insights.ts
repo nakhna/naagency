@@ -161,7 +161,7 @@ function spansWeekend(a: number, b: number): boolean {
   for (let t = a; t <= b; t += 3600) { const d = new Date(t * 1000).getUTCDay(); if (d === 6 || d === 0) return true; }
   const d = new Date(b * 1000).getUTCDay(); return d === 6 || d === 0;
 }
-/** Band cycles se har EA (account + magic + pair) ka aam (pichhle 30 din) */
+/** Band cycles se har EA (account + magic + pair) ka aam (pichhle 7 din) */
 export function eaBaselines(cycles: Cycle[]): Map<string, EaBase> {
   const by = new Map<string, Cycle[]>();
   for (const c of cycles) {
@@ -200,11 +200,11 @@ export function eaCheck(b: EaBase, running: { steps: number; activeMin: number }
   if (running) {
     const p95 = pct(b.steps, 0.95), max = b.steps[b.steps.length - 1];
     if (running.steps > max && running.steps >= 3) {
-      out.push({ kind: "record", en: `Unusual: ${label} — this cycle has ${running.steps} steps, more than any cycle in the last 30 days (max ${max}).`,
-        hi: `${label}: is cycle mein ${running.steps} step — pichhle 30 din mein kisi cycle mein itne nahi (sabse zyada ${max})` });
+      out.push({ kind: "record", en: `Unusual: ${label} — this cycle has ${running.steps} steps, more than any cycle in the last 7 days (max ${max}).`,
+        hi: `${label}: is cycle mein ${running.steps} step — pichhle 7 din mein kisi cycle mein itne nahi (sabse zyada ${max})` });
     } else if (running.steps > p95 && running.steps >= 3) {
-      out.push({ kind: "steps", en: `Unusual: ${label} — this cycle has ${running.steps} steps; ${shareBelow(b.steps, running.steps)}% of cycles in the last 30 days closed with fewer steps.`,
-        hi: `${label}: is cycle mein ${running.steps} step — pichhle 30 din ki ${shareBelow(b.steps, running.steps)}% cycles isse kam step mein band hui` });
+      out.push({ kind: "steps", en: `Unusual: ${label} — this cycle has ${running.steps} steps; ${shareBelow(b.steps, running.steps)}% of cycles in the last 7 days closed with fewer steps.`,
+        hi: `${label}: is cycle mein ${running.steps} step — pichhle 7 din ki ${shareBelow(b.steps, running.steps)}% cycles isse kam step mein band hui` });
     }
     if (b.minutes.length >= 10) {
       const tp = pct(b.minutes, 0.95);

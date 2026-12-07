@@ -54,7 +54,8 @@ Ab client ko koi code ya server nahi diya jaata. Aap admin panel se client banat
    - Cloudflare → Workers → `naina-trade` → Settings → Variables and Secrets → **Add** → Type: Secret, Name: `RESEND_API_KEY`, Value: wahi key → Deploy
    - OTP wala email pehli baar Spam folder mein ja sakta hai
 8. **Seekhne ke liye sawal (v28):** admin panel mein "Sawal dekho" — pichhle 30 din mein clients ne kya poochha. Sabse upar **⚠ privacy khatra** (Naina ke jawab mein andar ki baat aa gayi), phir **Naina atki** wale EA sawal. Inhe dekh kar batao ki Naina ko kya aur sikhana hai.
-9. **Naye features (v30):** stop-out doori, sehat ka number, broker ki nigrani, settings ka farq, EA ka anokha bartaav, badi news se pehle khatra, subah ki baat — har ek ka alag tick. Inke liye VPS par **Naina_Reporter_v28.exe** lagana zaroori hai (purana band karo, naya chalao — login dobara nahi maangta).
+9. **Naye features (v30):** stop-out doori, sehat ka number, settings ka farq, EA ka anokha bartaav, badi news se pehle khatra, subah ki baat — har ek ka alag tick.
+10. **Reporter v29 (server v51) — sab clients ke VPS par lagao:** `Naina_Reporter_v29.zip` (purana Reporter band karo, naya chalao — login dobara nahi maangta). Ye server se ek **khuli line** rakhta hai: app khuli ho to har 5 min data, app band ho to chup; trade lagi/kati/partial/cycle band aur khatra (margin, floating, error, MT5 band) **turant**. Purana Reporter (v28) bhi chalta rahega, par woh har 5 sec bhejta hai — Cloudflare ki muft had jaldi khatam karta hai. (Broker ki nigrani wali report v51 se band — spread wagairah MT5 khud dikhata hai.)
 
 ## Step 3 — Windows computer par (sunne aur dekhne ke liye)
 
@@ -90,7 +91,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v27.apk` aur `Naina_Reporter_v28.zip`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v27.apk` aur `Naina_Reporter_v29.zip`) milenge. Download karo.
    - **Reporter ab ek zip hai** (v34 se, antivirus kam pakadta hai): zip ko VPS par extract karo, phir `Naina_Reporter` folder ke andar `Naina_Reporter.exe` chalao. Poora folder saath rakho — akeli exe mat nikalo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
    - Pehli baar **Play Protect** warning aa sakti hai ("unsafe / unknown app"). Yeh har bahar se install hone wale app par aati hai, galat kuch nahi: **"More details" → "Install anyway"** dabao. (v34 se APK release-signed hai, isliye warning pehle se kam aati hai.)

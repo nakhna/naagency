@@ -11,6 +11,11 @@
 #     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
+#   * (v29) Server se ek KHULI LINE (WebSocket). Har 2 sec MT5 ko computer par hi jaanchti hai:
+#       trade lagi/kati/partial, MT5/judaav/AutoTrading badla, margin/floating khatre ki had, log mein error,
+#       log khamosh — kuch bhi ho to USI PAL bhejti hai. App khuli ho to har 5 min poora data, band ho to chup.
+#       Line na jude to purana tareeqa (HTTP) har 5 min.
+#
 # Kya NAHI karti: MT5 mein kuch nahi badalti. Na trade, na EA, na settings.
 
 import json
@@ -24,7 +29,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 28
+VERSION = 29
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -40,7 +45,7 @@ DEFAULT_CONFIG = {
     "token": "",             # login ki chaabi (username + password se ek baar milti hai; password yahan save nahi hota)
     "user": "",              # username (email) — sirf dikhane ke liye
     "hub": "",               # purana tareeqa (v18 tak): Hub Code — token na ho to yahi chalta hai
-    "interval_sec": 5,       # har kitne second mein bheje (floating isi raftaar se jama hota hai)
+    "interval_sec": 300,     # (v29) sirf tab jab server se khuli line na jude: har kitne second mein bheje
     "extra_data_dirs": [],   # portable MT5 ka data folder haath se (aam taur par khaali)
     "skip_data_dirs": [],    # jin terminals ko nahi dekhna (data folder ka path)
     "max_log_lines": 3000,   # ek baar mein zyada se zyada log lines
@@ -201,6 +206,107 @@ def running_exes():
     return out
 
 
+# v29: log ki in lines par turant bhejo (asli pehchaan server karta hai)
+ERR_RE = re.compile(r"(error|failed|fail\b|reject|invalid|retcode|not enough|no money|off quotes|requote|denied|disabled|critical|cannot|stopped|removed|\b100\d\d\b)", re.I)
+MARGIN_BANDS = [1000, 500, 300, 200, 150, 120, 100, 80, 60, 50]
+
+
+class HubLine:
+    """v29: ek login (hub) ki server se khuli line. Server batata hai: app khuli hai? (live), abhi bhejo (send_now), hadein (cfg)."""
+
+    def __init__(self, rep, token):
+        self.rep, self.token = rep, token
+        self.ws = None
+        self.ok = False
+        self.live = False
+        self.lock = threading.Lock()
+        self.acks = {}  # batch -> [Event, result]
+        self.dead = False  # login hata diya to line band
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def close(self):
+        self.dead = True
+        try:
+            if self.ws is not None:
+                self.ws.close()
+        except Exception:
+            pass
+
+    def _run(self):
+        try:
+            import websocket  # websocket-client
+        except Exception as e:
+            log.warning("websocket-client nahi mila — purana tareeqa (HTTP): %s", e)
+            return
+        back = 5
+        while not self.rep.stop.is_set() and not self.dead:
+            url = SERVER.replace("https://", "wss://").replace("http://", "ws://") + "/rws?token=" + self.token + "&rid=" + self.rep.reporter_id
+            self.ws = websocket.WebSocketApp(url, on_open=self._open, on_message=self._msg, on_close=self._close, on_error=self._err)
+            t0 = time.time()
+            try:
+                self.ws.run_forever(ping_interval=120, ping_timeout=30)
+            except Exception as e:
+                log.info("line toot gayi: %s", e)
+            self.ok = False
+            if time.time() - t0 > 60:
+                back = 5
+            self.rep.stop.wait(back)
+            back = min(back * 2, 120)
+
+    def _open(self, ws):
+        self.ok = True
+        log.info("server se khuli line judi")
+        self.rep.force_send = True  # judte hi ek baar taaza data
+
+    def _close(self, ws, *a):
+        self.ok = False
+
+    def _err(self, ws, e):
+        log.info("line mein dikkat: %s", e)
+
+    def _msg(self, ws, raw):
+        try:
+            m = json.loads(raw)
+        except Exception:
+            return
+        t = m.get("t")
+        if t == "cfg":
+            self.live = bool(m.get("live"))
+            if isinstance(m.get("cfg"), dict):
+                self.rep.srv_cfg = m["cfg"]
+        elif t == "mode":
+            was = self.live
+            self.live = bool(m.get("live"))
+            if self.live and not was:
+                self.rep.force_send = True
+        elif t == "send_now":
+            self.rep.force_send = True
+        elif t == "ack":
+            with self.lock:
+                w = self.acks.get(m.get("batch") or "")
+            if w:
+                w[1] = m
+                w[0].set()
+
+    def send_ingest(self, body, timeout=20):
+        if not self.ok or self.ws is None:
+            raise RuntimeError("line nahi")
+        ev = threading.Event()
+        with self.lock:
+            self.acks[body.get("batch", "")] = [ev, None]
+        try:
+            self.ws.send(json.dumps({"t": "ingest", "body": body}))
+            if not ev.wait(timeout):
+                raise RuntimeError("server ka jawab nahi aaya")
+            res = self.acks[body.get("batch", "")][1] or {}
+            if not res.get("ok"):
+                raise RuntimeError(res.get("error") or "server ne mana kiya")
+            return res
+        finally:
+            with self.lock:
+                self.acks.pop(body.get("batch", ""), None)
+
+
 def term_id(data_dir):
     return os.path.basename(os.path.normpath(data_dir))[:40]
 
@@ -223,6 +329,16 @@ class Reporter:
         self.terminals_seen = 0
         self.unpicked = 0  # kitne login mein account chuna nahi
         self.mt5_lock = threading.Lock()  # MT5 ek hi global judaav rakhta hai — loop aur GUI-scan takraye nahi
+        # v29: khuli line + 2 sec ki jaanch
+        self.lines = {}          # token -> HubLine
+        self.srv_cfg = {}        # server ki hadein (margin/floating/log)
+        self.force_send = True   # shuru mein ek baar poora data
+        self.probe_st = {}       # terminal exe -> pichhli jaanch ka nishaan
+        self.fmin = {}           # account -> (sabse kam floating, samay) — pichhle bhejne ke baad se
+        self.probe_off = {}      # log file -> kahan tak jaanch li (sirf jaanch ke liye; bhejne wala alag)
+        self.log_act = {}        # data dir -> aakhri nayi log line ka samay
+        self.log_silent = {}     # data dir -> log khamosh (server ko batana)
+        self.probe_dirs = []     # [(data_dir, exe, login)] jinhe dekhna hai (chune hue accounts)
         try:
             import MetaTrader5 as mt5  # noqa: F401
             self.mt5 = mt5
@@ -480,6 +596,13 @@ class Reporter:
                 "_max_ticket": max_t if len(deals) <= 2000 else int(deals[1999]["ticket"]),
                 "_acc_id": acc_id,
             }
+            # v29: pichhle bhejne se ab tak ka sabse kam floating (har 2 sec ki jaanch se) — drawdown sahi rahe
+            fm = self.fmin.get(acc_id)
+            cur = float(ai.profit)
+            if fm is None or cur <= fm[0]:
+                fm = (cur, int(time.time()))
+            data["live"]["float_min"] = float(fm[0])
+            data["live"]["float_min_ts"] = int(fm[1])
             return data, {"connected": bool(ti and ti.connected), "trade_allowed": bool(ti and ti.trade_allowed)}
         finally:
             mt5.shutdown()
@@ -551,6 +674,8 @@ class Reporter:
             exe = terminal_exe(d)
             is_running = True if running is None else os.path.normcase(os.path.abspath(exe)) in running
             t = {"account": None, "terminal": {"id": term_id(d), "path": d, "running": is_running, "connected": False, "trade_allowed": False}}
+            if self.log_silent.get(d):
+                t["log_silent"] = True  # v29: Reporter ne dekha — log khamosh
             frag = {"offsets": {}, "tickets": {}, "presets": {}, "charts": {}}
             login = None
             if is_running:
@@ -578,7 +703,7 @@ class Reporter:
                     if ch is not None:
                         t["charts"] = {"profile": ch["profile"], "list": ch["charts"]}
                         frag["charts"][exe] = ch["sig"]
-            items.append({"term": t, "frag": frag, "login": login})
+            items.append({"term": t, "frag": frag, "login": login, "dir": d, "exe": exe})
         self.terminals_seen = len(dirs)
         return items
 
@@ -599,12 +724,16 @@ class Reporter:
             return []
         items = self.scan_terminals()
         jobs = []
+        probe = []
         for b in binds:
             accs = b.get("accounts") or []
             if not accs:  # khud se koi account nahi jodte — sirf jo jode wahi
                 continue
             aset = set(accs)
             sel = [it for it in items if it["login"] in aset]
+            for it in sel:
+                if (it["dir"], it["exe"]) not in [(x[0], x[1]) for x in probe]:
+                    probe.append((it["dir"], it["exe"], it["login"]))
             body = {"v": 1, "batch": uuid.uuid4().hex,
                     "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION},
                     "terminals": [it["term"] for it in sel]}
@@ -612,10 +741,17 @@ class Reporter:
             jobs.append({"token": b.get("token"), "hub": b.get("hub"), "body": body, "commits": commits,
                          "label": b.get("label") or b.get("user") or "", "accounts": accs,
                          "want": len(accs), "found": sum(1 for it in sel if it["login"] is not None)})
+        self.probe_dirs = probe
         return jobs
 
     def send_job(self, job):
         import requests
+        ln = self.lines.get(job.get("token") or "")
+        if ln is not None and ln.ok:
+            try:
+                return ln.send_ingest(job["body"])
+            except Exception as e:
+                log.info("line se nahi gaya, HTTP se: %s", e)
         if job.get("token"):
             r = requests.post(SERVER + "/api/ingest", json=job["body"], timeout=20, headers={"Authorization": "Bearer " + job["token"]})
         elif job.get("hub"):
@@ -633,6 +769,8 @@ class Reporter:
         return r.json()
 
     def commit(self, commits):
+        for k in commits["tickets"].keys():
+            self.fmin.pop(k, None)  # v29: naya daur — sabse kam floating phir se ginna
         self.state["offsets"].update(commits["offsets"])
         for k, v in commits["tickets"].items():
             self.state["last_ticket"][k] = max(int(self.state["last_ticket"].get(k, 0)), int(v))
@@ -641,46 +779,182 @@ class Reporter:
             self.chart_sig[exe] = (sig, time.time())
         save_json(STATE_PATH, self.state)
 
+    # ---- v29: har 2 sec ki jaanch (sirf computer par — server ko kuch nahi jaata)
+    def _probe_mt5(self, exe):
+        mt5 = self.mt5
+        self.mt5_lock.acquire()
+        try:
+            if not mt5.initialize(path=exe, timeout=5000):
+                return None
+            try:
+                ai = mt5.account_info()
+                ti = mt5.terminal_info()
+                conn, algo = bool(ti and ti.connected), bool(ti and ti.trade_allowed)
+                if ai is None:
+                    return {"sig": ("noacc", conn, algo), "acc": None}
+                pos = mt5.positions_get() or ()
+                nowu = datetime.now(timezone.utc)
+                dt = mt5.history_deals_total(nowu - timedelta(days=2), nowu + timedelta(days=2)) or 0
+                sig = (int(ai.login), len(pos), round(sum(float(p.volume) for p in pos), 2), int(dt), conn, algo)
+                return {"sig": sig, "acc": f"{ai.login}@{ai.server}", "profit": float(ai.profit), "balance": float(ai.balance),
+                        "ml": float(ai.margin_level or 0), "npos": len(pos)}
+            finally:
+                mt5.shutdown()
+        finally:
+            self.mt5_lock.release()
+
+    def _probe_logs(self, d, is_run, cfg, now):
+        """Nayi log lines mein error / khaas shabd? Log khamosh? (True = bhejo)"""
+        kws = [str(k).upper() for k in (cfg.get("keywords") or []) if k]
+        found, act = False, False
+        today = datetime.now().strftime("%Y%m%d")
+        for sub in (os.path.join("MQL5", "Logs"), "Logs"):
+            path = os.path.join(d, sub, today + ".log")
+            if not os.path.isfile(path):
+                continue
+            key = path.lower()
+            off = self.probe_off.get(key)
+            if off is None:  # pehli baar: abhi se aage dekho
+                self.probe_off[key] = os.path.getsize(path)
+                continue
+            try:
+                lines, new_off = tail_utf16(path, off, 500)
+            except OSError:
+                continue
+            if new_off != off:
+                act = True
+            self.probe_off[key] = new_off
+            for ln in lines:
+                if ERR_RE.search(ln) or any(k in ln.upper() for k in kws):
+                    found = True
+        if act:
+            self.log_act[d] = now
+            self.log_silent[d] = False
+        else:
+            self.log_act.setdefault(d, now)
+        silmin = float(cfg.get("logSilenceMin") or 0)
+        if silmin and is_run and datetime.now().weekday() < 5 and not self.log_silent.get(d) and now - self.log_act[d] > silmin * 60:
+            self.log_silent[d] = True
+            found = True
+        return found
+
+    def probe_all(self):
+        """(turant_bhejo, log_wajah) — trade/MT5/khatra = turant; log = thoda ruk kar (bahut baatooni EA ke liye)"""
+        if self.mt5 is None or not self.probe_dirs:
+            return False, False
+        cfg = self.srv_cfg or {}
+        running = running_exes()
+        now = time.time()
+        core, logt = False, False
+        for d, exe, _login in list(self.probe_dirs):
+            st = self.probe_st.setdefault(exe, {})
+            is_run = True if running is None else os.path.normcase(os.path.abspath(exe)) in running
+            info = self._probe_mt5(exe) if is_run else None
+            sig = ("off",) if info is None else info["sig"]
+            if "sig" in st and st["sig"] != sig:
+                core = True  # trade lagi/kati/partial, MT5 band/chalu, judaav, AutoTrading
+            st["sig"] = sig
+            if info and info.get("acc"):
+                acc, fl, bal, ml, npos = info["acc"], info["profit"], info["balance"], info["ml"], info["npos"]
+                fm = self.fmin.get(acc)
+                if fm is None or fl < fm[0]:
+                    self.fmin[acc] = (fl, int(now))
+                band = sum(1 for b in (cfg.get("marginBands") or MARGIN_BANDS) if npos and ml and ml < b)
+                if st.get("band") is not None and (band > st["band"] or st["band"] - band >= 2):
+                    core = True  # margin ek seedhi neeche (ya kaafi sudhra)
+                st["band"] = band
+                lim = abs(float((cfg.get("floatLimits") or {}).get(acc, cfg.get("floatLimit", 0)) or 0))
+                over = bool(lim and fl <= -lim)
+                if st.get("over") is not None and over != st["over"]:
+                    core = True  # floating had paar / wapas
+                st["over"] = over
+                pct = float(cfg.get("floatStepPct", 5) or 0)
+                step = int(max(0.0, -fl) // (bal * pct / 100.0)) if bal > 0 and pct else 0
+                if st.get("step") is not None and step > st["step"]:
+                    core = True  # floating balance ka 5% aur gehra
+                st["step"] = step
+            try:
+                if self._probe_logs(d, is_run, cfg, now):
+                    logt = True
+            except Exception as e:
+                log.info("log jaanch: %s", e)
+        return core, logt
+
+    def _ensure_lines(self):
+        toks = {b.get("token") for b in self.bindings() if b.get("token") and b.get("accounts")}
+        for t in toks:
+            if t not in self.lines:
+                self.lines[t] = HubLine(self, t)
+        for t in list(self.lines.keys()):
+            if t not in toks:
+                self.lines.pop(t).close()
+
+    def _send_round(self):
+        if self.pending_jobs is None:
+            self.pending_jobs = self.build_jobs()
+        remaining, okc, last_err, want, found = [], 0, None, 0, 0
+        for job in self.pending_jobs:
+            want += job.get("want", 0)
+            found += job.get("found", 0)
+            try:
+                self.send_job(job)
+                self.commit(job["commits"])
+                okc += 1
+            except Exception as e:
+                remaining.append(job)
+                last_err = e
+                log.warning("send error (%s): %s", job.get("label", ""), e)
+        if remaining:
+            self.pending_jobs = remaining  # wahi batch id — agli baar dobara; server dobara nahi ginega
+            self.ok = False
+            self.status = f"{okc} bheja, {len(remaining)} baaki — {str(last_err)[:60]}"
+        elif not self.pending_jobs:  # koi job nahi — kisi login mein account chuna hi nahi
+            self.pending_jobs = None
+            self.ok = False
+            self.status = "Account chuna nahi — 'Accounts' mein account number jodo"
+        else:
+            self.pending_jobs = None
+            self.last_send = time.time()
+            self.ok = True
+            bits = [f"{okc} login"]
+            if want - found > 0:
+                bits.append(f"{want - found} account band")
+            if self.unpicked:
+                bits.append(f"{self.unpicked} mein account chuna nahi")
+            self.status = "Chal raha hai · " + ", ".join(bits) + f" · {datetime.now():%H:%M:%S}"
+
     def loop(self):
+        next_full = 0.0
+        last_try = 0.0
         while not self.stop.is_set():
             t0 = time.time()
             if not self.bindings():
                 self.status, self.ok = "Login nahi kiya", False
+                self.stop.wait(3)
+                continue
+            self._ensure_lines()
+            line_ok = any(ln.ok for ln in self.lines.values())
+            live = any(ln.live for ln in self.lines.values() if ln.ok)
+            core, logt = False, False
+            try:
+                core, logt = self.probe_all()
+            except Exception as e:
+                log.info("jaanch mein dikkat: %s", e)
+            if self.pending_jobs:  # pichhli baar nahi gaya — 10 sec baad dobara
+                due = t0 - last_try >= 10
             else:
-                if self.pending_jobs is None:
-                    self.pending_jobs = self.build_jobs()
-                remaining, okc, last_err, want, found = [], 0, None, 0, 0
-                for job in self.pending_jobs:
-                    want += job.get("want", 0)
-                    found += job.get("found", 0)
-                    try:
-                        self.send_job(job)
-                        self.commit(job["commits"])
-                        okc += 1
-                    except Exception as e:
-                        remaining.append(job)
-                        last_err = e
-                        log.warning("send error (%s): %s", job.get("label", ""), e)
-                if remaining:
-                    self.pending_jobs = remaining  # wahi batch id — agli baar dobara; server dobara nahi ginega
-                    self.ok = False
-                    self.status = f"{okc} bheja, {len(remaining)} baaki — {str(last_err)[:60]}"
-                elif not self.pending_jobs:  # koi job nahi — kisi login mein account chuna hi nahi
-                    self.pending_jobs = None
-                    self.ok = False
-                    self.status = "Account chuna nahi — 'Accounts' mein account number jodo"
-                else:
-                    self.pending_jobs = None
-                    self.last_send = time.time()
-                    self.ok = True
-                    bits = [f"{okc} login"]
-                    if want - found > 0:
-                        bits.append(f"{want - found} account band")
-                    if self.unpicked:
-                        bits.append(f"{self.unpicked} mein account chuna nahi")
-                    self.status = "Chal raha hai · " + ", ".join(bits) + f" · {datetime.now():%H:%M:%S}"
-            wait = max(1.0, float(self.cfg.get("interval_sec", 5)) - (time.time() - t0))
-            self.stop.wait(wait)
+                due = self.force_send or core or (logt and t0 - self.last_send >= 30)
+                if not due:
+                    due = (live and t0 >= next_full) if line_ok else t0 >= next_full
+            if due:
+                self.force_send = False
+                last_try = t0
+                self._send_round()
+                period = float((self.srv_cfg or {}).get("liveSec", 300)) if line_ok else max(60.0, float(self.cfg.get("interval_sec", 300)))
+                next_full = time.time() + period
+            elif self.ok and line_ok:
+                self.status = ("Chal raha hai · app khuli — har 5 min" if live else "Chal raha hai · app band — sirf trade/khatre par") + f" · {datetime.now():%H:%M:%S}"
+            self.stop.wait(2)
 
 
 # ---------------------------------------------------------------- Windows UI (tray + settings)

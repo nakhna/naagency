@@ -15,10 +15,10 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "trades", group: "Screens", label: "Trades ki list" },
   { key: "s_stopout", group: "Screens", label: "Stop-out tak doori (Live kaard par)" },
   { key: "s_health", group: "Screens", label: "Account ki sehat ka number (0–100)" },
-  { key: "r_broker", group: "Screens", label: "Broker ki nigrani (report)" },
   { key: "r_setdiff", group: "Screens", label: "Settings ka farq (ek hi EA alag accounts par)" },
   { key: "a_open", group: "Alerts", label: "Trade lagi" },
-  { key: "a_close", group: "Alerts", label: "Trade kati" },
+  { key: "a_close", group: "Alerts", label: "Trade kati (partial close bhi)" },
+  { key: "a_cycle", group: "Alerts", label: "Cycle band hui (step, samay, sabse bada lot, munafa)" },
   { key: "a_error", group: "Alerts", label: "Error" },
   { key: "a_float", group: "Alerts", label: "Floating had paar" },
   { key: "a_mt5", group: "Alerts", label: "MT5 band / data ruka / connection / AutoTrading" },
@@ -52,11 +52,14 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
 export const FEATURE_KEYS = FEATURES.map((f) => f.key);
 /** Ye features apne aap chalu NAHI hote — admin tick lagaye tabhi (jinse kisi ki abhi wali aadat achanak badle) */
 export const DEFAULT_OFF = new Set<string>(["n_autovoice"]);
+/** v51: band kiye gaye features — hamesha band (admin mein dikhte bhi nahi) */
+export const RETIRED = ["r_broker"]; // broker ki nigrani (spread/slippage) — MT5 khud dikhata hai
 
 /** Saare features ka poora naksha: tick nahi (false) wale band, baaki chalu (naye feature apne aap chalu) — DEFAULT_OFF wale sirf tick par */
 export function fullFeatures(f: Record<string, unknown> | null | undefined): Record<string, boolean> {
   const out: Record<string, boolean> = {};
   for (const k of FEATURE_KEYS) out[k] = DEFAULT_OFF.has(k) ? !!(f && f[k] === true) : !(f && f[k] === false);
+  for (const k of RETIRED) out[k] = false;
   return out;
 }
 

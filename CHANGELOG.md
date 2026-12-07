@@ -1,5 +1,27 @@
 # Naina — Changelog
 
+## Version 51 — 2026-12-07 (Cloudflare kharch ~99% kam, turant alert, report din mein ek baar) + Reporter v29
+**Kyun:** Free plan ki "rows read" (50 lakh roz) ek hi client mein dopahar tak khatam ho rahi thi. Wajah mili: har 15 min poore database ka scan (din ke saar ke liye), Reporter ka har 5 sec likhna, spread/bhav har minute, aur ek bug.
+- **Reporter v29 — server se khuli line (WebSocket):**
+  - Har 2 sec MT5 ko **computer par hi** jaanchta hai (Cloudflare ka kharch nahi). Trade lagi / kati / partial, MT5 band-chalu, broker judaav, AutoTrading, margin ki seedhi neeche (1000/500/300/200/150/120/100/80/60/50%), floating had paar, floating balance ka har 5% aur gehra, log mein error / khaas shabd, log khamosh — **usi pal** bhejta hai
+  - **App khulte hi** server Reporter ko "abhi bhejo" bolta hai — screen turant taaza; **app khuli ho to har 5 min**; **app band ho to chup** (sirf upar wale pal)
+  - Har 2 sec ka **sabse kam floating** yaad rakh kar saath bhejta hai — cycle ka drawdown sahi
+  - Line na jude (firewall) to purana HTTP tareeqa, har 5 min (alert phir bhi turant)
+  - Reporter / computer band = line kati -> server ko pata ("no data" alert); purane 5-sec wale "data ruka" aur "log khamosh" ke jaanch v29 par nahi (galat alert na aaye)
+- **Naye alert:** **partial close** ("0.1 of 0.2 still open") aur **cycle band** ("PPLE XAUUSD cycle closed — 7 steps, 1h 20m, biggest lot 0.2, plus 12.40 dollars") — admin mein naya tick "Cycle band hui"
+- **Din ka saar (report) din mein EK baar** — din badalne ke baad, jab poora data aa chuka ho. Der se aayi trade (computer band tha) -> us din ka saar apne aap dobara
+- **Saar ab pair-wise:** har pair ka trade, buy/sell, jeet/haar, munafa, sabse badi jeet/haar, lot, EA. Poore din ki jeet/haar bhi
+- **Kachcha data sirf 7 din** (trades, floating, log, alerts) + ginti ki had (trades 20,000, log 20,000, alerts 2,000). **Saar hamesha rehta hai.** Deploy ke baad pehli baar: jitne din ki trades hain sabka saar naye pair-wise tareeqe se dobara, PHIR safai (report mein kami nahi)
+- **Naina purane din ke sawal saar se:** "pichhle mahine ka profit", "kal GBPUSD", "pichhle 2 din", "kal sabse achha EA" — saar wale din saar se, aaj trades se, dono jodkar. Data hi na ho to saaf "itna purana hisaab nahi" (0 nahi bolti). Gemini ke liye naya tool "din_saar"
+- **Padhna kam:** purane din ki cycles + EA ka aam din mein ek baar (badalta nahi), aaj ka chhota hissa sirf nayi trade par; trades par samay / position / EA ke index
+- **Likhna kam:** account ki halat memory mein (database 1 min mein ek baar ya bade badlaav par); log mein sirf error/khaas shabd wali lines; spread aur broker ki nigrani band (MT5 khud dikhata hai — "Broker ki nigrani" report hata di); bhav sirf badi news ke aas-paas
+- **Server ke timer kam:** har 5 min (data ruka / EA nigrani), har 5 min (aankde), har 15 min (khabar), har ghante (saar); purane timer apne aap hatte hain
+- **Bug theek:** purani trades hatane wali line `id` column dhundhti thi (hai hi nahi) — error se baaki safai (bhav, spread) kabhi nahi chalti thi
+- EA ka "anokha bartaav" ab pichhle 7 din ke aam se (pehle 30)
+- **Andaza (ek client, roz):** requests ~17,300 -> ~50 · likhna ~1.6 lakh -> ~200 · padhna ~1.2 crore -> ~10,000. Free plan mein ~200 client tak (asli number deploy ke agle din Cloudflare par dekhna)
+- Jaanch: local server par poore test (line, alert, partial/cycle, saar, Naina ke jawab, purane Reporter, timer upgrade, 20 din purane data ka saar), Reporter ki 2-sec jaanch nakli MT5 se
+- Badla: server (VERSION 51, KEEP_DAYS, /rws, acceptIngest, cycleData, dailyCheck, cleanup, rangeStats, din_saar), registry (a_cycle, r_broker band), insights (7 din), wrangler (/rws), Reporter v29 (HubLine, probe, loop; websocket-client), CI (Reporter_v29). App/APK waise hi
+
 ## Version 50 — 2026-12-07 (Niyam aur Shartein — sehmati ke bina app aage nahi)
 - **Naya:** phone aur Windows app mein **login ke baad "Terms & Conditions" ki screen** — sehmati ke bina app aage nahi
   - Pehle **neeche tak padhna** padta hai, tab tick ("Maine padh li hain aur sehmat hoon") lagta hai, tab "Main sehmat hoon — aage badhein" button chalu hota hai
