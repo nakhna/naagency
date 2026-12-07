@@ -1659,7 +1659,7 @@ export class MonitorHub extends Agent<Env> {
       return { text: `${dayName}${rg.today ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.${keepNote}` };
     }
     // v48: Abhi khuli trades (positions) — "abhi kitni trade khuli hain"
-    if (has("trade", "trades", "sauda", "saude", "position", "positions") && word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe")) {
+    if (has("trade", "trades", "sauda", "saude", "position", "positions") && word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe") && !word("tak", "hui", "huin", "hue", "band", "lagi", "lagin")) { // "abhi tak kitni hui" = ginti, khuli nahi
       const accs = this.accountRows().map((r) => this.accountView(r));
       if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
       const want = pair && pair !== "gold" && pair !== "silver" ? pair : pair === "gold" ? "XAUUSD" : pair === "silver" ? "XAGUSD" : "";

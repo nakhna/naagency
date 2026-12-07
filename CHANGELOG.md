@@ -20,6 +20,7 @@
   - "maine kya yaad rakhne ko kaha tha" / "meri baatein batao" / "notes sunao" / "yaad dilao" → saved baatein sunati hai
   - "baatein bhula do" / "notes hata do" → mita deti hai ("seekhi baatein bhula do" alag — woh seekhe jawab mitata hai)
   - Awaaz se pehchaana mehmaan bole to "<naam> ne kaha: ..." ke saath; 1 hafte baad apne aap mitti hain (pehle jaisa). Admin ka "n_notes" tick hata ho to band
+- Sudhaar: "abhi tak kitni trade hui" ko galti se "abhi khuli trades" samajh leti — ab ise aaj ki ginti maanti hai
 - Sudhaar: Hindi lipi ke shabd (maatra wale, jaise सोना, परसों) ab Naina ke dimaag mein sahi pakde jaate hain
 - Badla: server (dates.ts naya, localAnswer daayra, notesLocal, gemOn/autoOn, VERSION 49), registry (n_gemini), app.js (Gemini band ho tab bhi awaaz-lock; asset v47). Reporter/APK waise hi
 
