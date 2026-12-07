@@ -1,5 +1,16 @@
 # Naina — Changelog
 
+## Version 53 — 2026-12-07 (VPS par account joda/hataya -> app mein turant) + Reporter v30
+- **Account hatana/jodna turant app tak:** Reporter v30 har bhejne mein batata hai "is login mein kaun-kaun se account chune hain" (bound list). Jo account list mein nahi, server use app (phone + Windows) se turant hata deta hai; joda to turant dikhta hai
+  - Misal: VPS par 4 account the, Reporter ke "Accounts" se 1004 hataya, Save dabaya -> usi pal Reporter server ko bhejta hai -> app mein 1004 gayab
+  - Save dabate hi bhejna (5 min intezaar nahi)
+  - Login hi hata diya, ya login ke saare account hata diye -> server ko ek baar khaali list jaati hai, us Naina login se saare account hat-te hain
+  - **Nahi hatta:** MT5 band ho par account Reporter ki list mein ho (sirf "band" dikhega); purana Reporter (v29 ya pehle) list nahi bhejta to kuch nahi hatta; doosre VPS ka account nahi chhua jaata (sirf usi Reporter ke)
+  - **Purani report:** pichhle dinon ki report mein hataye gaye account ka hisaab "(hataya gaya)" naam se rehta hai; uski kachi trades 7 din mein apne aap mitengi
+  - Hataye account ki EA nigrani bhi band
+- **Sudhaar (v51 se aayi galti):** EA nigrani mein "kitne minute chala/ruka" ki ginti — jaanch ab har 5 min hoti hai par har baar 1 minute gina ja raha tha (5 guna kam). Ab beete minute gine jaate hain
+- Reporter v30 (version.txt, build naam Naina_Reporter_v30.zip); app asset v50
+
 ## Version 52 — 2026-12-07 (awaaz atakna kam, raftaar dheemi, bolkar settings badlo) + APK v28
 - **Awaaz atakna kam (jitter buffer):** Gemini ki awaaz internet se tukdon mein aati hai; koi tukda der se aaye to awaaz atak kar phir jaldi-jaldi lagti thi. Ab jawab shuru karne se pehle ~0.45 sec awaaz jama, beech mein khatam hone lage to ~0.3 sec phir jama (0.7 sec se zyada intezaar nahi). Seedhi baat (Live) aur Gemini-awaaz dono mein. "Chup karo" par jama awaaz bhi hat-ti hai
   - Nakli test: jhatkedar internet par atkaav 7 -> 3, Gemini dheere banaye to 14 -> 0. Keemat: bolna ~0.45 sec der se shuru

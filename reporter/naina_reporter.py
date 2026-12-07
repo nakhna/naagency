@@ -11,6 +11,8 @@
 #     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
+#   * (v30) Har bhejne mein "is login mein kaun-kaun se account chune hain" — VPS par account hataya to app se bhi hat jaata hai,
+#     joda to turant aa jaata hai (Save dabate hi bhejta hai). Login hataya / saare account hataye to bhi server ko batata hai.
 #   * (v29) Server se ek KHULI LINE (WebSocket). Har 2 sec MT5 ko computer par hi jaanchti hai:
 #       trade lagi/kati/partial, MT5/judaav/AutoTrading badla, margin/floating khatre ki had, log mein error,
 #       log khamosh — kuch bhi ho to USI PAL bhejti hai. App khuli ho to har 5 min poora data, band ho to chup.
@@ -29,7 +31,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 29
+VERSION = 30
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -339,6 +341,9 @@ class Reporter:
         self.log_act = {}        # data dir -> aakhri nayi log line ka samay
         self.log_silent = {}     # data dir -> log khamosh (server ko batana)
         self.probe_dirs = []     # [(data_dir, exe, login)] jinhe dekhna hai (chune hue accounts)
+        # v30: account hatana server tak — jis login mein ab koi account nahi / jo login hataya, use ek baar "khaali list" bhejo
+        self.pruned = set()       # tokens jinki khaali list server ko ja chuki
+        self.prune_tokens = set()  # hataye gaye logins ke tokens (ek baar batana hai)
         try:
             import MetaTrader5 as mt5  # noqa: F401
             self.mt5 = mt5
@@ -717,18 +722,30 @@ class Reporter:
             c["charts"].update(f.get("charts", {}))
         return c
 
+    def _prune_job(self, token):
+        return {"token": token, "hub": None, "prune": True, "label": "account hataye", "accounts": [], "want": 0, "found": 0,
+                "body": {"v": 1, "batch": uuid.uuid4().hex, "terminals": [], "bound": [],
+                         "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION}},
+                "commits": {"offsets": {}, "tickets": {}, "presets": {}, "charts": {}}}
+
     def build_jobs(self):
         binds = self.bindings()
         self.unpicked = sum(1 for b in binds if not b.get("accounts"))
+        # v30: jin logins mein ab koi account nahi (ya jo login hataya) — server ko ek baar khaali list
+        prune = [b["token"] for b in binds if b.get("token") and not b.get("accounts") and b["token"] not in self.pruned]
+        prune += [t for t in self.prune_tokens if t not in self.pruned and t not in prune]
+        jobs = [self._prune_job(t) for t in prune]
         if not any(b.get("accounts") for b in binds):  # kahin koi account chuna hi nahi — scan bhi nahi
-            return []
+            self.probe_dirs = []
+            return jobs
         items = self.scan_terminals()
-        jobs = []
         probe = []
         for b in binds:
             accs = b.get("accounts") or []
             if not accs:  # khud se koi account nahi jodte — sirf jo jode wahi
                 continue
+            if b.get("token"):
+                self.pruned.discard(b["token"])  # phir se account jude — aage khaali hone par phir batana
             aset = set(accs)
             sel = [it for it in items if it["login"] in aset]
             for it in sel:
@@ -736,7 +753,8 @@ class Reporter:
                     probe.append((it["dir"], it["exe"], it["login"]))
             body = {"v": 1, "batch": uuid.uuid4().hex,
                     "reporter": {"id": self.reporter_id, "host": os.environ.get("COMPUTERNAME", "VPS"), "version": VERSION},
-                    "terminals": [it["term"] for it in sel]}
+                    "terminals": [it["term"] for it in sel],
+                    "bound": [int(x) for x in accs]}  # v30: is login ke chune hue account — baaki server se hatenge
             commits = self._merge_frags([it["frag"] for it in sel])
             jobs.append({"token": b.get("token"), "hub": b.get("hub"), "body": body, "commits": commits,
                          "label": b.get("label") or b.get("user") or "", "accounts": accs,
@@ -899,6 +917,9 @@ class Reporter:
             try:
                 self.send_job(job)
                 self.commit(job["commits"])
+                if job.get("prune"):
+                    self.pruned.add(job["token"])
+                    self.prune_tokens.discard(job["token"])
                 okc += 1
             except Exception as e:
                 remaining.append(job)
@@ -928,7 +949,7 @@ class Reporter:
         last_try = 0.0
         while not self.stop.is_set():
             t0 = time.time()
-            if not self.bindings():
+            if not self.bindings() and not self.prune_tokens:
                 self.status, self.ok = "Login nahi kiya", False
                 self.stop.wait(3)
                 continue
@@ -1133,6 +1154,8 @@ def accounts_manager(rep):
     def save_cfg():
         cfg["server"] = SERVER
         save_json(CONFIG_PATH, cfg)
+        rep.pending_jobs = None  # v30: naye chune account ke saath dobara
+        rep.force_send = True    # Save dabate hi server ko — app mein turant jude / hate
 
     def sel_binding():
         s = lb.curselection()
@@ -1155,7 +1178,9 @@ def accounts_manager(rep):
         if not s or not accs or s[0] >= len(accs):
             return
         if messagebox.askyesno("Naina Reporter", "Yeh login hata dein?"):
-            accs.pop(s[0])
+            gone = accs.pop(s[0])
+            if gone.get("token"):
+                rep.prune_tokens.add(gone["token"])  # v30: us Naina se iske account bhi hatenge
             save_cfg()
             refresh()
 

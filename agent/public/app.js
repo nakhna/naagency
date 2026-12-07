@@ -216,6 +216,7 @@ function onMsg(m) {
     case "broker_report": renderBroker(m); break;
     case "setdiff": renderSetdiff(m); break;
     case "account": S.accounts.set(m.account.id, m.account); renderLive(); renderAccSelects(); ccRender(); break;
+    case "account_removed": S.accounts.delete(m.id); renderLive(); renderAccSelects(); ccRender(); renderSettings(); break; // v53: VPS par account hataya
     case "alert":
       S.alerts.unshift(m.alert); if (S.alerts.length > 300) S.alerts.length = 300;
       renderAlerts(); announce(m.alert, m.quiet); hudTodaySoon(); ccRender();

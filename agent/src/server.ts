@@ -23,7 +23,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 52;
+const VERSION = 53;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -205,7 +205,7 @@ interface InOrder { ticket: number; symbol: string; type: number; volume: number
 interface InChart { file: string; mtime: number; symbol: string; expert: string; period?: string; inputs: Record<string, string> }
 /** accounts.ext: stop-out ki had, pending orders, har pair ki jaankari (v26 Reporter se) */
 interface AccExt { so_mode?: number; so_level?: number; so_call?: number; leverage?: number; margin_mode?: number; orders?: InOrder[]; symbols?: SymInfo[]; ts?: number }
-interface EaWatch { start: number | null; active: number; idle: number; flags: string[] }
+interface EaWatch { start: number | null; active: number; idle: number; flags: string[]; at?: number }
 interface BrokerRepSym { symbol: string; avgSpread: number | null; maxSpread: number | null; spikes: number; maxSpike: number | null; slipN: number; slipAvg: number | null; slipWorst: number | null; slipBadPct: number | null }
 interface BrokerRep { days: number; brokers: Array<{ company: string; accounts: string[]; disconnects: number; swaps: Array<{ symbol: string; ts: number; detail: string }>; symbols: BrokerRepSym[] }> }
 interface InPosition {
@@ -244,6 +244,7 @@ interface IngestBody {
   batch?: string; // har bheje gaye batch ki pehchaan — retry mein dobara aaye to dobara na gina jaaye
   reporter: { id: string; host: string; version: number };
   terminals: InTerminal[];
+  bound?: number[]; // v53 (Reporter 30): is login mein chune hue MT5 account — jo isme nahi, wo app se hat jaayenge
 }
 
 interface Alert {
@@ -452,6 +453,13 @@ export class MonitorHub extends Agent<Env> {
     return a;
   }
 
+  /** v53: account app se hatao (live hissa). Purane dinon ka saar (report) rehta hai; trades 7 din mein apne aap mitengi */
+  private removeAccount(id: string) {
+    this.sql`DELETE FROM accounts WHERE id = ${id}`;
+    this.accMem.delete(id); this.accSaved.delete(id); this.fWin.delete(id); this.vocCache = null;
+    this.cycCache = null; this.cycBase = null; // EA ki nigrani se bhi bahar
+    this.all({ t: "account_removed", id });
+  }
   // v51: account ki live halat har 10 sec MEMORY mein; database mein 5 min mein ek baar (ya badi badli par) — likhna kam
   private accMem = new Map<string, Row>();
   private accSaved = new Map<string, number>();
@@ -650,7 +658,16 @@ export class MonitorHub extends Agent<Env> {
       const row = this.accRow(id);
       if (row && this.feat("live")) this.all({ t: "account", account: this.accountView(row) });
     }
-    return { accepted };
+    // v53: VPS ke Reporter se account hataya -> yahan se bhi hatao (sirf isi Reporter ke account; MT5 band hone par list mein rehta hai, nahi hatta)
+    let removed = 0;
+    const rid = String(body.reporter?.id || "");
+    if (Array.isArray(body.bound) && rid) {
+      const keep = new Set(body.bound.map((n) => String(Math.trunc(Number(n)))));
+      for (const r of this.sql<{ id: string }>`SELECT id FROM accounts WHERE reporter = ${rid}`) {
+        if (!keep.has(String(r.id).split("@")[0])) { this.removeAccount(String(r.id)); removed++; }
+      }
+    }
+    return { accepted, removed };
   }
 
   /** MT5 band ho to: jis account ka yeh terminal tha, us par alert */
@@ -1225,6 +1242,13 @@ export class MonitorHub extends Agent<Env> {
       const saved = this.sql<{ data: string }>`SELECT data FROM summaries WHERE day = ${day} AND account = ${id}`[0];
       const data = saved ? JSON.parse(saved.data) : day >= today ? this.buildSummary(id, day) : null;
       if (data && (saved || data.hasData)) out.push({ ...data, name: this.accName(id, s), live: !saved });
+    }
+    if (day < today) { // v53: jo account baad mein hata diya — us din ka hisaab report mein rahe
+      const seen = new Set(this.accountRows().map((r) => String(r.id)));
+      for (const r of this.sql<{ account: string; data: string }>`SELECT account, data FROM summaries WHERE day = ${day}`) {
+        if (seen.has(String(r.account))) continue;
+        try { out.push({ ...JSON.parse(r.data), name: this.accName(String(r.account), s) + " (hataya gaya)", live: false }); } catch { /* */ }
+      }
     }
     return out;
   }
@@ -2528,18 +2552,23 @@ export class MonitorHub extends Agent<Env> {
     let watch: Record<string, EaWatch> = {};
     try { watch = JSON.parse(this.kvGet("ea_watch") || "{}"); } catch { /* */ }
     const next: Record<string, EaWatch> = {};
+    const live = new Set(this.accountRows().map((r) => String(r.id))); // v53: hataye gaye account ki nigrani nahi
     for (const [key, b] of this.eaCache.bases) {
+      if (!live.has(String(b.account))) continue;
       const run = this.eaCache.running.get(key) || null;
       if (!run && b.lastActivity < now - 3 * 86400) continue; // EA kai din se chup — iski nazar nahi (band kiya hoga)
       const open = isOpen(b.symbol), crypto = isCrypto(b.symbol);
       let w = watch[key];
+      // v53: jaanch ab har 5 min — pichhli jaanch se jitne minute beete utne jodo (pehle har baar 1 minute gina jaata tha)
+      const step = w && w.at ? Math.max(0, Math.min(15, Math.round((now - w.at) / 60))) : 1;
       if (run) {
         if (!w || w.start !== run.start) w = { start: run.start, active: activeMinutes(run.start, now, crypto), idle: 0, flags: [] };
-        else if (open) w.active++;
+        else if (open) w.active += step;
       } else {
         if (!w || w.start !== null) w = { start: null, active: 0, idle: 0, flags: [] };
-        else if (open) w.idle++;
+        else if (open) w.idle += step;
       }
+      w.at = now;
       const label = `${b.ea} ${b.symbol} (${this.accName(b.account, s)})`;
       const flags = open ? eaCheck(b, run ? { steps: run.entries, activeMin: w.active } : null, w.idle, label) : [];
       for (const fl of flags) {
