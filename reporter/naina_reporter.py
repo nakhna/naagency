@@ -11,6 +11,8 @@
 #     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
+#   * (v32) Strategy Tester: Naina ki salah ko ALAG MT5 copy (portable) mein purane bhav par chala kar pakka karna.
+#     Live MT5 ko kabhi nahi chhoota. Alag copy "Strategy Tester ka alag MT5" se chuno (tray menu).
 #   * (v32) EA ki apni CSV files (MQL5\\Files, pichhle 7 din mein badli) — sirf nayi lines, columns ke naam ke saath
 #   * (v31) Account judte hi ek baar poora purana hisaab; EA ki jaankari; bhav ka raasta (har hafte) — alag raaste se
 #   * (v30) Har bhejne mein "is login mein kaun-kaun se account chune hain" — VPS par account hataya to app se bhi hat jaata hai,
@@ -285,6 +287,11 @@ class HubLine:
                 self.rep.force_send = True
         elif t == "send_now":
             self.rep.force_send = True
+        elif t == "tester_job":  # v32: Naina ki salah pakki karni hai
+            try:
+                self.rep.tester_add(m.get("job") or {}, self.token)
+            except Exception as e:
+                log.info("tester job: %s", e)
         elif t == "ack":
             with self.lock:
                 w = self.acks.get(m.get("batch") or "")
@@ -349,6 +356,10 @@ class Reporter:
         self.pruned = set()       # tokens jinki khaali list server ko ja chuki
         self.xfail = {}           # v31: acc -> purana hisaab bhejne mein aakhri nakaami (ghante bhar ruko)
         self.csv_more = False     # v32: CSV ka bacha hissa — poora pahunchne tak har 10 sec
+        self.state.setdefault("tester_done", {})  # v32: job id -> kab hua
+        self.tester_q = []
+        self.tester_lock = threading.Lock()
+        self.tester_busy = False
         self._bound_now = set()
         self.prune_tokens = set()  # hataye gaye logins ke tokens (ek baar batana hai)
         try:
@@ -397,6 +408,144 @@ class Reporter:
             if m and m.group(1) < cutoff:
                 del self.state["offsets"][k]
         return out, new_offsets
+
+    # ---- v32: Strategy Tester (ALAG MT5 copy — live ko kabhi nahi chhoona)
+    def tester_dir_ok(self, tdir):
+        if not tdir or not os.path.isfile(os.path.join(tdir, "terminal64.exe")):
+            return False, "Is folder mein terminal64.exe nahi mila"
+        live = {os.path.normcase(os.path.abspath(terminal_exe(d))) for d in find_data_dirs(self.cfg)}
+        if os.path.normcase(os.path.abspath(os.path.join(tdir, "terminal64.exe"))) in live:
+            return False, "Ye to live MT5 hai — Tester ke liye alag MT5 copy chahiye"
+        return True, ""
+
+    def tester_add(self, job, token):
+        jid = str(job.get("id") or "")
+        tdir = self.cfg.get("tester_dir") or ""
+        if not jid or jid in self.state.get("tester_done", {}) or not self.tester_dir_ok(tdir)[0]:
+            return
+        login = int(str(job.get("account", "")).split("@")[0] or 0)
+        if login not in self._bound_now:
+            return
+        with self.tester_lock:
+            if any(j["id"] == jid for j, _ in self.tester_q):
+                return
+            self.tester_q.append((job, token))
+            if self.tester_busy:
+                return
+            self.tester_busy = True
+        threading.Thread(target=self._tester_loop, daemon=True).start()
+
+    def _tester_loop(self):
+        while True:
+            with self.tester_lock:
+                if not self.tester_q:
+                    self.tester_busy = False
+                    return
+                job, token = self.tester_q.pop(0)
+            try:
+                res = self.run_tester_job(job)
+                if res:
+                    import requests
+                    acc = str(job["account"])
+                    r = requests.post(SERVER + "/api/history", timeout=60, headers={"Authorization": "Bearer " + token},
+                                      json={"v": 1, "account": {"login": int(acc.split("@")[0]), "server": acc.split("@", 1)[1] if "@" in acc else ""}, "tester": res})
+                    if r.status_code == 200:
+                        self.state["tester_done"][job["id"]] = int(time.time())
+                        done = self.state["tester_done"]
+                        for k in sorted(done, key=lambda k: done[k])[:-200]:
+                            del done[k]
+                        save_json(STATE_PATH, self.state)
+            except Exception as e:
+                log.warning("tester: %s", e)
+
+    @staticmethod
+    def parse_report(path):
+        txt = read_text_any(path, 3_000_000)
+        txt = re.sub(r"<[^>]+>", " ", txt).replace("&nbsp;", " ")
+        txt = re.sub(r"\s+", " ", txt)
+        def num(label):
+            m = re.search(re.escape(label) + r"\s*(-?[\d\s]+(?:[.,]\d+)?)", txt)
+            if not m:
+                return None
+            try:
+                return float(m.group(1).replace(" ", "").replace(",", "."))
+            except ValueError:
+                return None
+        def pct(label):
+            m = re.search(re.escape(label) + r"\s*-?[\d\s]+(?:[.,]\d+)?\s*\(([\d.,]+)%\)", txt)
+            return float(m.group(1).replace(",", ".")) if m else None
+        out = {"munafa": num("Total Net Profit:"), "sabseBadaGirnaEquity": num("Equity Drawdown Maximal:"), "sabseBadaGirnaPratishat": pct("Equity Drawdown Maximal:"),
+               "trades": num("Total Trades:"), "profitFactor": num("Profit Factor:")}
+        return out if out["munafa"] is not None else None
+
+    def run_tester_job(self, job):
+        """Ek job: maujooda aur nayi setting — dono purane bhav par alag MT5 copy mein. Nateeja dict ya None."""
+        import subprocess
+        tdir = self.cfg.get("tester_dir") or ""
+        okd, why = self.tester_dir_ok(tdir)
+        if not okd:
+            log.info("tester: %s", why)
+            return None
+        stem = str(job.get("expert") or "").lower()
+        src = rel = None
+        for d in find_data_dirs(self.cfg):  # live MT5 se EA ki .ex5 (sirf padhna) -> alag copy mein
+            ex = os.path.join(d, "MQL5", "Experts")
+            for root, dirs, fs in os.walk(ex):
+                if root[len(ex):].count(os.sep) > 4:
+                    dirs[:] = []
+                for f in fs:
+                    if f.lower() == stem + ".ex5":
+                        src, rel = os.path.join(root, f), os.path.relpath(os.path.join(root, f), ex)
+                        break
+                if src:
+                    break
+            if src:
+                break
+        if not src:
+            log.info("tester: EA %s nahi mila", stem)
+            return None
+        import shutil
+        dst = os.path.join(tdir, "MQL5", "Experts", rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if not os.path.isfile(dst) or os.path.getmtime(dst) < os.path.getmtime(src):
+            shutil.copy2(src, dst)
+        prof = os.path.join(tdir, "MQL5", "Profiles", "Tester")
+        os.makedirs(prof, exist_ok=True)
+        out = {"id": job["id"], "magic": job.get("magic"), "label": job.get("label"), "from": job.get("from"), "to": job.get("to")}
+        for v in ("base", "new"):
+            inputs = job.get(v) or {}
+            setn = f"naina_{job['id']}_{v}.set"
+            with open(os.path.join(prof, setn), "w", encoding="utf-16") as fh:
+                for k, val in inputs.items():
+                    fh.write(f"{k}={val}\n")
+            rep_name = f"naina_{job['id']}_{v}"
+            ini = os.path.join(tdir, "naina_test.ini")
+            with open(ini, "w", encoding="utf-8") as fh:
+                fh.write("[Tester]\n" + "\n".join([
+                    "Expert=" + os.path.splitext(rel)[0], "ExpertParameters=" + setn, "Symbol=" + str(job.get("symbol")), "Period=" + str(job.get("period") or "M15"),
+                    "Model=1", "Optimization=0", "ForwardMode=0", "Visual=0", "FromDate=" + str(job.get("from")), "ToDate=" + str(job.get("to")),
+                    "Deposit=" + str(int(job.get("deposit") or 10000)), "Currency=" + str(job.get("currency") or "USD"), "Leverage=" + str(int(job.get("leverage") or 100)),
+                    "Report=" + rep_name, "ReplaceReport=1", "ShutdownTerminal=1"]) + "\n")
+            for ext in (".htm", ".html"):
+                try:
+                    os.remove(os.path.join(tdir, rep_name + ext))
+                except OSError:
+                    pass
+            log.info("tester: %s %s chala raha hoon", job["id"], v)
+            try:
+                p = subprocess.Popen([os.path.join(tdir, "terminal64.exe"), "/portable", "/config:" + ini], cwd=tdir)
+                p.wait(timeout=45 * 60)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                log.info("tester: bahut der — roka")
+                return None
+            rp = next((os.path.join(tdir, rep_name + e) for e in (".htm", ".html") if os.path.isfile(os.path.join(tdir, rep_name + e))), None)
+            r = self.parse_report(rp) if rp else None
+            if not r:
+                log.info("tester: report nahi mili (%s)", v)
+                return None
+            out[v] = r
+        return out
 
     # ---- v32: EA ki apni CSV (MQL5\\Files) — sirf nayi lines; pehli baar aakhri ~1MB se shuru
     CSV_ROUND_BYTES = 300_000   # ek bhejne mein kul itna (server ki khuli line 1MB tak leti hai)
@@ -1564,6 +1713,27 @@ def main():
 
     import pystray
 
+    def on_tester(icon, _):  # v32
+        def run():
+            import tkinter as tk
+            from tkinter import filedialog, messagebox
+            root = tk.Tk(); root.withdraw()
+            messagebox.showinfo("Naina Reporter", "Naina ki salah pakki karne ke liye ek ALAG MT5 copy chahiye (live wala nahi).\n\n"
+                                "1. Wahi broker ka MT5 kisi naye folder mein install karo (jaise C:\\NainaTester)\n"
+                                "2. Use ek baar /portable se khol kar login karo (demo bhi chalega), phir band karo\n"
+                                "3. Ab wahi folder yahan chuno\n\nLive MT5 ko Tester kabhi nahi chhoota.")
+            d = filedialog.askdirectory(title="Alag MT5 ka folder (jismein terminal64.exe hai)")
+            if d:
+                ok, why = rep.tester_dir_ok(d)
+                if ok:
+                    rep.cfg["tester_dir"] = d
+                    save_json(CONFIG_PATH, rep.cfg)
+                    messagebox.showinfo("Naina Reporter", "Ho gaya — Strategy Tester isi MT5 mein chalega.")
+                else:
+                    messagebox.showerror("Naina Reporter", why)
+            root.destroy()
+        threading.Thread(target=run, daemon=True).start()
+
     def on_settings(icon, _):
         def run():
             accounts_manager(rep)
@@ -1583,6 +1753,7 @@ def main():
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("App kholo", lambda i, _: open_app(rep.cfg), default=True),
         pystray.MenuItem("Accounts (login/account)", on_settings),
+        pystray.MenuItem("Strategy Tester ka alag MT5…", on_tester),
         pystray.MenuItem("Windows ke saath chalu ho", on_autostart, checked=lambda _: is_autostart()),
         pystray.MenuItem("Log file kholo", lambda i, _: os.startfile(LOG_PATH) if IS_WIN else None),
         pystray.Menu.SEPARATOR,

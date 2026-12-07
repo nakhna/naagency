@@ -1,12 +1,18 @@
 # Naina — Changelog
 
-## Version 57 — 2026-12-07 (EA ki apni diary — CSV) + Reporter v32
+## Version 57 — 2026-12-07 (EA ki apni diary — CSV, Strategy Tester se pakki jaanch) + Reporter v32
 - **Reporter v32 EA ki CSV padhta hai:** MT5 ke `MQL5\Files` (aur 2 tak andar ke folder) ki .csv jo pichhle 7 din mein badli — har baar sirf nayi lines, columns ke naam (pehli line) ke saath. Pehli baar file ke aakhri ~1MB se. Adhoori aakhri line agli baar. UTF-8 aur UTF-16 dono. Ek baar mein kul ~300KB tak; bacha ho to har 10 sec mein agla hissa jab tak poora na pahunche, phir wahi 5 min wala niyam
   - App khulte hi aur MT5 terminal chalu/band hote hi turant bhejna (pehle se tha) — ab CSV ka saara bacha hissa bhi turant
 - **Naina ka naya tool (EA ki diary):** "cycle 49 mein partial kyun nahi chala", "10:25 wali trade kisne kaati", "kab kya ON tha" — Naina diary mein cycle number / shabd se khojti hai, columns ke naam se matlab samajhti hai aur wajah jod kar batati hai
   - Misal: "10:25 aur 10:44 wali Buy 30 Chakki ne kaati — tab Partial ON tha par Cross aur Solo OFF the, isliye Partial ko mauqa nahi mila"
   - Number poora milta hai (49 likhne par 149 nahi aata)
   - Ye kaam Gemini wala dimaag karta hai (bina Gemini ke diary samajhna abhi nahi)
+- **Strategy Tester — salah ki pakki jaanch:** jab Naina koi setting badlaav ki salah banati hai, server Reporter ko jaanch ka kaam bhejta hai. Reporter VPS par ek ALAG MT5 copy (portable) mein pichhle 90 din par maujooda aur nayi setting dono chalata hai, MT5 ki report padh kar nateeja (munafa, sabse bada girna %, trades) wapas bhejta hai
+  - Nayi setting mein sabse bada girna (equity drawdown %) kam nikla -> Naina salah ke saath batati hai: "pakki jaanch mein bhi: girna 85% se 22%, munafa 5000 se 1800"
+  - Kam nahi nikla -> salah radd: "andaze mein jo achha laga, wo pakki jaanch mein behtar nahi nikla"
+  - Jaanch chal rahi ho to Naina yahi kehti hai. Ek salah ki jaanch hafte mein ek baar; ek baar mein ek hi jaanch; 45 minute se zyada chale to roki jaati hai
+  - **Live MT5 kabhi nahi chhoota:** Reporter live wala folder Tester ke liye mana kar deta hai. EA ki .ex5 sirf copy hoti hai (live se padh kar alag copy mein)
+  - Reporter tray menu: "Strategy Tester ka alag MT5…" — folder chuno (us MT5 ko ek baar /portable se khol kar broker mein login karna hota hai)
 - **Server:** ek bhejne ki lines ek hi row mein (Cloudflare ki likhne ki had bachat); 7 din / 3000 tukde tak
 - **Gopniyata:** diary app ya admin mein kahin nahi dikhti; Naina "diary / CSV / file" ka zikr nahi karti
 - **Admin:** naya tick "EA ki apni diary (CSV) padhna" (apne aap chalu)

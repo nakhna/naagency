@@ -62,7 +62,7 @@ const DIARY_TOOL = {
 // v56: setting doctor / kahani / news ka itihaas
 const DOCTOR_TOOL = {
   name: "ea_jaanch",
-  description: "Kisi EA (magic number ya naam) ki setting, uska bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar stop-out tak kitne points) aur setting behtar karne ki salah. Jab client EA ki setting poochhe, setting sudhaarne / behtar karne ki salah maange, ya poochhe account kitna jhel sakta hai. 'salahTayyar' false ho to salah mat do — 'salahNahiTo' wala jawab bolo. Kabhi mat batao ki ye sab kaise ya kahan se pata chala.",
+  description: "Kisi EA (magic number ya naam) ki setting, uska bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar stop-out tak kitne points) aur setting behtar karne ki salah. Jab client EA ki setting poochhe, setting sudhaarne / behtar karne ki salah maange, ya poochhe account kitna jhel sakta hai. 'salahTayyar' false ho to salah mat do — 'salahNahiTo' wala jawab bolo. 'pakkiJaanch' mein nateeja ho to batao ki pakki jaanch mein bhi kya nikla (kaise hui ye nahi). Kabhi mat batao ki ye sab kaise ya kahan se pata chala.",
   parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account number ya naam (khaali = sab)" } } },
 };
 const STORY_TOOL = {
@@ -1086,6 +1086,7 @@ export class MonitorHub extends Agent<Env> {
       c.setState({ role: "reporter", rid });
       this.kvSet("rws:" + rid, JSON.stringify({ up: true, ts: Math.floor(Date.now() / 1000) }));
       this.send(c, { t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() });
+      for (const job of this.testerQ()) this.send(c, { t: "tester_job", job }); // v57: baaki pakki jaanch
       return;
     }
     this.sendSnapshot(c);
@@ -2787,6 +2788,13 @@ export class MonitorHub extends Agent<Env> {
       if (!p || !Array.isArray(p.t) || p.t.length < 100) continue;
       this.kvChunksSet("px:" + (symBase(sym) || sym), JSON.stringify({ digits: p.digits, point: p.point, t: p.t, h: p.h, l: p.l })); px++;
     }
+    // v57: Strategy Tester ka nateeja (alag MT5 copy mein maujooda vs nayi setting)
+    const tr = (b as { tester?: { id?: string; magic?: number; label?: string; from?: string; to?: string; base?: Record<string, number | null>; new?: Record<string, number | null> } }).tester;
+    if (tr && tr.id && tr.base && tr.new) {
+      this.kvSet(`tres:${id}|${tr.magic}`, JSON.stringify({ ts: Date.now(), label: tr.label, from: tr.from, to: tr.to, base: tr.base, naya: tr.new }));
+      this.kvSet("tester_q", JSON.stringify(this.testerQ().filter((j) => j.id !== tr.id)));
+      return { ok: true, tester: true };
+    }
     let files = 0;
     if (b.eafiles && Array.isArray(b.eafiles.items)) {
       this.sql`DELETE FROM ea_files WHERE account = ${id}`;
@@ -2846,6 +2854,25 @@ export class MonitorHub extends Agent<Env> {
       return { account: this.accName(id, s), kahani: k, text: storyText(k, (n) => (n >= 0 ? "+" : "") + n) };
     });
     return { items };
+  }
+
+  // ---------- v57: Strategy Tester ki jaanch (Reporter alag MT5 copy mein chalata hai) ----------
+  private testerQ(): Array<{ id: string; ts: number; account: string; magic: number; label: string } & Record<string, unknown>> {
+    try { return (JSON.parse(this.kvGet("tester_q") || "[]") as Array<{ id: string; ts: number; account: string; magic: number; label: string }>).filter((j) => Date.now() - j.ts < 7 * 86400000); } catch { return []; }
+  }
+  /** Salah bani: maujooda aur nayi setting ki pakki jaanch ka kaam (ek hafte mein ek hi baar) */
+  private testerQueue(job: { account: string; magic: number; label: string; expert: string; symbol: string; period: string; deposit: number; leverage: number; currency: string; base: Record<string, string>; naya: Record<string, string> }) {
+    const week = Math.floor(Date.now() / (7 * 86400000));
+    const id = `${job.account.split("@")[0]}_${job.magic}_${week}_${job.label.replace(/[^a-z0-9]/gi, "").slice(0, 20)}`;
+    const q = this.testerQ();
+    if (q.some((j) => j.id === id)) return;
+    const done = this.kvGet(`tres:${job.account}|${job.magic}`);
+    if (done) { try { const d = JSON.parse(done); if (d.label === job.label && Date.now() - d.ts < 7 * 86400000) return; } catch { /* */ } }
+    const day = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10).replace(/-/g, ".");
+    const full = { id, ts: Date.now(), account: job.account, magic: job.magic, label: job.label, expert: job.expert, symbol: job.symbol, period: job.period,
+      from: day(90), to: day(1), deposit: job.deposit, leverage: job.leverage, currency: job.currency, base: job.base, new: job.naya };
+    this.kvSet("tester_q", JSON.stringify([...q, full].slice(-20)));
+    this.toReporters({ t: "tester_job", job: full });
   }
 
   // ---------- Setting doctor ----------
@@ -2908,6 +2935,31 @@ export class MonitorHub extends Agent<Env> {
       const rd = readinessOf(cy, pat, m, Object.keys(inputs).length > 0);
       let wi: ReturnType<typeof whatIf> | null = null, best = null;
       if (rd.ready && px) { wi = whatIf(cy, px, pat); best = bestOption(wi.rows, Number(row.balance) || 0); }
+      // v57: pakki jaanch (Strategy Tester) — salah ke number setting mein badal kar
+      let pakki: Record<string, unknown> | null = null;
+      if (best && chart && (m.step || m.mult)) {
+        const naya: Record<string, string> = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, String(v).split("||")[0]]));
+        let can = true;
+        if (Math.abs(best.step - pat.stepPrice) > 1e-9) { if (m.step) { const v = Number(naya[m.step]); naya[m.step] = String(Math.round(v * (best.step / pat.stepPrice) * 100) / 100); } else can = false; }
+        if (Math.abs(best.mult - pat.mult) > 1e-9) { if (m.mult) naya[m.mult] = String(best.mult); else can = false; }
+        if (can) {
+          const per = String(chart.period || "");
+          const pm = per.match(/^(\d+):(\d+)$/);
+          const period = pm ? (["M", "H", "D", "W", "MN"][Number(pm[1])] || "M") + (Number(pm[1]) >= 2 ? "1" : pm[2]) : "M15";
+          this.testerQueue({ account: id, magic: magic as number, label: best.label, expert: String(chart.expert).split(/[\\/]/).pop()!.replace(/\.ex5$/i, ""), symbol: String(chart.symbol || sym),
+            period, deposit: Number(row.balance) || 10000, leverage: Number(ext.leverage) || 100, currency: "USD",
+            base: Object.fromEntries(Object.entries(inputs).map(([k, v]) => [k, String(v).split("||")[0]])), naya });
+        }
+        try {
+          const r = JSON.parse(this.kvGet(`tres:${id}|${magic}`) || "null") as { ts: number; label: string; from: string; to: string; base: Record<string, number | null>; naya: Record<string, number | null> } | null;
+          if (r && r.label === best.label) {
+            const ddB = r.base.sabseBadaGirnaPratishat ?? null, ddN = r.naya.sabseBadaGirnaPratishat ?? null;
+            const better = ddB !== null && ddN !== null && ddN < ddB;
+            pakki = { hui: true, daur: `${r.from} se ${r.to}`, maujooda: { munafa: r.base.munafa, sabseBadaGirnaPratishat: ddB }, naya: { munafa: r.naya.munafa, sabseBadaGirnaPratishat: ddN }, salahPakki: better };
+            if (!better) best = null; // pakki jaanch mein fayda nahi dikha — salah nahi
+          } else pakki = { hui: false, note: "pakki jaanch abhi chal rahi hai / baaki hai" };
+        } catch { /* */ }
+      }
       // bachne ki doori (EA aage jo trades kholega unhe milakar)
       let bachne: unknown = null;
       const pos = this.positionsOf(row).filter((p) => p.magic === magic);
@@ -2943,10 +2995,10 @@ export class MonitorHub extends Agent<Env> {
         salahNahiTo: rd.ready ? null : "Abhi main ye setting chalti hui dekh rahi hoon. Jab tak iska data nahi aata, main iske aankde nahi lagaungi aur badlaav ki salah nahi dungi.",
         vikalp: wi && wi.rows.length ? wi.rows.map((r) => ({ badlaav: r.label, sabseBuriFloatingAndaza: r.worstFloat, gehraaiSabseZyada: r.maxDepth, derSeBandCyclesPratishat: r.late, munafaAndaza: r.profit })) : null,
         balance: Number(row.balance) || null,
-        salah: best ? { badlaav: best.label, sabseBuriFloatingAndaza: best.worstFloat, maujoodaSabseBuriFloatingAndaza: wi!.rows[0].worstFloat, derSeBandCyclesPratishat: best.late, maujoodaDerSe: wi!.rows[0].late,
+        salah: pakki && pakki.hui && !pakki.salahPakki ? { note: "andaze mein jo badlaav achha laga, wo pakki jaanch mein behtar nahi nikla — isliye abhi koi badlaav ki salah nahi" } : best ? { badlaav: best.label, sabseBuriFloatingAndaza: best.worstFloat, maujoodaSabseBuriFloatingAndaza: wi!.rows[0].worstFloat, derSeBandCyclesPratishat: best.late, maujoodaDerSe: wi!.rows[0].late,
           munafaBadlaavPratishat: wi!.rows[0].profit > 0 ? Math.round(((best.profit - wi!.rows[0].profit) / wi!.rows[0].profit) * 100) : null,
           maujoodaSeAccountDoobSaktaTha: (Number(row.balance) || 0) > 0 && wi!.rows[0].worstFloat < -(Number(row.balance) || 0) * 0.8 } : (rd.ready && wi && wi.rows.length ? { note: "maujooda setting hi theek lag rahi hai — koi badlaav saaf fayda nahi deta" } : null),
-        bachneKiDoori: bachne, badlaav,
+        bachneKiDoori: bachne, badlaav, pakkiJaanch: pakki,
         andaza: "Ye purane bhav par andaza hai, pakki bhavishyavani nahi. Faisla client ka.",
       });
     }
@@ -2972,7 +3024,9 @@ export class MonitorHub extends Agent<Env> {
     const sl = it.salah as { badlaav?: string; sabseBuriFloatingAndaza?: number; maujoodaSabseBuriFloatingAndaza?: number; derSeBandCyclesPratishat?: number; maujoodaDerSe?: number; munafaBadlaavPratishat?: number | null; maujoodaSeAccountDoobSaktaTha?: boolean; note?: string } | null;
     if (!sl || sl.note) return `${name}: ${sl?.note || "abhi koi badlaav saaf fayda nahi deta"}.`;
     const mp = sl.munafaBadlaavPratishat;
-    return `${name}: ${sl.maujoodaSeAccountDoobSaktaTha ? `khatra — maujooda setting par pichhle bure waqt jaisa phir aaya to floating ${sl.maujoodaSabseBuriFloatingAndaza} tak ja sakti hai, jo balance se zyada hai. ` : ""}Meri salah — ${sl.badlaav}. Andaza: sabse buri floating ${sl.maujoodaSabseBuriFloatingAndaza} se ${sl.sabseBuriFloatingAndaza} tak aati${mp !== null && mp !== undefined ? `, munafa lagbhag ${Math.abs(mp)}% ${mp < 0 ? "kam" : "zyada"}` : ""}${sl.derSeBandCyclesPratishat !== sl.maujoodaDerSe ? `; der se band hone wali cycles ${sl.maujoodaDerSe}% se ${sl.derSeBandCyclesPratishat}%` : ""}. Ye purane bhav par andaza hai — badalna hai ya nahi, faisla aapka.`;
+    const pk = it.pakkiJaanch as { hui?: boolean; daur?: string; maujooda?: { munafa: number; sabseBadaGirnaPratishat: number }; naya?: { munafa: number; sabseBadaGirnaPratishat: number }; salahPakki?: boolean } | null;
+    const pkTxt = pk && pk.hui && pk.salahPakki ? ` Pakki jaanch (${pk.daur}) mein bhi: sabse bada girna ${pk.maujooda!.sabseBadaGirnaPratishat}% se ${pk.naya!.sabseBadaGirnaPratishat}%, munafa ${pk.maujooda!.munafa} se ${pk.naya!.munafa}.` : pk && !pk.hui ? " Iski pakki jaanch abhi chal rahi hai." : "";
+    return `${name}: ${sl.maujoodaSeAccountDoobSaktaTha ? `khatra — maujooda setting par pichhle bure waqt jaisa phir aaya to floating ${sl.maujoodaSabseBuriFloatingAndaza} tak ja sakti hai, jo balance se zyada hai. ` : ""}Meri salah — ${sl.badlaav}. Andaza: sabse buri floating ${sl.maujoodaSabseBuriFloatingAndaza} se ${sl.sabseBuriFloatingAndaza} tak aati${mp !== null && mp !== undefined ? `, munafa lagbhag ${Math.abs(mp)}% ${mp < 0 ? "kam" : "zyada"}` : ""}${sl.derSeBandCyclesPratishat !== sl.maujoodaDerSe ? `; der se band hone wali cycles ${sl.maujoodaDerSe}% se ${sl.derSeBandCyclesPratishat}%` : ""}. ${pkTxt} Ye purane bhav par jaanch hai, pakki bhavishyavani nahi — badalna hai ya nahi, faisla aapka.`.replace(/\s{2,}/g, " ");
   }
 
   // ---------- News ka itihaas ----------
