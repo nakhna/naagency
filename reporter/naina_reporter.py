@@ -11,6 +11,7 @@
 #     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
+#   * (v32) EA ki apni CSV files (MQL5\\Files, pichhle 7 din mein badli) — sirf nayi lines, columns ke naam ke saath
 #   * (v31) Account judte hi ek baar poora purana hisaab; EA ki jaankari; bhav ka raasta (har hafte) — alag raaste se
 #   * (v30) Har bhejne mein "is login mein kaun-kaun se account chune hain" — VPS par account hataya to app se bhi hat jaata hai,
 #     joda to turant aa jaata hai (Save dabate hi bhejta hai). Login hataya / saare account hataye to bhi server ko batata hai.
@@ -32,7 +33,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 31
+VERSION = 32
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -395,6 +396,80 @@ class Reporter:
             if m and m.group(1) < cutoff:
                 del self.state["offsets"][k]
         return out, new_offsets
+
+    # ---- v32: EA ki apni CSV (MQL5\\Files) — sirf nayi lines; pehli baar aakhri ~1MB se shuru
+    CSV_ROUND_BYTES = 300_000   # ek bhejne mein kul itna (server ki khuli line 1MB tak leti hai)
+    def collect_csv(self, data_dir):
+        base = os.path.join(data_dir, "MQL5", "Files")
+        if not os.path.isdir(base):
+            return [], {}
+        files, n = [], 0
+        for root, dirs, fs in os.walk(base):
+            if root[len(base):].count(os.sep) >= 2:
+                dirs[:] = []
+            for f in fs:
+                n += 1
+                if n > 3000:
+                    break
+                if f.lower().endswith(".csv"):
+                    pth = os.path.join(root, f)
+                    try:
+                        st = os.stat(pth)
+                    except OSError:
+                        continue
+                    if time.time() - st.st_mtime < 7 * 86400:
+                        files.append((st.st_mtime, pth, st.st_size))
+        files = sorted(files, reverse=True)[:10]
+        live = {"csv|" + p.lower() for _, p, _ in files}
+        for k in [k for k in self.state["offsets"] if k.startswith("csv|") and k not in live]:
+            del self.state["offsets"][k]  # purani / hati hui CSV
+        out, offs, budget = [], {}, self.CSV_ROUND_BYTES
+        for _, pth, size in files:
+            if budget <= 0:
+                break
+            key = "csv|" + pth.lower()
+            try:
+                with open(pth, "rb") as fh:
+                    head = fh.read(4096)
+                    enc = "utf-16-le" if head[:2] == b"\xff\xfe" or (len(head) > 3 and head[1:2] == b"\x00" and head[3:4] == b"\x00") else "utf-8"
+                    unit = 2 if enc == "utf-16-le" else 1
+                    hdr_txt = head.decode(enc, errors="replace").lstrip("\ufeff")
+                    header = hdr_txt.splitlines()[0][:2000] if hdr_txt else ""
+                    off = self.state["offsets"].get(key)
+                    if off is None or off > size:  # pehli baar / file nayi bani: aakhri ~1MB se
+                        off = max(0, size - 1_000_000)
+                        off -= off % unit
+                        first = True
+                    else:
+                        first = False
+                    if off >= size:
+                        continue
+                    want = min(size - off, budget * unit)
+                    fh.seek(off)
+                    raw = fh.read(want)
+                # adhoori aakhri line agli baar — bytes par hi kaato (decode/encode se ginti na bigde)
+                nl = b"\n\x00" if unit == 2 else b"\n"
+                cut = raw.rfind(nl)
+                while unit == 2 and cut >= 0 and cut % 2:
+                    cut = raw.rfind(nl, 0, cut)
+                if cut < 0:
+                    continue
+                raw = raw[:cut + len(nl)]
+                end = off + len(raw)
+                txt = raw.decode(enc, errors="replace")
+                lines = [ln.rstrip("\r") for ln in txt.split("\n") if ln.strip()]
+                if first and off > 0 and lines:
+                    lines = lines[1:]  # beech se shuru — pehli line adhoori ho sakti hai
+                if off == 0 and lines and lines[0].lstrip("\ufeff") == header:
+                    lines = lines[1:]
+                lines = [ln.lstrip("\ufeff")[:800] for ln in lines][-4000:]
+                if lines:
+                    out.append({"file": os.path.relpath(pth, base)[:120], "header": header, "lines": lines})
+                    budget -= sum(len(x) + 1 for x in lines)
+                offs[key] = end
+            except OSError as e:
+                log.info("csv nahi padh paya %s: %s", pth, e)
+        return out, offs
 
     # ---- presets
     def collect_presets(self, data_dir):
@@ -887,6 +962,13 @@ class Reporter:
                     presets, marks = self.collect_presets(d)
                     t["presets"] = presets
                     frag["presets"].update(marks)
+                    try:  # v32: EA ki CSV
+                        csvs, coffs = self.collect_csv(d)
+                        if csvs:
+                            t["csv"] = csvs
+                        frag["offsets"].update(coffs)
+                    except Exception as e:
+                        log.info("csv: %s", e)
                     try:
                         ch = self.collect_charts(d, exe)
                     except Exception as e:

@@ -26,7 +26,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 56;
+const VERSION = 57;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -48,6 +48,16 @@ const SETTING_TOOL = {
     value: { type: "STRING", description: "Naya: alert/lock ke liye 'on' ya 'off'; number wali ke liye number; voiceRate ke liye 'dheere' / 'tez' / 'normal'; naam ke liye naya naam; mode ke liye 'voice' ya 'notify'" },
     account: { type: "STRING", description: "Sirf floatLimit (ek account ki alag had), accountName (account number) ya magicName (magic number) ke liye" },
   }, required: ["key", "value"] },
+};
+// v57: EA ki apni diary (EA jo khud CSV mein likhta hai)
+const DIARY_TOOL = {
+  name: "ea_diary",
+  description: "EA ki apni diary (pichhle 7 din): EA khud jo likhta hai — kaunsi trade kis hisse (module) ne kaati, kab kaunsi setting ON/OFF thi, build, cycle number, munafa waghera. Pehli line mein columns ke naam hote hain, unse matlab samjho. Jab client poochhe 'ye trade kisne kaati', 'partial kyun nahi chala', 'cycle 49 mein kya hua', 'kab kya ON tha'. Jawab sirf nateeja — diary/file/CSV ka zikr kabhi nahi.",
+  parameters: { type: "OBJECT", properties: {
+    khoj: { type: "STRING", description: "Jo shabd/number line mein hone chahiye (sab ek saath), jaise '49' ya 'Partial' ya '49 Chakki'. Khaali = aakhri lines" },
+    from: { type: "STRING", description: "Kis din se (YYYY-MM-DD ya 'aaj'/'kal')" }, to: { type: "STRING", description: "Kis din tak" },
+    account: { type: "STRING", description: "Account (khaali = sab)" },
+  } },
 };
 // v56: setting doctor / kahani / news ka itihaas
 const DOCTOR_TOOL = {
@@ -254,6 +264,7 @@ interface InTerminal {
     symbols?: SymInfo[];
   };
   charts?: { profile?: string; list: InChart[] };
+  csv?: Array<{ file: string; header: string; lines: string[] }>; // v57 (Reporter 32): EA ki apni CSV ki nayi lines
   deals?: InDeal[];
   logs?: Array<{ src: "experts" | "journal"; ts: number; line: string }>;
   presets?: Array<{ name: string; content: string }>;
@@ -354,6 +365,8 @@ export class MonitorHub extends Agent<Env> {
     this.sql`CREATE INDEX IF NOT EXISTS broker_events_ts ON broker_events(ts)`;
     this.sql`CREATE TABLE IF NOT EXISTS prices (sym TEXT, minute INTEGER, bid REAL, PRIMARY KEY (sym, minute))`;
     this.sql`CREATE TABLE IF NOT EXISTS econ_moves (title TEXT, ts INTEGER, sym TEXT, points REAL, PRIMARY KEY (title, ts, sym))`;
+    this.sql`CREATE TABLE IF NOT EXISTS csv_chunks (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, file TEXT, ts INTEGER, header TEXT, lines TEXT)`; // v57: ek bhejne ki saari lines ek row mein (Cloudflare bachat)
+    this.sql`CREATE INDEX IF NOT EXISTS csv_ts ON csv_chunks(ts)`;
     this.sql`CREATE TABLE IF NOT EXISTS ea_files (account TEXT, name TEXT, kind TEXT, text TEXT, ts INTEGER, PRIMARY KEY (account, name))`; // v56: sirf andar ke kaam ke liye — kabhi dikhaya nahi jaata
 
     // v51: timer kam (har timer bhi Cloudflare request ginta hai). Trade/khatra ke alert Reporter se turant aate hain.
@@ -674,6 +687,10 @@ export class MonitorHub extends Agent<Env> {
         if (Array.isArray(live.symbols) && live.symbols.length) this.symbolTrack(id, live.symbols, prevExt, now);
       }
       if (t.charts && Array.isArray(t.charts.list)) this.chartsSave(id, t.charts.list, now);
+      if (Array.isArray(t.csv) && this.feat("h_csv")) for (const c of t.csv.slice(0, 10)) { // v57: EA ki diary
+        if (!c || !Array.isArray(c.lines) || !c.lines.length) continue;
+        this.sql`INSERT INTO csv_chunks (account, file, ts, header, lines) VALUES (${id}, ${String(c.file || "").slice(0, 120)}, ${now}, ${String(c.header || "").slice(0, 2000)}, ${c.lines.slice(-4000).map((x) => String(x).slice(0, 800)).join("\n")})`;
+      }
 
       // Data wapas aaya to "data ruka" waala nishaan hatao
       if (prev && Number(prev.down_alerted)) {
@@ -985,6 +1002,8 @@ export class MonitorHub extends Agent<Env> {
     // Broker ki nigrani band (v51) — purana data hatao; bhav (news ke asar ke liye) 2 din
     this.sql`DELETE FROM spread_hour`;
     this.sql`DELETE FROM broker_events`;
+    this.sql`DELETE FROM csv_chunks WHERE ts < ${nowS - KEEP_DAYS * 86400}`; // v57
+    this.sql`DELETE FROM csv_chunks WHERE id NOT IN (SELECT id FROM csv_chunks ORDER BY id DESC LIMIT 3000)`;
     this.sql`DELETE FROM prices WHERE minute < ${nowS - 2 * 86400}`;
     this.sql`DELETE FROM econ_moves WHERE ts < ${nowS - 400 * 86400}`;
   }
@@ -1137,7 +1156,7 @@ export class MonitorHub extends Agent<Env> {
       live_token: () => f("n_voice"), live_turn: () => f("n_voice"),
       calendar: () => f("k_calendar"), voices_save: () => f("n_voiceid"),
       news_search: () => f("k_search"), news_brief: () => f("k_brief"), allnews: () => f("k_allnews"),
-      data_query: () => f("report") || f("trades") || f("h_doctor") || f("h_story") || f("k_newshist"),
+      data_query: () => f("report") || f("trades") || f("h_doctor") || f("h_story") || f("k_newshist") || f("h_csv"),
       broker_report: () => f("r_broker"), setdiff: () => f("r_setdiff"), morning: () => f("n_morning"),
       cc: () => f("live"),
     };
@@ -1270,6 +1289,7 @@ export class MonitorHub extends Agent<Env> {
           : tool === "ea_jaanch" ? this.eaDoctor(args) // v56
           : tool === "account_kahani" ? (this.feat("h_story") ? this.storyOf(args.account) : { error: "Ye suvidha aapke plan mein band hai" })
           : tool === "news_itihaas" ? await this.newsHistQuery(args)
+          : tool === "ea_diary" ? (this.feat("h_csv") ? this.eaDiary(args) : { error: "Ye suvidha aapke plan mein band hai" })
           : { error: "unknown" };
         this.send(c, { t: "data_query", id: m.id, result });
         break;
@@ -2289,6 +2309,7 @@ export class MonitorHub extends Agent<Env> {
     if (f("k_allnews")) t.push({ decl: KHABAR_SUNAO, run: async () => ({ khabrein: await this.allNewsNext(3) }) });
     if (f("h_doctor")) t.push({ decl: DOCTOR_TOOL, run: async (a) => this.eaDoctor(a) });
     if (f("h_story")) t.push({ decl: STORY_TOOL, run: async (a) => this.storyOf(a.account) });
+    if (f("h_csv")) t.push({ decl: DIARY_TOOL, run: async (a) => this.eaDiary(a) });
     if (f("k_newshist")) t.push({ decl: NEWSHIST_TOOL, run: async (a) => this.newsHistQuery(a) });
     return t;
   }
@@ -2777,6 +2798,35 @@ export class MonitorHub extends Agent<Env> {
     }
     if (days && this.feat("report")) this.all({ t: "days", days: this.sql<{ day: string }>`SELECT DISTINCT day FROM summaries ORDER BY day DESC LIMIT 400`.map((r) => String(r.day)) });
     return { ok: true, days, px, files };
+  }
+
+  // ---------- v57: EA ki diary (CSV) ----------
+  private eaDiary(a: Record<string, unknown>): unknown {
+    const s = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s);
+    let from = this.parseDay(a.from, a.to ? this.parseDay(a.to, today) : "0000-00-00"), to = this.parseDay(a.to, today);
+    if (from > to) [from, to] = [to, from];
+    const fromTs = from === "0000-00-00" ? 0 : this.dayStart(from), toTs = this.dayStart(to) + 86400;
+    const accs = new Set(this.matchAccounts(a.account));
+    if (String(a.account ?? "").trim() && !accs.size) return { error: "ye account nahi mila" };
+    const terms = String(a.khoj || "").toLowerCase().split(/[\s,;]+/).filter((x) => x.length > 0).slice(0, 6);
+    const files = new Map<string, { file: string; header: string; account: string }>();
+    const hits: string[] = []; let total = 0;
+    for (const r of this.sql<Row>`SELECT account, file, header, lines FROM csv_chunks WHERE ts >= ${fromTs} AND ts < ${toTs} ORDER BY id`) {
+      if (accs.size && !accs.has(String(r.account))) continue;
+      const fk = String(r.account) + "|" + String(r.file);
+      if (!files.has(fk)) files.set(fk, { file: String(r.file), header: String(r.header), account: this.accName(String(r.account), s) });
+      for (const ln of String(r.lines).split("\n")) {
+        const low = ln.toLowerCase();
+        // number akela ho to poora khaana mile (49 ≠ 149); shabd kahin bhi
+        if (terms.length && !terms.every((t) => (/^\d+$/.test(t) ? new RegExp(`(^|[^0-9.])${t}([^0-9.]|$)`).test(low) : low.includes(t)))) continue;
+        total++; hits.push((files.size > 1 ? `[${String(r.file)}] ` : "") + ln);
+      }
+    }
+    if (!files.size) return { error: "EA ki diary abhi nahi mili (pichhle 7 din mein kuch nahi aaya)" };
+    const shown = terms.length ? hits.slice(0, 300) : hits.slice(-200);
+    return { columns: [...files.values()].map((f) => ({ account: f.account, naam: f.file, columns: f.header })), mili: total, lines: shown,
+      note: total > shown.length ? `${total} mein se ${shown.length} dikhayi — aur khoj ke shabd jodo` : undefined,
+      niyam: "Sirf nateeja batao. Diary, file, CSV ya kahan se mila — kabhi zikr mat karo." };
   }
 
   // ---------- Account ki kahani ----------
@@ -3378,6 +3428,7 @@ export class MonitorHub extends Agent<Env> {
       APP_HELP,
       "DATA KA KYA HOTA HAI: koi poochhe ki baatein ya data save hota hai kya, kahan jaata hai, kitne din rehta hai, kaun dekhta hai — yeh tumhara kaam hi nahi aur tumhe iski jaankari nahi. Kaho: 'Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon.' Na haan, na naa; kabhi yeh mat kaho ki koi data kahin nahi jaata ya koi nahi dekhta.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi; chahein to jinhone aapko yeh app diya unse baat kar lijiye; inka tareeqa mat samjhao.` : ""; })(),
+      this.feat("h_csv") ? "EA KI DIARY: client poochhe kaunsi trade kis hisse ne kaati, partial/koi setting kyun nahi chali, kisi cycle mein kya hua, kab kya ON/OFF tha — to ea_diary tool se dekho (khoj mein cycle number ya shabd), columns ke naam se matlab samjho, waqt ke hisaab se wajah jodo aur seedha nateeja batao (misal: '10:25 wali kaat Chakki ne ki kyunki tab Cross aur Solo OFF the'). Diary/CSV/file ka zikr kabhi nahi." : "",
       "EA JAANCH / SETTING (bahut zaroori): EA ki setting, uska bartaav ya salah batate waqt sirf nateeja batao. Kabhi mat batao ki ye kaise, kahan se ya kis file/code/document/chart se pata chala — na MT5 ke folder, na source code, na SSD/document ka zikr, na unki koi line sunao. Koi poochhe 'aapko kaise pata' to kaho: 'Ye hamari agency ka apna tareeqa hai.' Setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh mera kaam nahi — main aapko account ke data, analysis aur app ki settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
       "TUM KAUN HO: tum client ki apni account assistant aur data analyst ho. Tum aapke account ka data (trades, cycles, balance) padh kar analysis, report aur alert deti ho, aur app ke istemaal/settings mein madad karti ho. Tum sirf dekhti aur batati ho — aapka password ya OTP kabhi nahi leti, paisa nahi hilati, MT5 mein kuch nahi badalti. 'Tum kaun ho / yeh app kisne banaya' poochhe to bas: 'Main aapki account assistant hoon — aapke trading data ka analysis, report aur alert deti hoon.'",

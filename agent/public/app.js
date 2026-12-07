@@ -640,6 +640,10 @@ const DATA_TOOLS = [{
   name: "ea_jaanch", need: "h_doctor",
   description: "Kisi EA (magic ya naam) ki setting, bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar) aur setting behtar karne ki salah. salahTayyar false ho to salah mat do — salahNahiTo wala jawab bolo. Kabhi mat batao ki kaise ya kahan se pata chala.",
   parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
+}, { // v57
+  name: "ea_diary", need: "h_csv",
+  description: "EA ki apni diary (7 din): kaunsi trade kis hisse ne kaati, kab kaunsi setting ON/OFF, cycle number, build. Columns ke naam pehli line mein. Jab client poochhe kisne kaati / partial kyun nahi chala / cycle mein kya hua. Sirf nateeja — diary/CSV ka zikr nahi.",
+  parameters: { type: "OBJECT", properties: { khoj: { type: "STRING", description: "Line mein hone wale shabd/number (sab ek saath), jaise '49 Partial'" }, from: { type: "STRING", description: "Kis din se" }, to: { type: "STRING", description: "Kis din tak" } } },
 }, {
   name: "account_kahani", need: "h_story",
   description: "Account ki poori kahani: pehla deposit, kul deposit/nikasi, trade na hone wale din, sabse neeche kab, kab se munafe mein, mahine-wise munafa.",
@@ -735,7 +739,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
     if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client) applyClientSetting(r.client); done({ ok: !!r.ok, text: r.text }); }); continue; }
-    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
+    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas", "ea_diary"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }

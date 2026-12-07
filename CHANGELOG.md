@@ -1,5 +1,16 @@
 # Naina — Changelog
 
+## Version 57 — 2026-12-07 (EA ki apni diary — CSV) + Reporter v32
+- **Reporter v32 EA ki CSV padhta hai:** MT5 ke `MQL5\Files` (aur 2 tak andar ke folder) ki .csv jo pichhle 7 din mein badli — har baar sirf nayi lines, columns ke naam (pehli line) ke saath. Pehli baar file ke aakhri ~1MB se. Adhoori aakhri line agli baar. UTF-8 aur UTF-16 dono. Ek baar mein kul ~300KB tak (baaki agli baar)
+- **Naina ka naya tool (EA ki diary):** "cycle 49 mein partial kyun nahi chala", "10:25 wali trade kisne kaati", "kab kya ON tha" — Naina diary mein cycle number / shabd se khojti hai, columns ke naam se matlab samajhti hai aur wajah jod kar batati hai
+  - Misal: "10:25 aur 10:44 wali Buy 30 Chakki ne kaati — tab Partial ON tha par Cross aur Solo OFF the, isliye Partial ko mauqa nahi mila"
+  - Number poora milta hai (49 likhne par 149 nahi aata)
+  - Ye kaam Gemini wala dimaag karta hai (bina Gemini ke diary samajhna abhi nahi)
+- **Server:** ek bhejne ki lines ek hi row mein (Cloudflare ki likhne ki had bachat); 7 din / 3000 tukde tak
+- **Gopniyata:** diary app ya admin mein kahin nahi dikhti; Naina "diary / CSV / file" ka zikr nahi karti
+- **Admin:** naya tick "EA ki apni diary (CSV) padhna" (apne aap chalu)
+- App asset v53
+
 ## Version 56 — 2026-12-07 (Account ki kahani, Setting doctor, News ka itihaas) + Reporter v31
 - **Account ki poori kahani (judte hi purana hisaab):** Reporter v31 account judte hi MT5 ki poori history ek baar bhejta hai
   - Naina batati hai: pehla deposit kab/kitna, kul deposit/nikasi, kitne din trade nahi hui (3+ din ke khaali daur), sabse neeche kab gaya, kab se munafe mein aana shuru hua, mahine-wise munafa

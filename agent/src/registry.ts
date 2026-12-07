@@ -50,6 +50,7 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "h_setcheck", group: "Madad", label: ".set file ki jaanch" },
   { key: "h_docs", group: "Madad", label: "Strategy files daalna (SSD / guide)" },
   { key: "h_doctor", group: "Madad", label: "Setting doctor — EA ki setting samajh kar behtar karne ki salah + bachne ki doori" },
+  { key: "h_csv", group: "Madad", label: "EA ki apni diary (CSV) padhna — kisne kaati, kab kya ON/OFF; Naina wajah batati hai" },
   { key: "h_story", group: "Madad", label: "Account ki poori kahani — judte hi purana hisaab (deposit, khaali din, kab se munafa)" },
   { key: "k_newshist", group: "Khabrein", label: "News ka itihaas — badi news par kitna hil sakta hai, aankda aate hi kidhar" },
 ];
