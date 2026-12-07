@@ -8,7 +8,8 @@
 - **Naya version = dobara sehmati:** niyam badle to TERMS_V badhao — sab client ko agli baar app khulte hi phir screen
 - **Saboot:** har sehmati server par record (kis version par, kab, phone/windows) — client ke hub mein "terms_log" (aakhri 200)
 - Settings mein "Niyam aur Shartein padhiye" link + kab sehmati di thi; poore niyam /terms.html par bhi khulte hain
-- Niyam ka matter (draft, Version 1): app kya hai, sirf padhti hai (trade nahi karti), financial advice nahi, jawab/alert ki guarantee nahi, kaun sa data aur kyun (photo save nahi), mic/camera, user ki zimmedari, nuksaan ki zimmedari ki seema, seva badal sakti hai, niyam badalna. Koi company/agency ka naam nahi
+- **Poori T&C screen English mein** (matter, tick, buttons "I Agree — Continue" / "I Do Not Agree", Settings ka link)
+- Niyam ka matter (draft, Version 1, English): app kya hai, sirf padhti hai (trade nahi karti), financial advice nahi, jawab/alert ki guarantee nahi, kaun sa data aur kyun (photo save nahi), mic/camera, user ki zimmedari, nuksaan ki zimmedari ki seema, seva badal sakti hai, niyam badalna. Koi company/agency ka naam nahi
 - Badla: public/terms.html (naya), index.html (screen + link, asset v48), app.css, app.js (TERMS_V gate), server (terms_ok record, VERSION 50). Reporter/APK waise hi (APK app ko server se hi kholta hai, isliye screen naye APK ke bina bhi aayegi)
 
 ## Version 49 — 2026-12-07 (Naina khud hafta/mahina/tareekh samjhe + "Gemini istemaal" option)

@@ -72,7 +72,7 @@ async function showTerms() {
   $("terms").hidden = false; $("setup").hidden = true; $("app").hidden = true;
   const body = $("termsBody"), chk = $("termsChk"), yes = $("termsYes"), msg = $("termsMsg");
   chk.checked = false; chk.disabled = true; yes.disabled = true; msg.hidden = true;
-  $("termsChkTxt").textContent = "Neeche tak padhiye…";
+  $("termsChkTxt").textContent = "Please scroll to the end…";
   try {
     const r = await fetch("/terms.html?v=" + TERMS_V, { cache: "no-store" });
     const doc = new DOMParser().parseFromString(await r.text(), "text/html");
@@ -81,13 +81,13 @@ async function showTerms() {
     body.innerHTML = main.innerHTML;
   } catch {
     body.innerHTML = "";
-    const p = document.createElement("p"); p.textContent = "Niyam load nahi hue — internet dekhiye. ";
-    const b = document.createElement("button"); b.type = "button"; b.textContent = "Phir koshish karein"; b.onclick = () => showTerms();
+    const p = document.createElement("p"); p.textContent = "Could not load the Terms — please check your internet connection. ";
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Try again"; b.onclick = () => showTerms();
     p.appendChild(b); body.appendChild(p); return; // bina padhe sehmati nahi
   }
   body.scrollTop = 0;
   const atEnd = () => body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
-  const unlock = () => { if (chk.disabled && atEnd()) { chk.disabled = false; $("termsChkTxt").textContent = "Maine niyam aur shartein padh li hain aur main inse sehmat hoon"; } };
+  const unlock = () => { if (chk.disabled && atEnd()) { chk.disabled = false; $("termsChkTxt").textContent = "I have read and agree to the Terms & Conditions"; } };
   body.onscroll = unlock; setTimeout(unlock, 300); // chhoti screen par na bhi khiske to (poora dikh raha ho)
   chk.onchange = () => { yes.disabled = !chk.checked; };
 }
@@ -98,7 +98,7 @@ $("termsYes").onclick = () => {
   $("terms").hidden = true;
   start();
 };
-$("termsNo").onclick = () => { const m = $("termsMsg"); m.hidden = false; m.textContent = "Niyam aur shartein se sehmat hue bina app istemaal nahi ho sakti. Sehmat hon to upar padh kar tick lagaiye."; };
+$("termsNo").onclick = () => { const m = $("termsMsg"); m.hidden = false; m.textContent = "You cannot use the app without agreeing to the Terms & Conditions. To agree, read them above and tick the box."; };
 /** Sehmati ka record server par (saboot: kis version par, kab) — judaav milte hi, ek baar */
 function termsReport() {
   if (!termsOk() || Number(store.get("termsSent", 0)) === TERMS_V) return;
@@ -111,7 +111,7 @@ function start() {
   if (isAndroid) safe(() => bridge.setConfig(location.origin, S.tok)); // phone ka alert wala hissa bhi isi login se
   $("whoEmail").textContent = S.who;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
-  { const at = Number(store.get("termsAt", 0)); $("termsInfo").textContent = at ? `(version ${TERMS_V} — sehmati ${new Date(at).toLocaleDateString("hi-IN")})` : ""; }
+  { const at = Number(store.get("termsAt", 0)); $("termsInfo").textContent = at ? `(version ${TERMS_V} — agreed on ${new Date(at).toLocaleDateString("en-IN")})` : ""; }
   $("footVer").textContent = `v${APP_VERSION}`;
   if (WIDE.matches && S.tab === "live") S.tab = "home"; // Windows: shuru mein gola + chat + report
   applyTabs();
