@@ -70,6 +70,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         tts = TextToSpeech(this) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.setSpeechRate(Prefs.rate(this)) // v28: client ki raftaar (phone ki apni tez setting nahi)
             // Naina bol rahi ho tab mic na sune; bolna khatam = 10 second ki ghadi chalu
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                 override fun onStart(id: String?) { engine?.onSpeaking(true) }
@@ -332,6 +333,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun resetServer() {}
 
         /** Baat-cheet ka jawab usi bhasha mein, ladki ki awaaz mein bolo (mode ka faisla page karta hai) */
+        /** v28: raftaar badli (Settings ya "Naina dheere bolo") — chat aur alert dono ki awaaz */
+        @JavascriptInterface fun setRate(r: Float) {
+            Prefs.setRate(this@MainActivity, r)
+            runOnUiThread { tts?.setSpeechRate(Prefs.rate(this@MainActivity)) }
+        }
+
         @JavascriptInterface fun speak(text: String, bcp47: String) {
             runOnUiThread {
                 val t = tts ?: return@runOnUiThread

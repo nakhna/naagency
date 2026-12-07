@@ -15,6 +15,7 @@ import { Registry, FEATURES, fullFeatures } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
 import { parseRange } from "./dates";
+import { SETTING_DEFS, parseSettingCmd, fmt, rateWord, type SetCmd } from "./settingcmd";
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 import {
   stopoutDistances, soNextStage, healthScore, eaBaselines, eaCheck, settingsDiff, currencyOfTitle, symbolCurrencies, slipPoints,
@@ -22,7 +23,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 51;
+const VERSION = 52;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -34,6 +35,16 @@ const DATA_FILTERS = {
   pair: { type: "STRING", description: "Pair / symbol, jaise 'XAUUSD', 'EURUSD', 'gold', 'silver'. Khaali = saare pair" },
   from: { type: "STRING", description: "Shuru ka din: YYYY-MM-DD, ya 'aaj' / 'kal' / 'parson'. Khaali = aaj" },
   to: { type: "STRING", description: "Aakhri din: YYYY-MM-DD ya 'aaj' / 'kal'. Khaali = from wala din" },
+};
+// v52: client bolkar apni settings badalwaye
+const SETTING_TOOL = {
+  name: "setting_badlo",
+  description: "Client ki apni setting badlo jab woh saaf kahe (jaise 'floating ki had 300 kar do', 'trade lagne ka alert band karo', 'dheere bolo', 'account 123 ka naam Raju rakho'). Badalne ke baad jo 'text' mile WAHI bolo — usme likha hai kya badla aur iska asar. Khud se koi setting mat badlo.",
+  parameters: { type: "OBJECT", properties: {
+    key: { type: "STRING", description: "Setting: alertTradeOpen, alertTradeClose, alertCycle, alertError, alertFloat, alertMt5, alertKeyword, alertStopout, alertNewsRisk, alertEaUnusual, alertSetDiff, alertHealth, allAlerts, voiceLock, floatLimit, silentMin, logSilenceMin, errRepeatSec, burstGroup, voiceRate, accountName, magicName, keywordAdd, keywordRemove, mode" },
+    value: { type: "STRING", description: "Naya: alert/lock ke liye 'on' ya 'off'; number wali ke liye number; voiceRate ke liye 'dheere' / 'tez' / 'normal'; naam ke liye naya naam; mode ke liye 'voice' ya 'notify'" },
+    account: { type: "STRING", description: "Sirf floatLimit (ek account ki alag had), accountName (account number) ya magicName (magic number) ke liye" },
+  }, required: ["key", "value"] },
 };
 // v51: trades sirf 7 din rehti hain — usse purane din ka hisaab roz ke saar se
 const SAAR_TOOL = {
@@ -139,6 +150,8 @@ interface Settings {
   alertEaUnusual: boolean; // EA ka anokha bartaav
   alertSetDiff: boolean; // ek hi EA ki setting alag-alag
   alertHealth: boolean; // account ki sehat laal
+  alertCycle: boolean; // v52: cycle band hone ka alert
+  voiceRate: number; // v52: Naina ke bolne ki raftaar (0.6 dheere – 1.4 tez; har device + Live awaaz)
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -155,7 +168,7 @@ const DEFAULT_SETTINGS: Settings = {
   burstGroup: 3,
   silentMin: 3,
   logSilenceMin: 60,
-  rawKeepDays: 30,
+  rawKeepDays: 7,
   dbSoftLimitMB: 800,
   tzOffsetMin: 330,
   accountNames: {},
@@ -166,6 +179,8 @@ const DEFAULT_SETTINGS: Settings = {
   alertEaUnusual: true,
   alertSetDiff: true,
   alertHealth: true,
+  alertCycle: true,
+  voiceRate: 0.85,
 };
 
 // ---------- Reporter se aane wala data ----------
@@ -769,7 +784,7 @@ export class MonitorHub extends Agent<Env> {
       }
     }
     // v51: cycle band — is EA (magic) + pair ki koi trade khuli nahi bachi
-    if (closes.length && Array.isArray(livePos) && this.feat("a_cycle")) {
+    if (closes.length && Array.isArray(livePos) && this.feat("a_cycle") && s.alertCycle !== false) {
       const keys = new Map<string, InDeal>();
       for (const d of closes) keys.set(`${d.magic}|${d.symbol}`, d);
       for (const d of keys.values()) {
@@ -1122,8 +1137,16 @@ export class MonitorHub extends Agent<Env> {
         this.all({ t: "chat_cleared" });
         break;
       case "chat":
-        await this.chat(String(m.text || "").slice(0, 4000), null, false);
+        this.curConn = c;
+        try { await this.chat(String(m.text || "").slice(0, 4000), null, false); } finally { this.curConn = null; }
         break;
+      case "setting_cmd": { // v52: seedhi baat (Live) ka setting_badlo tool
+        const wr = m.who && typeof m.who === "object" ? (m.who as { name?: unknown; role?: unknown }) : null;
+        const who = wr && wr.name ? { name: String(wr.name).slice(0, 40), role: String(wr.role || "") } : null;
+        const r = this.settingChange({ key: String(m.key || ""), value: String(m.value ?? ""), account: m.account ? String(m.account) : undefined }, who);
+        this.send(c, { t: "setting_done", id: m.id, ...r });
+        break;
+      }
       case "voice":
         await this.voice(c, String(m.audio || ""), !!m.wake, m.who);
         break;
@@ -1623,6 +1646,8 @@ export class MonitorHub extends Agent<Env> {
       this.buildSystemPrompt(L.code),
       "\n## AWAAZ WALI SEEDHI BAAT-CHEET (Live) — yeh qaide sabse upar",
       "Yeh seedhi awaaz wali baat hai: user bolta hai, tum turant bol kar jawab deti ho. Jawab chhota rakho (1–3 vakya), baat-cheet ki tarah. Koi markdown, list, table ya code mat bolo.",
+      `BOLNE KI RAFTAAR: ${rateWord(Number(this.settings().voiceRate) || 0.85)} bolo — shabd saaf, vakyon ke beech chhota sa thehraav; kabhi jaldi-jaldi mat bolo.`,
+      "SETTING: client apni koi setting badalne ko kahe (alert chalu/band, floating ki had, raftaar, naam, Meeting mode…) to setting_badlo tool bulao aur jo 'text' mile wahi bolo. Khud se kabhi setting mat badlo.",
       `BHASHA: abhi ki bhasha ${L.name} hai. Har jawab poora sirf ${L.name} mein, kabhi do bhashayein mila kar nahi.`,
       `Agar user kisi doosri bhasha mein bole to khud bhasha mat badlo — pehle usi nayi bhasha mein sirf yeh ek sawal poochho (aur kuch nahi): ${asks}. User "haan" kahe ya usi nayi bhasha mein bolta rahe to us bhasha mein badal kar usi mein jawab do aur aage usi mein raho. "Nahi" kahe to ${L.name} mein hi pichhle sawal ka jawab do.`,
       `Agar user ne sirf tumhara naam ("Naina") pukara aur kuch nahi poochha, to sirf "${L.listen}" kaho. Baat ke shuru mein "Naina" ho to woh pukarna hai, sawal ka hissa nahi.`,
@@ -1711,11 +1736,13 @@ export class MonitorHub extends Agent<Env> {
     if (this.autoOn()) {
       try { const sn = snapText(rest, this.vocab().syms); said = sn.text; if (sn.fixed.length) confirm = `Maine ${sn.fixed.join(", ")} samjha. `; } catch { /* sudhaar na ho to jaisa suna */ }
     }
-    this.curWho = who;
-    try { await this.chat(said, lang, true, confirm); } finally { this.curWho = null; }
+    this.curWho = who; this.curConn = c;
+    try { await this.chat(said, lang, true, confirm); } finally { this.curWho = null; this.curConn = null; }
   }
   /** v48: abhi awaaz se baat kar raha insaan (auto voice) — prompt aur "yaad rakhna" ke liye */
   private curWho: { name: string; role: string } | null = null;
+  /** v52: jis device ne abhi poochha (us device ki setting jaise Meeting mode) */
+  private curConn: Connection | null = null;
 
   // ---------- v48 Vocab: client ke apne pair / EA naam (sunne aur samajhne ke liye) ----------
   private vocCache: { ts: number; syms: string[]; eas: string[] } | null = null;
@@ -1853,6 +1880,18 @@ export class MonitorHub extends Agent<Env> {
     const q = " " + String(text || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " "; // v49: \p{M} = Hindi ki maatra bhi rahe
     // v49: Baatein yaad rakhna — Naina khud (Gemini nahi). Lambi baat bhi chalegi, isliye lambai ki jaanch se pehle
     if (this.feat("n_notes")) { const nt = this.notesLocal(text, q); if (nt) return nt; }
+    // v52: "floating ki had kitni hai" — had batao (floating nahi)
+    if (/\b(floating|float)\b/.test(q) && /\b(had|limit|seema)\b/.test(q) && /\b(kitni|kitna|kya|kaun|batao)\b/.test(q) && !/\b(karo|kar do|kardo|rakho|badlo)\b/.test(q)) {
+      const st = this.settings();
+      const own = Object.entries(st.floatLimits).map(([id, v]) => `${this.accName(id, st)}: ${fmt(v)}`);
+      return { text: `Floating ki had ${fmt(st.floatLimit)} hai — floating isse neeche jaaye tab alert aata hai.` + (own.length ? ` Alag had: ${own.join(", ")}.` : "") };
+    }
+    // v52: settings bolkar badalna (bina Gemini)
+    {
+      const accs = this.accountRows().map((r) => ({ id: String(r.id), name: String(this.settings().accountNames[String(r.id)] || ""), login: String(r.id).split("@")[0] }));
+      const cmd = parseSettingCmd(q, accs, text);
+      if (cmd) { const r = this.settingChange(cmd); if (r.client && this.curConn) this.send(this.curConn, { t: "client_setting", ...r.client }); return { text: r.text }; }
+    }
     if (q.trim().length < 2 || q.length > 160) return null; // khaali ya lambi/khuli baat -> Gemini
     const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " ") || q.includes(" " + x) || q.includes(x + " "));
     const money = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(round2(n)) + " dollar";
@@ -2090,6 +2129,11 @@ export class MonitorHub extends Agent<Env> {
     if (f("report") || f("trades")) {
       t.push({ decl: CYCLE_TOOL, run: async (a) => this.dataQuery("cycle_data", a) });
       t.push({ decl: TRADE_TOOL, run: async (a) => this.dataQuery("trade_data", a) });
+      t.push({ decl: SETTING_TOOL, run: async (a) => {
+        const r = this.settingChange({ key: String(a.key || ""), value: String(a.value ?? ""), account: a.account ? String(a.account) : undefined });
+        if (r.client && this.curConn) this.send(this.curConn, { t: "client_setting", ...r.client }); // Meeting mode: sirf poochhne wale device par
+        return { ok: r.ok, text: r.text };
+      } });
       t.push({ decl: SAAR_TOOL, run: async (a) => {
         const s0 = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s0);
         let from = this.parseDay(a.from, today), to = this.parseDay(a.to, a.from ? from : today);
@@ -2134,6 +2178,104 @@ export class MonitorHub extends Agent<Env> {
     }
     return { ok: true, note: "yaad rakh liya" };
   }
+  /**
+   * v52: setting badlo — kya badla, pehle kya tha, ab kya, aur ASAR. who = awaaz se pehchaana insaan (text chat = malik).
+   * Lautata hai { ok, text, client? } — client = sirf us device ki cheez (mode) jo app khud karega.
+   */
+  settingChange(c: SetCmd, who: { name: string; role: string } | null = this.curWho): { ok: boolean; text: string; client?: Record<string, unknown> } {
+    const cur = this.settings();
+    const nm = (k: string) => SETTING_DEFS.find((d) => d.key === k);
+    const save = (patch: Partial<Settings>) => {
+      const next = sanitizeSettings({ ...cur, ...patch } as Settings);
+      this.kvSet("settings", JSON.stringify(next));
+      this.all({ t: "settings", settings: next });
+      this.toReporters({ t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() });
+      return next;
+    };
+    const val = String(c.value ?? "").trim().toLowerCase();
+    const isOn = /^(on|chalu|true|haan|yes|1|shuru)$/.test(val), isOff = /^(off|band|false|nahi|no|0)$/.test(val);
+    const featOff = (f?: string) => !!f && !this.feat(f);
+    const planMsg = (n: string) => `${n} aapke plan mein band hai — ise main nahi badal sakti. Jinhone aapko app diya, unse baat kijiye.`;
+    if (c.key === "mode") { // sirf is device par
+      const m = val === "notify" || val === "meeting" ? "notify" : "voice";
+      return { ok: true, client: { mode: m }, text: m === "notify" ? "Ho gaya: is device par Meeting mode. Asar: yahan alert sirf notification se aayenge, main bolungi nahi (baaki devices par pehle jaisa)." : "Ho gaya: is device par Awaaz mode. Asar: yahan alert notification ke saath bol kar bhi bataungi." };
+    }
+    if (c.key === "allAlerts") {
+      if (!isOn && !isOff) return { ok: false, text: "Saare alert chalu karun ya band? Saaf boliye." };
+      const keys = SETTING_DEFS.filter((d) => d.key.startsWith("alert") && !featOff(d.feat)).map((d) => d.key);
+      const patch: Record<string, boolean> = {}; for (const k of keys) patch[k] = isOn;
+      save(patch as Partial<Settings>);
+      return { ok: true, text: isOn ? `Ho gaya: saare ${keys.length} alert chalu. Asar: har trade, cycle, galti aur khatre par alert aayega.` : `Ho gaya: saare ${keys.length} alert band. Asar: ab koi alert nahi aayega — trade, galti ya stop-out ka khatra bhi nahi bataungi. Ye khatarnak hai; zaroorat ho to "saare alert chalu karo" boliye.` };
+    }
+    if (c.key === "accountName" || c.key === "magicName") {
+      const name = String(c.value || "").trim().slice(0, 60);
+      if (!name) return { ok: false, text: "Naam kya rakhun? Saaf boliye." };
+      if (c.key === "magicName") {
+        const mg = String(c.account || "").replace(/\D/g, "");
+        if (!mg) return { ok: false, text: "Kis magic number ka naam? Number boliye." };
+        const old = cur.magicNames[mg];
+        if (old === name) return { ok: true, text: `Magic ${mg} ka naam pehle se "${name}" hai — kuch nahi badla.` };
+        save({ magicNames: { ...cur.magicNames, [mg]: name } });
+        return { ok: true, text: `Ho gaya: magic ${mg} ka naam ${old ? `"${old}" se ` : ""}"${name}" kiya. Asar: alert, report aur jawab mein ab ye EA "${name}" naam se dikhega.` };
+      }
+      const id = String(c.account || "").trim() ? this.matchAccounts(String(c.account))[0] : undefined;
+      if (!id) return { ok: false, text: "Ye account nahi mila — account number dobara boliye." };
+      const old = cur.accountNames[id];
+      if (old === name) return { ok: true, text: `Is account ka naam pehle se "${name}" hai — kuch nahi badla.` };
+      save({ accountNames: { ...cur.accountNames, [id]: name } });
+      return { ok: true, text: `Ho gaya: account ${id.split("@")[0]} ka naam ${old ? `"${old}" se ` : ""}"${name}" rakha. Asar: alert aur report mein ab ye account "${name}" naam se dikhega.` };
+    }
+    if (c.key === "keywordAdd" || c.key === "keywordRemove") {
+      if (featOff("a_keyword")) return { ok: false, text: planMsg("Log ke khaas shabd ka alert") };
+      const w = String(c.value || "").trim().slice(0, 40);
+      if (!w) return { ok: false, text: "Kaun sa shabd? Saaf boliye." };
+      const list = cur.logKeywords.filter((x) => x.toLowerCase() !== w.toLowerCase());
+      if (c.key === "keywordAdd") list.push(w);
+      save({ logKeywords: list });
+      return { ok: true, text: c.key === "keywordAdd" ? `Ho gaya: log ke khaas shabd mein "${w}" joda. Asar: EA ke log mein "${w}" aate hi alert aayega.` : `Ho gaya: "${w}" khaas shabd se hataya. Asar: ab is shabd par alert nahi aayega.` };
+    }
+    const d = nm(c.key);
+    if (!d) return { ok: false, text: "Ye setting mujhe samajh nahi aayi — dobara boliye, jaise 'trade lagne ka alert band karo' ya 'floating ki had 300 kar do'." };
+    if (featOff(d.feat)) return { ok: false, text: planMsg(d.name) };
+    if (d.malik && who && who.role !== "malik") return { ok: false, text: `${d.name} sirf malik badal sakte hain.` };
+    const key = d.key as keyof Settings;
+    if (d.kind === "bool") {
+      if (!isOn && !isOff) return { ok: false, text: `${d.name} chalu karun ya band? Saaf boliye.` };
+      const old = cur[key] !== false;
+      if (old === isOn) return { ok: true, text: `${d.name} pehle se ${isOn ? "chalu" : "band"} hai — kuch nahi badla.` };
+      save({ [key]: isOn } as Partial<Settings>);
+      return { ok: true, text: `Ho gaya: ${d.name} ${isOn ? "chalu" : "band"} kiya (pehle ${old ? "chalu" : "band"} tha). Asar: ${isOn ? d.on : d.off}.` };
+    }
+    if (d.kind === "rate") {
+      const old = Number(cur.voiceRate) || 0.85;
+      let v = /dheere|slow|kam/.test(val) ? old - 0.15 : /tez|fast|zyada/.test(val) ? old + 0.15 : /normal|default|pehle/.test(val) ? 0.85 : Number(val);
+      if (!Number.isFinite(v)) return { ok: false, text: "Dheere bolun, tez, ya normal?" };
+      v = Math.round(Math.min(1.4, Math.max(0.6, v)) * 100) / 100;
+      if (v === old) return { ok: true, text: v <= 0.6 ? "Main pehle se sabse dheere bol rahi hoon." : v >= 1.4 ? "Main pehle se sabse tez bol rahi hoon." : "Raftaar pehle jaisi hi hai." };
+      save({ voiceRate: v });
+      return { ok: true, text: `Ho gaya: bolne ki raftaar badli — ab "${rateWord(v)}" (pehle "${rateWord(old)}"). Asar: ${d.impact!(v)}.` };
+    }
+    const n = Number(String(c.value || "").replace(/[^\d.\-]/g, ""));
+    if (!Number.isFinite(n) || String(c.value || "").trim() === "") return { ok: false, text: `${d.name} kitna rakhun? Number boliye.` };
+    if (d.kind === "limit") {
+      const v = -Math.abs(n);
+      if (c.account) {
+        const id = this.matchAccounts(String(c.account))[0];
+        if (!id) return { ok: false, text: "Ye account nahi mila — account ka naam ya number dobara boliye." };
+        const old = cur.floatLimits[id] ?? cur.floatLimit;
+        save({ floatLimits: { ...cur.floatLimits, [id]: v } });
+        return { ok: true, text: `Ho gaya: ${this.accName(id, cur)} ki floating ki had ${fmt(old)} se ${fmt(v)} ki. Asar: is account mein ${d.impact!(v)}.` };
+      }
+      const old = cur.floatLimit;
+      save({ floatLimit: v });
+      return { ok: true, text: `Ho gaya: floating ki had ${fmt(old)} se ${fmt(v)} ki. Asar: ${d.impact!(v)}${Object.keys(cur.floatLimits).length ? " (jin accounts ki alag had hai, unpar unki apni had chalegi)" : ""}.` };
+    }
+    const v = Math.round(Math.min(d.max ?? 1e9, Math.max(d.min ?? 0, n)));
+    const old = Number(cur[key]);
+    save({ [key]: v } as Partial<Settings>);
+    return { ok: true, text: `Ho gaya: ${d.name} ${old} se ${v} ${d.unit || ""} kiya. Asar: ${d.impact!(v)}.` };
+  }
+
   /** v49: "yaad rakhna / note kar lo ..." -> save; "maine kya yaad rakhne ko kaha tha" -> sunao; "baatein bhula do" -> mitao */
   private notesLocal(raw: string, q: string): { text: string } | null {
     const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " "));
@@ -2773,6 +2915,8 @@ function sanitizeSettings(x: Settings): Settings {
     alertEaUnusual: x.alertEaUnusual !== false,
     alertSetDiff: x.alertSetDiff !== false,
     alertHealth: x.alertHealth !== false,
+    alertCycle: x.alertCycle !== false,
+    voiceRate: num(x.voiceRate, d.voiceRate, 0.6, 1.4),
   };
 }
 

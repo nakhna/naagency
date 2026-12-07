@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=48">
+<link rel="stylesheet" href="/app.css?v=49">
 </head>
 <body>
 <!-- Version 38 -->
@@ -231,7 +231,8 @@
         <div id="voiceBox">
           <p class="muted small">Alerts English mein bole jaate hain, baat-cheet usi bhasha mein jo chal rahi ho — hamesha ladki ki awaaz, apne aap.</p>
           <label for="voiceSel">Alert ki awaaz</label><select id="voiceSel"></select>
-          <label for="rate">Raftaar: <b id="rateV">1.0</b></label><input type="range" id="rate" min="0.6" max="1.6" step="0.1" value="1">
+          <label for="rate">Naina ke bolne ki raftaar (har device par): <b id="rateV">0.85</b></label><input type="range" id="rate" min="0.6" max="1.4" step="0.05" value="0.85">
+          <p class="muted small">Naina se bol kar bhi badal sakte ho: "Naina dheere bolo" / "thoda tez bolo" / "normal bolo".</p>
           <button id="testVoice">▶ Awaaz suno</button>
           <p id="noHindi" class="warn" hidden>Is computer par Hindi mein ladki ki awaaz nahi mili. Edge browser mein kholo (usme "Swara" awaaz hoti hai), ya Windows Settings → Time &amp; Language → Speech → Hindi add karo.</p>
         </div>
@@ -265,6 +266,7 @@
         <label class="chk"><input type="checkbox" id="aEa"> EA ka anokha bartaav (step / time / chup)</label>
         <label class="chk"><input type="checkbox" id="aSd"> Settings mein farq milne par</label>
         <label class="chk"><input type="checkbox" id="aHl"> Sehat laal (40 se neeche) hone par</label>
+        <label class="chk"><input type="checkbox" id="aCy"> Cycle band hone par (step, samay, munafa)</label>
         <label for="sKw">Khaas shabd (comma se alag) — jaise NEW CYCLE</label>
         <input id="sKw">
         <div class="grid2">
@@ -284,8 +286,6 @@
       <div class="box">
         <h2>Data</h2>
         <div class="grid2">
-          <div><label for="sKeep">Kachcha data kitne din rakho (saar hamesha rehta hai, trades hamesha)</label><input id="sKeep" type="number" min="1"></div>
-          <div><label for="sDb">Database is MB se upar ho to purana kachcha pehle hatao</label><input id="sDb" type="number" min="50"></div>
         </div>
         <button class="pri" id="saveSettings">Settings save karo</button>
         <span id="savedMsg" class="muted small"></span>
@@ -335,6 +335,6 @@
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=48"></script>
+<script src="/app.js?v=49"></script>
 </body>
 </html>

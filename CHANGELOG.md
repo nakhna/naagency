@@ -1,5 +1,20 @@
 # Naina — Changelog
 
+## Version 52 — 2026-12-07 (awaaz atakna kam, raftaar dheemi, bolkar settings badlo) + APK v28
+- **Awaaz atakna kam (jitter buffer):** Gemini ki awaaz internet se tukdon mein aati hai; koi tukda der se aaye to awaaz atak kar phir jaldi-jaldi lagti thi. Ab jawab shuru karne se pehle ~0.45 sec awaaz jama, beech mein khatam hone lage to ~0.3 sec phir jama (0.7 sec se zyada intezaar nahi). Seedhi baat (Live) aur Gemini-awaaz dono mein. "Chup karo" par jama awaaz bhi hat-ti hai
+  - Nakli test: jhatkedar internet par atkaav 7 -> 3, Gemini dheere banaye to 14 -> 0. Keemat: bolna ~0.45 sec der se shuru
+- **Bolne ki raftaar — client ki apni setting (voiceRate), har device par ek jaisi:** shuru mein pehle se dheemi (0.85, "aaram se"). Seedhi baat mein Naina ko raftaar batai jaati hai, Gemini-awaaz bhi usi raftaar se, phone/computer ki awaaz bhi (Android: APK v28)
+  - Settings mein slider ab server par save (pehle sirf us device par)
+- **Naina bolkar settings badalti hai** — aur batati hai **kya badla, pehle kya tha, ab kya, aur ASAR kya hoga:**
+  - Misal: "floating ki had 300 kar do" -> "Ho gaya: floating ki had −200 se −300 ki. Asar: ab floating −300 se neeche jaaye tab alert aayega."
+  - Kya-kya: har alert chalu/band (trade lagi, kati/partial, cycle, error, floating, MT5/data ruka, khaas shabd, stop-out, news khatra, EA anokha, settings farq, sehat), "saare alert", floating ki had (sab ki ya ek account ki), data ruka / log khamosh ka samay, error dobara batane ka samay, ek saath kitni trade par ek alert, raftaar (dheere/tez/normal), account ka naam, EA (magic) ka naam, log ke khaas shabd jodna/hatana, Meeting mode (sirf us device par), awaaz-lock
+  - Aam hukm bina Gemini ke (Naina ka apna dimaag); baaki Gemini ke tool se — text, purani awaaz aur seedhi baat (Live) teeno mein
+  - Suraksha: sawal se setting nahi badalti ("floating ki had kitni hai?" -> had batati hai); plan mein band suvidha nahi badalti; awaaz-lock sirf malik badal sakte hain; "saare alert band" par khatre ki chetavni; pehle se waisa ho to "kuch nahi badla"
+- **Naya: "Cycle band hone par" alert ka apna tick** (Settings mein) — client chalu/band kar sake
+- Settings se "kachcha data kitne din" aur "database MB" hataye — v51 se inka asar nahi (data hamesha 7 din)
+- APK v28: setRate (chat + alert ki awaaz client ki raftaar se). Reporter waise hi (v29)
+- Badla: server (settingcmd.ts naya, settingChange, setting_badlo tool, Live raftaar, VERSION 52), app.js (jitter buffer, raftaar, setting tool, Meeting mode; asset v49), index.html, Android (Prefs/MainActivity/AlertService, v28), CI (Naina_v28.apk)
+
 ## Version 51 — 2026-12-07 (Cloudflare kharch ~99% kam, turant alert, report din mein ek baar) + Reporter v29
 **Kyun:** Free plan ki "rows read" (50 lakh roz) ek hi client mein dopahar tak khatam ho rahi thi. Wajah mili: har 15 min poore database ka scan (din ke saar ke liye), Reporter ka har 5 sec likhna, spread/bhav har minute, aur ek bug.
 - **Reporter v29 — server se khuli line (WebSocket):**

@@ -24,6 +24,10 @@ object Prefs {
     fun setMode(c: Context, v: String) =
         sp(c).edit().putString("mode", if (v == MODE_NOTIFY) MODE_NOTIFY else MODE_VOICE).apply()
 
+    /** v28: Naina ke bolne ki raftaar (server ki setting "voiceRate" se; 0.6 dheere – 1.4 tez) */
+    fun rate(c: Context): Float = sp(c).getFloat("rate", 0.85f)
+    fun setRate(c: Context, v: Float) = sp(c).edit().putFloat("rate", v.coerceIn(0.6f, 1.4f)).apply()
+
     /** "Naina" naam se sunna chalu (true) ya Mute (false) */
     fun listen(c: Context): Boolean = sp(c).getBoolean("listen", true)
     fun setListen(c: Context, v: Boolean) = sp(c).edit().putBoolean("listen", v).apply()

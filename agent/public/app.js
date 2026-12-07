@@ -204,6 +204,7 @@ function onMsg(m) {
     case "snapshot":
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
+      if (isAndroid) safe(() => bridge.setRate && bridge.setRate(voiceRate())); // v52: phone ki awaaz ki raftaar
       { const prevF = JSON.stringify(S.features); S.features = m.features || {}; S.client = m.client || ""; applyFeatures(prevF !== JSON.stringify(S.features)); }
       // Aaj beech mein aayi khabrein alerts ke saath (kind "news")
       S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
@@ -223,6 +224,8 @@ function onMsg(m) {
     case "news_brief": newsShowBrief(m); break;
     case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
     case "allnews": { const r = ALLNEWS_WAIT.get(m.id); if (r) { ALLNEWS_WAIT.delete(m.id); r(m.items || []); } break; }
+    case "client_setting": if (m.mode === "voice" || m.mode === "notify") setMode(m.mode); break; // v52: Naina ne bolkar is device ka mode badla
+    case "setting_done": { const r = SETTING_WAIT.get(m.id); if (r) { SETTING_WAIT.delete(m.id); r(m); } break; }
     case "data_query": { const r = DATA_WAIT.get(m.id); if (r) { DATA_WAIT.delete(m.id); r(m.result || {}); } break; }
     case "news":
       for (const n of m.items || []) { const a = newsAsAlert(n); S.alerts.unshift(a); newsAnnounce(a); }
@@ -230,7 +233,9 @@ function onMsg(m) {
       renderAlerts(); break;
     case "settings": {
       const was = !!(S.settings && S.settings.voiceLock);
+      const oldRate = voiceRate();
       S.settings = m.settings; renderSettings(); renderLive();
+      if (voiceRate() !== oldRate) rateChanged(oldRate);
       if (was !== !!m.settings.voiceLock) spkLockChanged();
       break;
     }
@@ -375,7 +380,10 @@ function liveToken(conversation = false) {
 // Bolne ka judaav (TTS) bhi pehle se taiyaar rehta hai (ek "spare" judaav) — bolna turant (~0.5 sec) shuru.
 // Har baat apne saaf judaav par (kabhi galti se jawab na dene lage); bolte hi agla spare taiyaar.
 const TTS = { s: null, lastOpen: 0 };
-const TTS_SYS = "You are a text-to-speech voice for Naina, a warm Indian female assistant. For every message you receive, speak the provided text exactly as written, naturally and clearly, at a moderate pace, with native pronunciation of its language. Never answer, comment on, translate, shorten or add to the text — only read it aloud.";
+// v52: raftaar client ki setting se (voiceRate: 0.6 bahut dheere … 1.4 tez)
+function voiceRate() { const r = Number(S.settings && S.settings.voiceRate); return Number.isFinite(r) && r > 0 ? r : 0.85; }
+function paceWords(r) { return r <= 0.72 ? "very slowly and calmly, with clear pauses between sentences" : r <= 0.92 ? "at a calm, relaxed, slightly slow pace, with small pauses between sentences" : r <= 1.08 ? "at a normal, steady pace" : "at a slightly brisk pace, still clear"; }
+function ttsSys() { return `You are a text-to-speech voice for Naina, a warm Indian female assistant. For every message you receive, speak the provided text exactly as written, naturally and clearly, ${paceWords(voiceRate())}, with native pronunciation of its language. Never rush. Never answer, comment on, translate, shorten or add to the text — only read it aloud.`; }
 function ttsClose(s) {
   if (!s || s.closed) return;
   s.closed = true;
@@ -397,7 +405,7 @@ function ttsOpen() {
     ws.onopen = () => ws.send(JSON.stringify({ setup: {
       model: "models/" + tk.model,
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voice || "Kore" } } } },
-      systemInstruction: { parts: [{ text: TTS_SYS }] },
+      systemInstruction: { parts: [{ text: ttsSys() }] },
     } }));
     ws.onmessage = async (e) => {
       let m; try { m = JSON.parse(typeof e.data === "string" ? e.data : await e.data.text()); } catch { return; }
@@ -418,38 +426,48 @@ function geminiSay(text, langName) {
     if (s.closed || !s.ws || s.ws.readyState !== 1) { reject(new Error("closed")); return; }
     const sources = new Set();
     let next = 0, done = false, gotAudio = false, turnDone = false;
+    let pend = [], pendDur = 0, pendT = 0, played = false; // v52: jitter buffer (upar JIT)
     const finish = (ok, err) => {
       if (done) return; done = true; clearTimeout(timer); GEM.current = null;
       if (s.job === job) s.job = null;
       ttsClose(s); // yeh judaav kaam aa gaya — agla spare turant
       if (ok) { setTimeout(() => { if (!TTS.s || TTS.s.closed) ttsOpen(); }, 30); resolve(true); } else reject(err || new Error("gemini"));
     };
-    const maybeEnd = () => { if (turnDone && sources.size === 0) finish(gotAudio, new Error("no audio")); };
+    const maybeEnd = () => { if (turnDone && sources.size === 0 && !pend.length) finish(gotAudio, new Error("no audio")); };
+    const sched = (buf) => {
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
+      const at = Math.max(ctx.currentTime + 0.03, next); next = at + buf.duration;
+      hudAudio(buf.getChannelData(0), at);
+      sources.add(src); gotAudio = true; played = true;
+      src.onended = () => { sources.delete(src); maybeEnd(); };
+      src.start(at);
+    };
+    const flushP = () => {
+      clearTimeout(pendT); pendT = 0; if (!pend.length) return;
+      const l = pend; pend = []; pendDur = 0; next = Math.max(next, ctx.currentTime + 0.05);
+      l.forEach(sched);
+    };
     const timer = setTimeout(() => { ttsClose(s); finish(gotAudio, new Error("timeout")); }, 90000);
     const job = {
       onContent(sc) {
         for (const part of (sc.modelTurn && sc.modelTurn.parts) || []) {
           const d = part && part.inlineData && part.inlineData.data;
           if (typeof d !== "string") continue;
-          const bin = atob(d), n = Math.floor(bin.length / 2);
-          if (!n) continue;
-          const buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
-          for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
-          const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
-          const at = Math.max(ctx.currentTime + 0.03, next); next = at + buf.duration;
-          hudAudio(ch, at);
-          sources.add(src); gotAudio = true;
-          src.onended = () => { sources.delete(src); maybeEnd(); };
-          src.start(at);
+          const buf = pcmB64ToBuf(ctx, d); if (!buf) continue;
+          gotAudio = true;
+          if (next > ctx.currentTime + 0.03 && !pend.length) { sched(buf); continue; }
+          pend.push(buf); pendDur += buf.duration;
+          if (pendDur >= (played ? JIT.rebuf : JIT.start)) flushP();
+          else if (!pendT) pendT = setTimeout(flushP, JIT.maxWaitMs);
         }
-        if (sc.turnComplete) { turnDone = true; maybeEnd(); }
+        if (sc.turnComplete) { flushP(); turnDone = true; maybeEnd(); }
       },
-      fail(err) { finish(gotAudio, err); },
-      closed() { if (gotAudio) { turnDone = true; maybeEnd(); } else finish(false, new Error("closed")); },
+      fail(err) { clearTimeout(pendT); pend = []; finish(gotAudio, err); },
+      closed() { if (gotAudio) { flushP(); turnDone = true; maybeEnd(); } else finish(false, new Error("closed")); },
     };
     s.job = job; s.used = true;
     // Chup karo: is judaav ko band karo (iska baaki audio na aaye); agli baar naya judaav
-    GEM.current = { stop: () => { sources.forEach((x) => { try { x.stop(); } catch { /* */ } }); sources.clear(); ttsClose(s); finish(true); } };
+    GEM.current = { stop: () => { clearTimeout(pendT); pend = []; pendDur = 0; sources.forEach((x) => { try { x.stop(); } catch { /* */ } }); sources.clear(); ttsClose(s); finish(true); } }; // jama awaaz bhi chhodo
     s.ws.send(JSON.stringify({ realtimeInput: { text: "Read this text aloud exactly as written" + (langName ? " (" + langName + ")" : "") + ", without adding anything:\n" + text } }));
   }));
 }
@@ -561,6 +579,14 @@ function liveOpen() {
         description: "Jo insaan abhi baat kar raha hai uski yaad rakhi baatein hata do — jab woh kahe bhool jao / delete kar do.",
         parameters: { type: "OBJECT", properties: {} },
       }, {
+        name: "setting_badlo",
+        description: "Client ki apni setting badlo jab woh saaf kahe (alert chalu/band, floating ki had, dheere/tez bolo, account/EA ka naam, Meeting mode). Jo 'text' mile WAHI bolo — usme kya badla aur asar likha hai. Khud se kabhi mat badlo.",
+        parameters: { type: "OBJECT", properties: {
+          key: { type: "STRING", description: "alertTradeOpen, alertTradeClose, alertCycle, alertError, alertFloat, alertMt5, alertKeyword, alertStopout, alertNewsRisk, alertEaUnusual, alertSetDiff, alertHealth, allAlerts, voiceLock, floatLimit, silentMin, logSilenceMin, errRepeatSec, burstGroup, voiceRate, accountName, magicName, keywordAdd, keywordRemove, mode" },
+          value: { type: "STRING", description: "'on'/'off'; number; voiceRate: 'dheere'/'tez'/'normal'; naam; mode: 'voice'/'notify'" },
+          account: { type: "STRING", description: "Sirf floatLimit (ek account), accountName (account number), magicName (magic number)" },
+        }, required: ["key", "value"] },
+      }, {
         name: "khabar_sunao", need: "k_allnews",
         description: "Aam news sunao — economics, GDP, Indian business. Jab client general news maange ya 'aur sunao / kya chal raha hai' kahe. Har baar NAYI khabrein; jo mile wahi chhote mein sunao, apne se mat banao.",
         parameters: { type: "OBJECT", properties: {} },
@@ -631,6 +657,18 @@ function newsSearchReq(query) {
 }
 /** Naina ne aam news maangi: store se agli (nayi) khabrein server se laao */
 const ALLNEWS_WAIT = new Map();
+// v52: seedhi baat (Live) mein setting badlo — server badalta hai, Naina "text" bolti hai
+const SETTING_WAIT = new Map();
+function settingReq(args) {
+  return new Promise((resolve) => {
+    const id = "st" + (++GEM.seq);
+    if (!S.ws || S.ws.readyState !== 1) { resolve({ ok: false, text: "Abhi server se judaav nahi — setting nahi badal paayi." }); return; }
+    SETTING_WAIT.set(id, resolve);
+    const w = SPK.cur && SPK.cur.who ? { name: SPK.cur.who.name, role: SPK.cur.who.role } : null;
+    S.ws.send(JSON.stringify({ t: "setting_cmd", id, key: String(args.key || ""), value: String(args.value ?? ""), account: args.account ? String(args.account) : "", who: w }));
+    setTimeout(() => { if (SETTING_WAIT.has(id)) { SETTING_WAIT.delete(id); resolve({ ok: false, text: "Setting badalne mein der ho gayi — dobara boliye." }); } }, 9000);
+  });
+}
 function allNewsReq() {
   return new Promise((resolve) => {
     let res = resolve;
@@ -655,6 +693,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "yaad_dilao") { noteRecall().then(done, () => done({ ok: false, note: "abhi nahi ho paaya" })); continue; }
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
+    if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client && (r.client.mode === "voice" || r.client.mode === "notify")) setMode(r.client.mode); done({ ok: !!r.ok, text: r.text }); }); continue; }
     if (fc.name === "cycle_data" || fc.name === "trade_data") { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
@@ -711,6 +750,7 @@ function liveOnContent(s, sc) {
     s.turnGate = ""; s.openTurn = false;
   }
   if (sc.turnComplete) {
+    liveFlushPend(s); s.played = false; // jawab poora: jama awaaz turant bajao; agla jawab phir 0.45 sec jama karke
     s.turnDone = true; s.muteTurn = false; s.generating = false; s.dropOld = false; LIVE.welcoming = 0;
     if (s.held.length) s.commitLater = true; // awaaz-lock: pehchaan ka faisla aane par
     else liveTurnEnd(s);
@@ -724,18 +764,39 @@ function liveTurnEnd(s) {
   liveCommit(s);
   spkFlushNotes(s);
 }
+// v52: awaaz atakna rokne ke liye "jitter buffer" — Gemini ke tukde internet se kabhi der se aate hain.
+// Jawab shuru karne se pehle ~0.45 sec awaaz jama, beech mein khatam hone lage to ~0.3 sec phir jama (0.7 sec se zyada intezaar nahi).
+const JIT = { start: 0.45, rebuf: 0.3, maxWaitMs: 700 };
+function pcmB64ToBuf(ctx, d) {
+  const bin = atob(d), n = Math.floor(bin.length / 2);
+  if (!n) return null;
+  const buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  return buf;
+}
 function livePlay(s, d) {
   if (s.muteTurn || s.dropOld) return; // "Chup karo" dabaya / user beech mein bola — purane jawab ka baaki hissa nahi
   const ctx = gemAudioCtx(); if (!ctx) return;
-  const bin = atob(d), n = Math.floor(bin.length / 2);
-  if (!n) return;
-  const buf = ctx.createBuffer(1, n, 24000), ch = buf.getChannelData(0);
-  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; ch[i] = v / 32768; }
+  const buf = pcmB64ToBuf(ctx, d); if (!buf) return;
+  if (!s.speaking) { s.speaking = true; liveSpeaking(true); } // mic turant chup (apni awaaz na sune)
+  if (!s.pend) s.pend = [];
+  if (s.next > ctx.currentTime + 0.03 && !s.pend.length) { liveSched(s, ctx, buf); return; } // awaaz chal rahi — seedha peeche jodo
+  s.pend.push(buf); s.pendDur = (s.pendDur || 0) + buf.duration;
+  if (s.pendDur >= (s.played ? JIT.rebuf : JIT.start)) liveFlushPend(s);
+  else if (!s.pendT) s.pendT = setTimeout(() => liveFlushPend(s), JIT.maxWaitMs);
+}
+function liveFlushPend(s) {
+  clearTimeout(s.pendT); s.pendT = 0;
+  const ctx = gemAudioCtx(); if (!ctx || !s.pend || !s.pend.length) return;
+  const list = s.pend; s.pend = []; s.pendDur = 0;
+  s.next = Math.max(s.next, ctx.currentTime + 0.05);
+  for (const b of list) liveSched(s, ctx, b);
+}
+function liveSched(s, ctx, buf) {
   const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
   const at = Math.max(ctx.currentTime + 0.02, s.next); s.next = at + buf.duration;
-  hudAudio(ch, at);
-  s.sources.add(src);
-  if (!s.speaking) { s.speaking = true; liveSpeaking(true); }
+  hudAudio(buf.getChannelData(0), at);
+  s.sources.add(src); s.played = true;
   src.onended = () => { s.sources.delete(src); liveMaybeQuiet(s); };
   src.start(at);
 }
@@ -749,7 +810,7 @@ function liveSpeaking(on) {
   if (!on) LS.speakTail = Date.now() + 400;
 }
 function liveMaybeQuiet(s) {
-  if (!s.turnDone || s.sources.size || s.held.length) return;
+  if (!s.turnDone || s.sources.size || s.held.length || (s.pend && s.pend.length)) return;
   s.turnDone = false;
   if (s.speaking) { s.speaking = false; liveSpeaking(false); }
   s.lastActivity = Date.now(); // ab 10 second ki ghadi
@@ -757,6 +818,7 @@ function liveMaybeQuiet(s) {
 function liveStopPlayback(s) {
   s.sources.forEach((x) => { try { x.stop(); } catch { /* */ } });
   s.sources.clear(); s.next = 0;
+  clearTimeout(s.pendT); s.pendT = 0; s.pend = []; s.pendDur = 0; s.played = false; // jama awaaz bhi chhodo
   if (s.held.length || s.holdT) { // roka hua jawab (awaaz-lock) bhi chhodo — uski likhi baat bhi
     clearTimeout(s.holdT); s.holdT = 0; s.held = [];
     if (s.commitLater) { s.commitLater = false; s.turnGate = ""; s.user = ""; s.naina = ""; LIVE.draft = null; }
@@ -1428,7 +1490,7 @@ function deviceSpeak(clean, bcp47) {
   parts.forEach((part, i) => {
     const u = new SpeechSynthesisUtterance(part);
     if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bcp47;
-    u.rate = Number(store.get("rate", "1"));
+    u.rate = voiceRate(); // v52: server ki setting (har device par ek jaisi)
     u.onstart = () => { LS.speaking = true; HUD.speaking = true; hudUpdate(); };
     const last = i === parts.length - 1;
     u.onend = u.onerror = () => { if (last || !speechSynthesis.speaking) { LS.speaking = false; HUD.speaking = false; hudUpdate(); LS.speakTail = Date.now() + 400; listenReplyDone(); } };
@@ -1471,8 +1533,9 @@ $("unlockBtn").onclick = () => {
 // "click" par (pointerdown par nahi): banner hatne se page khisakta tha aur pehla click galat jagah lagta tha — ab jo dabaya wahi chalta hai
 document.addEventListener("click", () => { if (!isAndroid && S.tok && !S.voiceUnlocked && (S.mode === "voice" || LS.on)) unlockAudio(); }, true);
 $("voiceSel").onchange = () => store.set("alertVoice", $("voiceSel").value);
-$("rate").value = store.get("rate", "1"); $("rateV").textContent = Number($("rate").value).toFixed(1);
-$("rate").oninput = () => { store.set("rate", $("rate").value); $("rateV").textContent = Number($("rate").value).toFixed(1); };
+$("rate").value = String(voiceRate()); $("rateV").textContent = voiceRate().toFixed(2);
+$("rate").oninput = () => { $("rateV").textContent = Number($("rate").value).toFixed(2); };
+$("rate").onchange = () => { sendWs({ t: "set_settings", settings: { voiceRate: Number($("rate").value) } }); }; // v52: har device par yaad
 $("testVoice").onclick = () => {
   if (!isAndroid) { S.voiceUnlocked = true; $("unlock").hidden = true; }
   gemAudioCtx();
@@ -2108,9 +2171,19 @@ function renderSetdiff(m) {
     </tbody></table></div>` : '<p class="muted">Koi farq nahi mila — ek hi EA ki settings sab jagah ek jaisi hain.</p>') + note;
 }
 
+// v52: raftaar badli — phone ki awaaz, Gemini ki awaaz (naya judaav), aur chal rahi seedhi baat ko bata do
+function rateChanged(old) {
+  const r = voiceRate();
+  if (isAndroid) safe(() => bridge.setRate && bridge.setRate(r)); // naye APK (28) mein
+  if (TTS.s && !TTS.s.job) safe(() => ttsClose(TTS.s)); // agla Gemini-awaaz judaav nayi raftaar se
+  const s = LIVE.s;
+  if (s && !s.closed && s.ready) liveSendRaw(s, JSON.stringify({ clientContent: { turns: [{ role: "user", parts: [{ text: `[SETTING — iska jawab mat do] Ab se ${r < old ? "pehle se dheere" : "pehle se thoda tez"} bolo: ${paceWords(r)}.` }] }], turnComplete: false } }));
+}
 // ---------- Settings ----------
 function renderSettings() {
   const s = S.settings; if (!s) return;
+  $("rate").value = String(voiceRate()); $("rateV").textContent = voiceRate().toFixed(2);
+  if ($("aCy")) $("aCy").checked = s.alertCycle !== false;
   $("sFloat").value = s.floatLimit;
   $("aOpen").checked = s.alertTradeOpen; $("aClose").checked = s.alertTradeClose; $("aError").checked = s.alertError;
   $("aFloat").checked = s.alertFloat; $("aMt5").checked = s.alertMt5; $("aKw").checked = s.alertKeyword;
@@ -2118,7 +2191,6 @@ function renderSettings() {
   $("aSd").checked = s.alertSetDiff !== false; $("aHl").checked = s.alertHealth !== false;
   $("sKw").value = (s.logKeywords || []).join(", ");
   $("sRep").value = s.errRepeatSec; $("sBurst").value = s.burstGroup; $("sSilent").value = s.silentMin; $("sLogSil").value = s.logSilenceMin;
-  $("sKeep").value = s.rawKeepDays; $("sDb").value = s.dbSoftLimitMB;
   $("sMagic").value = Object.entries(s.magicNames || {}).map(([k, v]) => `${k}=${v}`).join("\n");
   $("accSettings").innerHTML = [...S.accounts.values()].map((a) => `<div class="accset" data-id="${esc(a.id)}">
     <b>${esc(a.login)} · ${esc(a.server)}</b>
@@ -2140,9 +2212,10 @@ $("saveSettings").onclick = () => {
     alertTradeOpen: $("aOpen").checked, alertTradeClose: $("aClose").checked, alertError: $("aError").checked,
     alertFloat: $("aFloat").checked, alertMt5: $("aMt5").checked, alertKeyword: $("aKw").checked,
     alertStopout: $("aSo").checked, alertNewsRisk: $("aNr").checked, alertEaUnusual: $("aEa").checked, alertSetDiff: $("aSd").checked, alertHealth: $("aHl").checked,
+    alertCycle: $("aCy").checked,
     logKeywords: $("sKw").value.split(",").map((x) => x.trim()).filter(Boolean),
     errRepeatSec: Number($("sRep").value), burstGroup: Number($("sBurst").value), silentMin: Number($("sSilent").value),
-    logSilenceMin: Number($("sLogSil").value), rawKeepDays: Number($("sKeep").value), dbSoftLimitMB: Number($("sDb").value),
+    logSilenceMin: Number($("sLogSil").value),
   };
   if (next.floatLimit > 0) next.floatLimit = -next.floatLimit;
   if (sendWs({ t: "set_settings", settings: next })) { $("savedMsg").textContent = "Save ho gayi ✓"; setTimeout(() => ($("savedMsg").textContent = ""), 3000); }

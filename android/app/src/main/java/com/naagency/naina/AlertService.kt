@@ -91,8 +91,8 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
                 VoicePick.askInstallOnce(this, "en-IN")
                 notifyText("Voice not found", "Please install the English (India) voice in Text-to-speech settings", CH_NOTIFY)
             }
-            // Bolne ki raftaar pakki "normal" se thodi dheemi — phone ki apni (tez) setting par na chale
-            t.setSpeechRate(0.9f)
+            // Bolne ki raftaar client ki setting se (v28) — phone ki apni (tez) setting par na chale
+            t.setSpeechRate(Prefs.rate(this))
             t.setPitch(1.0f)
             ttsReady = true
         }
@@ -197,6 +197,7 @@ class AlertService : Service(), TextToSpeech.OnInitListener {
             val id = System.currentTimeMillis()
             // Speaker / awaaz ka rasta der se jaagta hai — pehle 0.4 sec khamoshi, taaki shuru ke shabd kat kar
             // jhatke se tez na lagein; kai alert ek saath aayen to beech mein bhi chhota sa vakfa
+            t.setSpeechRate(Prefs.rate(this)) // v28: abhi ki raftaar (beech mein badli ho to)
             t.playSilentUtterance(if (t.isSpeaking) 350L else 400L, TextToSpeech.QUEUE_ADD, "s$id")
             t.speak(text, TextToSpeech.QUEUE_ADD, null, "a$id")
         }
