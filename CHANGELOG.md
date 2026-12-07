@@ -13,10 +13,15 @@
 - **Naya option (admin): "Gemini istemaal"** (n_gemini) — **default chalu** (sab pehle jaisa). Kisi client par **band** karo to uska **koi bhi kaam Gemini tak nahi jaata:**
   - Sawal: sirf Naina ka apna dimaag. Samajh na aaye to: "Ye sawal main abhi nahi samajh paayi — aap profit, trades, floating, balance, khuli trades ya account ka haal poochh sakte hain..."
   - Awaaz: apne aap Whisper → Naina → phone ki awaaz (Gemini Live/Gemini awaaz nahi); awaaz-lock aur pehchaan chalti rahti hai
-  - Band ho jaate hain: khule sawal, .set file banana/jaanch, strategy files par sawal, khabar dhundhna, breaking-news chhaanta, AI wala subah ka saar (data wala saar milta hai), Gemini Live; "yaad rakhna" bhi (woh Gemini tool se chalta tha)
+  - Band ho jaate hain: khule sawal, .set file banana/jaanch, strategy files par sawal, khabar dhundhna, breaking-news chhaanta, AI wala subah ka saar (data wala saar milta hai), Gemini Live
   - Chalte rahte hain: data ke sawal (upar ke saare daayron ke saath), seekhi baatein, store ki khabrein, alerts, margin chetavni, news alert, pehchaan
+- **Naya: "Yaad rakhna" ab Naina khud** (pehle Gemini samajhta tha) — Gemini chalu ho ya band, dono mein chalta hai, aur Gemini ka ek call bachta hai:
+  - "yaad rakhna kal subah 10 baje broker ko call karna hai" / "note kar lo: ..." / "... yaad rakhna" / "याद रखना ..." → asli baat nikaal kar save ("Theek hai, yaad rakh liya: ...")
+  - "maine kya yaad rakhne ko kaha tha" / "meri baatein batao" / "notes sunao" / "yaad dilao" → saved baatein sunati hai
+  - "baatein bhula do" / "notes hata do" → mita deti hai ("seekhi baatein bhula do" alag — woh seekhe jawab mitata hai)
+  - Awaaz se pehchaana mehmaan bole to "<naam> ne kaha: ..." ke saath; 1 hafte baad apne aap mitti hain (pehle jaisa). Admin ka "n_notes" tick hata ho to band
 - Sudhaar: Hindi lipi ke shabd (maatra wale, jaise सोना, परसों) ab Naina ke dimaag mein sahi pakde jaate hain
-- Badla: server (dates.ts naya, localAnswer daayra, gemOn/autoOn, VERSION 49), registry (n_gemini), app.js (Gemini band ho tab bhi awaaz-lock; asset v47). Reporter/APK waise hi
+- Badla: server (dates.ts naya, localAnswer daayra, notesLocal, gemOn/autoOn, VERSION 49), registry (n_gemini), app.js (Gemini band ho tab bhi awaaz-lock; asset v47). Reporter/APK waise hi
 
 ## Version 48 — 2026-12-07 (Stage 2: awaaz bhi Naina ke apne dimaag se)
 - **Naya option (admin): "Auto voice"** (n_autovoice) — **default BAND**, sirf jis client par tick lagao. Chalu ho to awaaz ka poora raasta Naina ka apna: **Whisper (Cloudflare) se sunna → Naina ka dimaag (local jawab) → zaroorat ho tabhi Gemini-text → phone ki apni awaaz se bolna**. Gemini Live aur Gemini ki awaaz (TTS) is client par nahi lagte — RPD/kharch kaafi kam

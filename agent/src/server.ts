@@ -1608,6 +1608,8 @@ export class MonitorHub extends Agent<Env> {
   private async localAnswerInner(text: string): Promise<{ text: string } | null> {
     if (!this.autoOn()) return null; // admin ne auto mode band kiya ho (aur Gemini chalu) to Gemini
     const q = " " + String(text || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " "; // v49: \p{M} = Hindi ki maatra bhi rahe
+    // v49: Baatein yaad rakhna — Naina khud (Gemini nahi). Lambi baat bhi chalegi, isliye lambai ki jaanch se pehle
+    if (this.feat("n_notes")) { const nt = this.notesLocal(text, q); if (nt) return nt; }
     if (q.trim().length < 2 || q.length > 160) return null; // khaali ya lambi/khuli baat -> Gemini
     const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " ") || q.includes(" " + x) || q.includes(x + " "));
     const money = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(round2(n)) + " dollar";
@@ -1879,6 +1881,38 @@ export class MonitorHub extends Agent<Env> {
       this.kvSet("owner_notes", JSON.stringify(own));
     }
     return { ok: true, note: "yaad rakh liya" };
+  }
+  /** v49: "yaad rakhna / note kar lo ..." -> save; "maine kya yaad rakhne ko kaha tha" -> sunao; "baatein bhula do" -> mitao */
+  private notesLocal(raw: string, q: string): { text: string } | null {
+    const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " "));
+    const SAVE = /(yaad\s+rakh(na|no|o|iye|ie|ega|en|lo|\s+lo|\s+lena|\s+lijiye)|note\s+(kar|kr)\s*(lo|lena|lijiye|o)?|note\s+karo|likh\s*(lo|lena|lijiye)|याद\s*रख(ना|ो|\s*लो|\s*लेना|िए)|नोट\s*कर\s*(लो|लें|लीजिए)?|लिख\s*(लो|लें|लीजिए)|remember\s+(this|that|it)|\bremember\b)/i;
+    if (SAVE.test(raw)) {
+      let body = raw.replace(SAVE, " ")
+        .replace(/^\s*(naina|नैना)[\s,!.]*/i, "")
+        .replace(/^[\s,:\-–]*(ki|ke|ke liye|ye|yeh|that|ये|यह|कि|के)\b[\s,:\-–]*/i, "")
+        .replace(/[\s,:\-–]*\b(ki|ke|ko|ye|yeh|baat|ये|यह|बात|कि)\s*$/i, "")
+        .replace(/\s+/g, " ").trim()
+        .replace(/^[\s,:;.\-–]+|[\s,:;\-–]+$/g, "").replace(/[.\s]+$/, ""); // aage-peeche ke : , . hatao
+      if (body.replace(/[^\p{L}\p{N}]/gu, "").length < 3) return { text: "Kya yaad rakhun? 'Yaad rakhna' ke saath baat boliye — jaise: yaad rakhna kal subah broker ko call karna hai." };
+      const w = this.curWho;
+      const r = this.ownerNotesAdd((w && w.role !== "malik" ? `${w.name} ne kaha: ` : "") + body);
+      return { text: r.ok ? `Theek hai, yaad rakh liya: ${body.slice(0, 240)}. Ek hafte tak yaad rahegi.` : "Ye baat yaad nahi rakh paayi, phir se boliye." };
+    }
+    const noteWord = has("note", "notes", "baatein", "baaten", "baate", "baat", "yaad", "नोट", "बातें", "याद");
+    if (noteWord && has("bhula", "bhool", "bhul", "hata", "hatao", "mita", "mitao", "delete", "clear", "भुला", "भूल", "हटा", "मिटा") && !has("seekhi", "seekh", "learned")) {
+      this.ownerNotesClear();
+      return { text: "Theek hai, saari yaad rakhi baatein hata di." };
+    }
+    const recall = (has("yaad") && has("kaha", "bola", "boli", "rakhne", "rakhi", "rakha", "rakhwaya", "dilao", "dila", "dilaao"))
+      || (has("note", "notes", "नोट") && has("batao", "sunao", "dikhao", "kya", "padho", "बताओ", "सुनाओ"))
+      || (has("meri", "mere") && has("baatein", "baaten", "notes"))
+      || (has("याद") && has("कहा", "दिलाओ", "रखने"));
+    if (recall) {
+      const list = this.ownerNotesGet();
+      if (!list.length) return { text: "Abhi koi yaad rakhi baat nahi hai." };
+      return { text: `Aapne ${list.length} baat yaad rakhne ko kahi thi: ` + list.slice(-10).map((t, i) => `${i + 1}) ${t}`).join(". ") + "." };
+    }
+    return null;
   }
   private ownerNotesClear(): { ok: boolean; note: string } {
     const list = this.voices();
