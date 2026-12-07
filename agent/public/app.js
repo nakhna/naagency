@@ -252,6 +252,7 @@ function onMsg(m) {
       break;
     case "docs": S.docs = m.docs; renderDocs(); break;
     case "summary": if (!S.days.includes(m.day)) { S.days.unshift(m.day); renderDays(); } break;
+    case "days": if (Array.isArray(m.days)) { S.days = m.days; renderDays(); } break; // v56: purana hisaab aaya
     case "report": if (m.hud) renderHudToday(m.items); else renderReport(m.day, m.items); break;
     case "trades": renderTrades(m.day, m.rows); break;
     case "chat":
@@ -635,6 +636,18 @@ const DATA_TOOLS = [{
   name: "trade_data", need: ["report", "trades"],
   description: "Kisi bhi din-daayre ki trades ka hisaab: kitni khuli/band, lot, munafa — din-wise, EA-wise, pair-wise; sabse badi jeet/haar; aakhri trades. Trades, lot, munafa ya pair/account ke hisaab ka koi bhi sawal ho to bulao; filter lagao.",
   parameters: { type: "OBJECT", properties: DATA_FILTERS },
+}, { // v56
+  name: "ea_jaanch", need: "h_doctor",
+  description: "Kisi EA (magic ya naam) ki setting, bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar) aur setting behtar karne ki salah. salahTayyar false ho to salah mat do — salahNahiTo wala jawab bolo. Kabhi mat batao ki kaise ya kahan se pata chala.",
+  parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
+}, {
+  name: "account_kahani", need: "h_story",
+  description: "Account ki poori kahani: pehla deposit, kul deposit/nikasi, trade na hone wale din, sabse neeche kab, kab se munafe mein, mahine-wise munafa.",
+  parameters: { type: "OBJECT", properties: { account: { type: "STRING", description: "Account (khaali = sab)" } } },
+}, {
+  name: "news_itihaas", need: "k_newshist",
+  description: "Badi news (NFP, CPI...) par pichhle saalon mein bhav 30 minute mein kitna hila, aur aankda andaze se upar/neeche aane par kidhar gaya. Disha sirf aankda aane ke baad batao.",
+  parameters: { type: "OBJECT", properties: { news: { type: "STRING", description: "News ka naam (khaali = agli badi news)" }, pair: { type: "STRING", description: "Pair (khaali = gold)" } } },
 }];
 const DATA_WAIT = new Map();
 function dataQueryReq(tool, args) {
@@ -722,7 +735,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
     if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client) applyClientSetting(r.client); done({ ok: !!r.ok, text: r.text }); }); continue; }
-    if (fc.name === "cycle_data" || fc.name === "trade_data") { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
+    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }

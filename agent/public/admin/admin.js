@@ -37,6 +37,7 @@ async function loadMain() {
   const [f, l] = await Promise.all([api("features"), api("list")]);
   if (!l.ok) { if (!$("vLogin").hidden) return; show("vLogin"); return; }
   A.features = f.features || []; A.clients = l.clients || [];
+  nhInfo(); // v56
   show("vMain"); renderList();
   const cur = $("qaClient").value;
   $("qaClient").innerHTML = '<option value="">Saare clients</option>' + A.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
@@ -244,6 +245,22 @@ $("qaClear").onclick = async () => {
   if (!r.ok) { $("qaMsg").textContent = r.error || "Nahi hua"; return; }
   QA.items = []; QA.sel.clear(); renderQA();
   $("qaBar").hidden = false; $("qaMsg").textContent = "Sab saaf ✓"; $("qaStats").textContent = "";
+};
+
+// v56: News ka itihaas — MT5 script se bani file
+async function nhInfo() {
+  const r = await api("news_info");
+  if (r.ok) $("nhMsg").textContent = r.ts ? `Abhi ${r.rows} news ka hisaab hai (daala: ${new Date(r.ts).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}).` : "Abhi koi file nahi daali.";
+}
+$("nhUp").onclick = async () => {
+  const f = $("nhFile").files && $("nhFile").files[0];
+  if (!f) { $("nhMsg").textContent = "Pehle file chuno"; return; }
+  if (f.size > 25 * 1024 * 1024) { $("nhMsg").textContent = "File bahut badi hai"; return; }
+  $("nhUp").disabled = true; $("nhMsg").textContent = "Daal raha hoon…";
+  const text = await f.text();
+  const r = await api("news_upload", { text });
+  $("nhUp").disabled = false;
+  $("nhMsg").textContent = r.ok ? `Ho gaya ✓ ${r.rows} news (${r.from} se ${r.to} tak). Naina ab inka hisaab batayegi.` : (r.error || "Nahi hua");
 };
 
 boot();

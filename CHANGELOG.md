@@ -1,5 +1,29 @@
 # Naina — Changelog
 
+## Version 56 — 2026-12-07 (Account ki kahani, Setting doctor, News ka itihaas) + Reporter v31
+- **Account ki poori kahani (judte hi purana hisaab):** Reporter v31 account judte hi MT5 ki poori history ek baar bhejta hai
+  - Naina batati hai: pehla deposit kab/kitna, kul deposit/nikasi, kitne din trade nahi hui (3+ din ke khaali daur), sabse neeche kab gaya, kab se munafe mein aana shuru hua, mahine-wise munafa
+  - Kisi bhi tareekh se tareekh ka hisaab (jaise 1 Jan se 2 Feb) — purane din ab report ki din-list mein bhi
+  - Sirf un dinon ka jo Naina ke judne se pehle ke hain (Naina ka apna bana saar nahi chhedta). Judne ke baad aaye deposit/withdraw bhi yaad rehte hain
+- **Setting doctor:** "2258 ki setting kya hai" -> setting batati hai (sirf usi client ko)
+  - "setting kaise behtar karein" -> Naina pehle 3 jaanch karti hai (setting ka matlab pakka, bura waqt dekha, data ke dono hisson mein ek jaisa). Teeno poori hon tabhi salah; warna: "Abhi main ye setting chalti hui dekh rahi hoon…"
+  - Salah purane bhav par andaza: kai vikalp (step 25%/50%/dugna, lot ka guna kam, dono) — sabse buri floating, gehraai, munafa
+  - Salah chunne ka niyam: (1) maujooda setting par floating balance ke 80% se zyada jaati to pehle account bachao — bachne wale vikalpon mein sabse zyada munafa; (2) warna floating kam se kam 15% kam, munafa 25% se zyada na ghate, aur fayda data ke dono hisson mein dikhe
+  - **Bachne ki doori:** EA aage jo trades kholega unhe milakar account stop-out tak kitne points jhel sakta hai ("kitna jhel sakta hai")
+  - **Pehle/baad ka saboot:** setting badli to Naina yaad rakhti hai — kya badla, kab, aur badlaav se pehle vs baad (cycles, gehraai, munafa, sabse buri floating)
+  - Strategy Tester se jaanch: abhi nahi (manzoori baaki)
+- **News ka itihaas:** MT5 ke apne calendar se (naya MQL5 script NainaNewsData, admin panel mein file daalo — saare clients ke liye)
+  - "NFP par gold kitna hilta hai" -> 30 min mein aam/10 mein 8 baar/10 mein 9 baar/sabse zyada; aankda andaze se upar/neeche aane par pehle kidhar gaya
+  - News se 1 ghanta pehle wale alert mein: pichhle saalon ki aam halchal + jis account ki stop-out tak doori usse kam ho uski chetavni
+  - Aankda aate hi: "pichhli N baar jab andaze se upar aaya, gold X baar neeche…" (pakka nahi)
+  - Naina apna hisaab khud jaanchti hai: har news ke baad dekha ki halchal batayi seema ke andar rahi ya nahi
+- **Reporter v31:** poori history (ek baar), 150 din ki trades + 150 din ka M15 bhav (har hafte), chart par lage EA ki files (code/SSD/docs — sirf MT5 folder ke andar, sirf badalne par). Ye alag raaste se jaata hai; na jaaye to roz ka live data nahi rukta (ghante baad phir koshish)
+- **Gopniyata:** "kaise pata chala / folder padhti ho" -> "Ye hamari agency ka apna tareeqa hai." EA ka code/document kabhi dikhaya ya sunaya nahi jaata; setting sirf apne client ko; kisi aur client ka zikr nahi
+- **T&C version 2:** ek gol-mol line ("trading data and related information from your MT5 terminal") — dobara "I Agree" nahi maanga jaata
+- **Admin panel:** naye tick — Setting doctor, Account ki kahani, News ka itihaas (naye feature apne aap chalu); "News ka itihaas" file daalne ka dabba
+- **Sudhaar (v55 ki galti):** "Sab saaf karo" ke usi second mein poochha gaya naya sawal bhi chhup jaata tha — ab nahi
+- App asset v52, admin asset v46
+
 ## Version 55 — 2026-12-07 (Admin panel: seekhne wale sawal hatana)
 - **Admin panel → "Seekhne ke liye sawal" mein hatane ke 3 tareeke:**
   - **Har sawal ke saath 🗑 icon:** ek sawal hatao (poochh kar). Wahi sawal kai clients ne ya kai baar poochha ho to sab jagah se hat-ta hai

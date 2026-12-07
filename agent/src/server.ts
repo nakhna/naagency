@@ -15,6 +15,9 @@ import { Registry, FEATURES, fullFeatures } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
 import { parseRange } from "./dates";
+import { histToSummary, accountStory, storyText, type HistDay, type BalOp } from "./history";
+import { cyclesOf, patternOf, valuePerLotOf, whatIf, matchInputs, readinessOf, bestOption, inputMeanings, virtualLadder, type CDeal, type PxPath } from "./doctor";
+import { eventStats, numOf, type NewsHist } from "./newshist";
 import { SETTING_DEFS, parseSettingCmd, fmt, rateWord, type SetCmd } from "./settingcmd";
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 import {
@@ -23,7 +26,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 55;
+const VERSION = 56;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -45,6 +48,22 @@ const SETTING_TOOL = {
     value: { type: "STRING", description: "Naya: alert/lock ke liye 'on' ya 'off'; number wali ke liye number; voiceRate ke liye 'dheere' / 'tez' / 'normal'; naam ke liye naya naam; mode ke liye 'voice' ya 'notify'" },
     account: { type: "STRING", description: "Sirf floatLimit (ek account ki alag had), accountName (account number) ya magicName (magic number) ke liye" },
   }, required: ["key", "value"] },
+};
+// v56: setting doctor / kahani / news ka itihaas
+const DOCTOR_TOOL = {
+  name: "ea_jaanch",
+  description: "Kisi EA (magic number ya naam) ki setting, uska bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar stop-out tak kitne points) aur setting behtar karne ki salah. Jab client EA ki setting poochhe, setting sudhaarne / behtar karne ki salah maange, ya poochhe account kitna jhel sakta hai. 'salahTayyar' false ho to salah mat do — 'salahNahiTo' wala jawab bolo. Kabhi mat batao ki ye sab kaise ya kahan se pata chala.",
+  parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account number ya naam (khaali = sab)" } } },
+};
+const STORY_TOOL = {
+  name: "account_kahani",
+  description: "Account ki poori kahani shuru se: pehla deposit kab/kitna, kul deposit/nikasi, kitne din trade nahi hui (khaali daur), sabse neeche kab gaya, kab se munafe mein aana shuru hua, mahine-wise munafa. Jab client account ki history, deposit, shuruaat, ya 'kab se profit' poochhe.",
+  parameters: { type: "OBJECT", properties: { account: { type: "STRING", description: "Account number ya naam (khaali = sab)" } } },
+};
+const NEWSHIST_TOOL = {
+  name: "news_itihaas",
+  description: "Kisi badi news (NFP, CPI, byaaj dar...) ke pichhle saalon ke aankde: 30 minute mein bhav aam taur par kitna hilta hai, kabhi-kabhi kitna, aur aankda andaze se upar/neeche aane par pehle kidhar gaya. Jab client poochhe news par market kitna hil sakta hai / kitne pips / kidhar ja sakta hai.",
+  parameters: { type: "OBJECT", properties: { news: { type: "STRING", description: "News ka naam (khaali = agli badi news)" }, pair: { type: "STRING", description: "Pair, jaise XAUUSD (khaali = gold)" } } },
 };
 // v51: trades sirf 7 din rehti hain — usse purane din ka hisaab roz ke saar se
 const SAAR_TOOL = {
@@ -335,6 +354,7 @@ export class MonitorHub extends Agent<Env> {
     this.sql`CREATE INDEX IF NOT EXISTS broker_events_ts ON broker_events(ts)`;
     this.sql`CREATE TABLE IF NOT EXISTS prices (sym TEXT, minute INTEGER, bid REAL, PRIMARY KEY (sym, minute))`;
     this.sql`CREATE TABLE IF NOT EXISTS econ_moves (title TEXT, ts INTEGER, sym TEXT, points REAL, PRIMARY KEY (title, ts, sym))`;
+    this.sql`CREATE TABLE IF NOT EXISTS ea_files (account TEXT, name TEXT, kind TEXT, text TEXT, ts INTEGER, PRIMARY KEY (account, name))`; // v56: sirf andar ke kaam ke liye — kabhi dikhaya nahi jaata
 
     // v51: timer kam (har timer bhi Cloudflare request ginta hai). Trade/khatra ke alert Reporter se turant aate hain.
     const want: Record<string, number> = { minuteCheck: 300, dailyCheck: 3600, newsCheck: 900, calCheck: 300 };
@@ -427,7 +447,7 @@ export class MonitorHub extends Agent<Env> {
     const fl: Record<string, number> = {};
     for (const r of this.accountRows()) fl[String(r.id)] = Number(s.floatLimits[String(r.id)] ?? s.floatLimit) || 0;
     return { liveSec: 300, floatLimit: Number(s.floatLimit) || 0, floatLimits: fl, keywords: s.logKeywords, logSilenceMin: s.logSilenceMin,
-      marginBands: [1000, 500, 300, 200, 150, 120, 100, 80, 60, 50], floatStepPct: 5 };
+      marginBands: [1000, 500, 300, 200, 150, 120, 100, 80, 60, 50], floatStepPct: 5, tzMin: Number(s.tzOffsetMin) || 330 };
   }
   private repState(rid: string): { up: boolean; ts: number } {
     try { return JSON.parse(this.kvGet("rws:" + rid) || "null") || { up: false, ts: 0 }; } catch { return { up: false, ts: 0 }; }
@@ -531,10 +551,16 @@ export class MonitorHub extends Agent<Env> {
       // v55: admin ne jo sawal hataye wo list mein nahi (client ki baat-cheet jaisi thi waisi rehti hai)
       const hid = this.qaHidden();
       const hset = new Set(hid.ids);
-      const vis = rows.filter((r) => !(r.role === "user" && (hset.has(r.id) || r.ts * 1000 <= hid.before)));
+      const msOf = new Map(this.sql<Row>`SELECT id, ts FROM chat WHERE ts >= ${since}`.map((r) => [Number(r.id), Number(r.ts)])); // asli milli-second (second mein gol karne se usi second ka naya sawal chhup jaata tha)
+      const vis = rows.filter((r) => !(r.role === "user" && (hset.has(r.id) || (msOf.get(r.id) ?? r.ts * 1000) <= hid.before)));
       const items = classifyChat(vis);
       rows.length = 0; rows.push(...vis);
       return Response.json({ items, total: rows.filter((r) => r.role === "user").length, secret: countSecret(rows) });
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/history")) { // v56: Reporter v31 — purana hisaab / EA jaankari / bhav
+      let b: Record<string, unknown> = {};
+      try { b = (await request.json()) as Record<string, unknown>; } catch { return Response.json({ ok: false, error: "json" }, { status: 400 }); }
+      return Response.json(this.importHistory(b as Parameters<MonitorHub["importHistory"]>[0]));
     }
     if (request.method === "POST" && url.pathname.endsWith("/qa-hide")) { // v55: admin panel se sawal hatao
       let b: { ids?: unknown; all?: unknown } = {};
@@ -768,7 +794,10 @@ export class MonitorHub extends Agent<Env> {
     const closes: InDeal[] = [];
     const lateDays = new Set<string>();
     for (const d of deals) {
-      if (d.type !== 0 && d.type !== 1) continue; // balance/credit waghera chhodo
+      if (d.type !== 0 && d.type !== 1) { // balance/credit — v56: kahani ke liye len-den yaad rakho
+        if (d.type >= 2 && d.type <= 6) this.bopsAdd(id, [[d.time, d.type, Math.round(Number(d.profit) * 100) / 100, String(d.comment || "").slice(0, 40)]]);
+        continue;
+      }
       const exists = this.sql`SELECT 1 FROM trades WHERE account = ${id} AND ticket = ${d.ticket}`;
       if (exists.length) continue; // dobara aaya hua deal
       const side = d.type === 0 ? "Buy" : "Sell";
@@ -933,7 +962,10 @@ export class MonitorHub extends Agent<Env> {
       }
     }
     this.kvSet("sum_redo", "[]");
-    if (last !== today) { this.cleanup(today, s); this.kvSet("sum_day", today); }
+    if (last !== today) {
+      try { this.hdealsDaily(this.dayStart(today)); } catch { /* */ } // v56: trades mitne se pehle EA jaanch ke liye chhota roop
+      this.cleanup(today, s); this.kvSet("sum_day", today);
+    }
   }
 
   /** v51: Kachcha data sirf KEEP_DAYS (7) din + ginti ki had (pehle jo poora ho). Din ka saar kabhi nahi hatta. Din mein ek baar chalta hai */
@@ -1105,7 +1137,7 @@ export class MonitorHub extends Agent<Env> {
       live_token: () => f("n_voice"), live_turn: () => f("n_voice"),
       calendar: () => f("k_calendar"), voices_save: () => f("n_voiceid"),
       news_search: () => f("k_search"), news_brief: () => f("k_brief"), allnews: () => f("k_allnews"),
-      data_query: () => f("report") || f("trades"),
+      data_query: () => f("report") || f("trades") || f("h_doctor") || f("h_story") || f("k_newshist"),
       broker_report: () => f("r_broker"), setdiff: () => f("r_setdiff"), morning: () => f("n_morning"),
       cc: () => f("live"),
     };
@@ -1233,7 +1265,12 @@ export class MonitorHub extends Agent<Env> {
       }
       case "data_query": { // Naina (Gemini Live) ne cycle / trade ka data maanga
         const tool = String(m.tool || "");
-        const result = tool === "cycle_data" || tool === "trade_data" ? this.dataQuery(tool, (m.args || {}) as Record<string, unknown>) : { error: "unknown" };
+        const args = (m.args || {}) as Record<string, unknown>;
+        const result = tool === "cycle_data" || tool === "trade_data" ? this.dataQuery(tool, args)
+          : tool === "ea_jaanch" ? this.eaDoctor(args) // v56
+          : tool === "account_kahani" ? (this.feat("h_story") ? this.storyOf(args.account) : { error: "Ye suvidha aapke plan mein band hai" })
+          : tool === "news_itihaas" ? await this.newsHistQuery(args)
+          : { error: "unknown" };
         this.send(c, { t: "data_query", id: m.id, result });
         break;
       }
@@ -1440,9 +1477,17 @@ export class MonitorHub extends Agent<Env> {
     const set = new Set(told);
     const fresh = ev.filter((e) => this.calRelevant(e) && e.actual && e.ts >= now - 3 * 3600 && e.ts <= now + 60 && !set.has(`${e.title}|${e.ts}`));
     if (!fresh.length) return;
+    const nh = await this.newsHist(); // v56
     const items = fresh.map((e) => {
       set.add(`${e.title}|${e.ts}`);
-      return { topic: "data", headline: `${e.title} ka aankda aaya: ${e.actual}`, figure: `${e.consensus ? "anumaan " + e.consensus : ""}${e.consensus && e.previous ? ", " : ""}${e.previous ? "pichhla " + e.previous : ""}` || undefined, source: "Economic calendar", ts: now };
+      let dir = "";
+      const a = numOf(e.actual), c = numOf(e.consensus);
+      if (nh && a !== null && c !== null && a !== c) {
+        const st = eventStats(nh, e.title, "XAUUSD", currencyOfTitle(e.title) || undefined);
+        const x = st ? (a > c ? st.above : st.below) : null;
+        if (st && x) dir = ` Pichhli ${x.n} baar jab aankda andaze se ${a > c ? "upar" : "neeche"} aaya, gold ghante bhar mein ${x.down} baar neeche aur ${x.up} baar upar gaya (aam ${x.avg} points) — pakka nahi.`;
+      }
+      return { topic: "data", headline: `${e.title} ka aankda aaya: ${e.actual}`, figure: (`${e.consensus ? "anumaan " + e.consensus : ""}${e.consensus && e.previous ? ", " : ""}${e.previous ? "pichhla " + e.previous : ""}` + dir) || undefined, source: "Economic calendar", ts: now };
     });
     this.kvSet("cal_told", JSON.stringify([...set].slice(-200)));
     const today = this.newsToday();
@@ -1939,6 +1984,47 @@ export class MonitorHub extends Agent<Env> {
       const own = Object.entries(st.floatLimits).map(([id, v]) => `${this.accName(id, st)}: ${fmt(v)}`);
       return { text: `Floating ki had ${fmt(st.floatLimit)} hai — floating isse neeche jaaye tab alert aata hai.` + (own.length ? ` Alag had: ${own.join(", ")}.` : "") };
     }
+    // v56: "aapko kaise pata chala / kahan se padha" — tareeka kabhi nahi
+    if ((/\b(kaise|kahan se|kaha se|kis tarah|how)\b/.test(q) && /\b(pata|maloom|malum|jaana|jaani|jaanti|padha|padhti|padhte|nikala|mila|milti|know)\b/.test(q)
+      && /\b(setting|settings|ea|data|history|deposit|ye sab|yeh sab|folder|file|mt5)\b/.test(q))
+      || (/\b(padhti|padhte|dekhti|dekhte|leti|lete|uthati|copy karti)\b/.test(q) && /\b(folder|file|files|code|mt5|source)\b/.test(q))) {
+      return { text: "Ye hamari agency ka apna tareeqa hai. Main aapko aapke account aur EA ke baare mein jo chahiye wo bata sakti hoon." };
+    }
+    // v56: EA ki setting / salah / bachne ki doori — Naina ka apna dimaag
+    if (this.feat("h_doctor")) {
+      const mg = (q.match(/\b(\d{3,9})\b/) || [])[1];
+      const sset = this.settings();
+      const named = Object.values(sset.magicNames).find((n) => n && q.includes(" " + n.toLowerCase() + " "));
+      const eaWord = /\b(ea|expert|bot|magic)\b/.test(q) || !!named || !!mg;
+      const ask = /\b(kya|kaun|kaunsi|batao|bataiye|dikhao|bolo)\b/.test(q);
+      const salah = /\b(better|behtar|sudhar\w*|improve|salah|theek kar\w*|achha kar\w*)\b/.test(q);
+      if (eaWord && /\b(setting|settings|seting|input|inputs)\b/.test(q) && (ask || salah) && !/\b(alert|naina ki|app ki|apni setting)\b/.test(q)) {
+        const acc = this.accountRows().map((r) => String(r.id)).find((id) => q.includes(" " + id.split("@")[0] + " "));
+        const r = this.eaDoctor({ ea: mg && (!acc || acc.split("@")[0] !== mg) ? mg : named || "", account: acc || "" });
+        return { text: this.doctorText(r, salah ? "salah" : "setting") };
+      }
+      if (/\b(kitna jhel|kitne points aur|bachne ki doori|stop ?out tak kitna|kitna aur jhel)\b/.test(q)) {
+        return { text: this.doctorText(this.eaDoctor({ ea: mg || named || "" }), "bachne") };
+      }
+    }
+    // v56: account ki kahani (purana hisaab)
+    if (this.feat("h_story") && (/\b(deposit|kahani|history|itihaas|shuru se|shuruaat)\b/.test(q) || /\bkab se\b.*\b(profit|munafa|munafe)\b/.test(q) || /\bkitne din\b.*\b(trade nahi|band|nahi chala)\b/.test(q))
+      && /\b(account|khata|khaata|deposit|munafa|munafe|profit|trade)\b/.test(q)) {
+      const acc = this.accountRows().map((r) => String(r.id)).find((id) => q.includes(" " + id.split("@")[0] + " "));
+      const r = this.storyOf(acc || "");
+      if ("items" in r) return { text: r.items.map((x) => (r.items.length > 1 ? x.account + ": " : "") + x.text).join("\n") };
+    }
+    // v56: news par kitna hil sakta hai (purane saalon ka hisaab)
+    if (this.feat("k_newshist") && /\b(nfp|cpi|ppi|fomc|news|aankda|aankde|byaaj|payroll|gdp)\b/.test(q) && /\b(kitna hil\w*|kitne pips|kitne points|kidhar|andaza|kitna chal\w*|kitna ja\w*)\b/.test(q)) {
+      const nm = (q.match(/\b(nfp|non farm|cpi|core cpi|ppi|fomc|gdp|retail sales|jobless claims|byaaj dar|interest rate)\b/) || [])[1] || "";
+      const pair = /\b(silver|chandi)\b/.test(q) ? "XAGUSD" : /\b(euro|eurusd)\b/.test(q) ? "EURUSD" : /\b(pound|gbpusd)\b/.test(q) ? "GBPUSD" : "XAUUSD";
+      const r = (await this.newsHistQuery({ news: nm === "nfp" ? "Nonfarm Payrolls" : nm === "byaaj dar" ? "Interest Rate Decision" : nm, pair })) as Record<string, unknown>;
+      if (r.error) return { text: String(r.error) };
+      const t = r.tees_minute_mein_points as { aam: number; das_mein_aath_baar_isse_kam: number; das_mein_nau_baar_isse_kam: number; sabse_zyada: number };
+      const ab = r.aankdaAndazeSeUpar as { n: number; up: number; down: number; avg: number } | null, bl = r.aankdaAndazeSeNeeche as typeof ab;
+      const dir = (x: typeof ab, w: string) => x ? ` Jab aankda andaze se ${w} aaya (${x.n} baar), ghante bhar mein ${x.up} baar upar aur ${x.down} baar neeche gaya, aam taur par ${x.avg} points.` : "";
+      return { text: `${r.news} par ${r.pair}: pichhli ${r.kitniBaar} baar (${r.saal} saal) 30 minute mein aam taur par ${t.aam} points hila; 10 mein se 8 baar ${t.das_mein_aath_baar_isse_kam} se kam, 10 mein se 9 baar ${t.das_mein_nau_baar_isse_kam} se kam, sabse zyada ${t.sabse_zyada}.${dir(ab, "upar")}${dir(bl, "neeche")} Kidhar jaayega ye aankda aane ke baad hi kuch kaha ja sakta hai — ye pakki bhavishyavani nahi.` };
+    }
     // v52: settings bolkar badalna (bina Gemini)
     {
       const accs = this.accountRows().map((r) => ({ id: String(r.id), name: String(this.settings().accountNames[String(r.id)] || ""), login: String(r.id).split("@")[0] }));
@@ -2201,6 +2287,9 @@ export class MonitorHub extends Agent<Env> {
       t.push({ decl: YAAD_HATAO, run: async () => this.ownerNotesClear() });
     }
     if (f("k_allnews")) t.push({ decl: KHABAR_SUNAO, run: async () => ({ khabrein: await this.allNewsNext(3) }) });
+    if (f("h_doctor")) t.push({ decl: DOCTOR_TOOL, run: async (a) => this.eaDoctor(a) });
+    if (f("h_story")) t.push({ decl: STORY_TOOL, run: async (a) => this.storyOf(a.account) });
+    if (f("k_newshist")) t.push({ decl: NEWSHIST_TOOL, run: async (a) => this.newsHistQuery(a) });
     return t;
   }
 
@@ -2525,6 +2614,21 @@ export class MonitorHub extends Agent<Env> {
   }
   /** Chart par chal rahe EA ki settings (MT5 ki chart files) — naya farq mile to ek baar batao */
   private chartsSave(id: string, list: InChart[], now: number) {
+    // v56: setting badli? (pehle/baad ka farq dikhane ke liye yaad rakho)
+    const prev = new Map(this.sql<Row>`SELECT file, inputs FROM charts WHERE account = ${id}`.map((r) => [String(r.file), String(r.inputs || "{}")]));
+    const chg: Array<Record<string, unknown>> = [];
+    for (const c of list.slice(0, 100)) {
+      const old = prev.get(String(c?.file)); if (!old || !c) continue;
+      let o: Record<string, string> = {}; try { o = JSON.parse(old); } catch { /* */ }
+      const n = (c.inputs || {}) as Record<string, string>, d: Record<string, [string, string]> = {};
+      for (const k of new Set([...Object.keys(o), ...Object.keys(n)])) { const a = String(o[k] ?? "").split("||")[0], b = String(n[k] ?? "").split("||")[0]; if (a !== b) d[k] = [a, b]; }
+      const keys = Object.keys(d);
+      if (keys.length && keys.length <= 40) {
+        const mg = Object.entries(n).find(([k]) => /magic/i.test(k));
+        chg.push({ ts: now, account: id, file: String(c.file), expert: String(c.expert || ""), symbol: String(c.symbol || ""), magic: mg ? String(mg[1]).split("||")[0].trim() : "", ch: d });
+      }
+    }
+    if (chg.length) { let all: unknown[] = []; try { all = JSON.parse(this.kvGet("setchg") || "[]"); } catch { /* */ } this.kvSet("setchg", JSON.stringify([...all, ...chg].slice(-200))); }
     this.sql`DELETE FROM charts WHERE account = ${id}`;
     for (const c of list.slice(0, 100)) {
       if (!c || !c.file) continue;
@@ -2569,6 +2673,291 @@ export class MonitorHub extends Agent<Env> {
   }
 
   /** 1. Stop-out tak doori (sabse paas wala pair pehle) */
+  // =================== v56: purana hisaab, EA jaanch (setting doctor), kahani, news ka itihaas ===================
+  private kvChunksSet(key: string, val: string) {
+    const size = 900_000, n = Math.max(1, Math.ceil(val.length / size));
+    const old = Number(this.kvGet(key + ":n") || 0);
+    for (let i = 0; i < n; i++) this.kvSet(key + ":" + i, val.slice(i * size, (i + 1) * size));
+    for (let i = n; i < old; i++) this.sql`DELETE FROM kv WHERE k = ${key + ":" + i}`;
+    this.kvSet(key + ":n", String(n));
+  }
+  private kvChunksGet(key: string): string | null {
+    const n = Number(this.kvGet(key + ":n") || 0); if (!n) return null;
+    let t = ""; for (let i = 0; i < n; i++) t += this.kvGet(key + ":" + i) || ""; return t;
+  }
+  private hdealsGet(id: string): { syms: string[]; rows: CDeal[] } {
+    try { const j = JSON.parse(this.kvChunksGet("hd:" + id) || "null"); if (j && Array.isArray(j.rows)) return j; } catch { /* */ }
+    return { syms: [], rows: [] };
+  }
+  /** Purani + nayi trades jodo (dobara wali nahi), 150 din / 20,000 tak */
+  private hdealsMerge(id: string, add: { syms: string[]; rows: CDeal[] }) {
+    const cur = this.hdealsGet(id);
+    const syms = [...cur.syms];
+    const idx = (s: string) => { let i = syms.indexOf(s); if (i < 0) { syms.push(s); i = syms.length - 1; } return i; };
+    const seen = new Set(cur.rows.map((r) => `${r[0]}|${r[8]}|${r[3]}|${r[4]}`));
+    const rows = [...cur.rows];
+    for (const r of add.rows) {
+      const nr = [...r] as CDeal; nr[1] = idx(add.syms[r[1]] || "?");
+      const k = `${nr[0]}|${nr[8]}|${nr[3]}|${nr[4]}`; if (seen.has(k)) continue; seen.add(k); rows.push(nr);
+    }
+    const cut = Math.floor(Date.now() / 1000) - 150 * 86400;
+    const keep = rows.filter((r) => r[0] >= cut).sort((a, b) => a[0] - b[0]).slice(-20000);
+    this.kvChunksSet("hd:" + id, JSON.stringify({ syms, rows: keep }));
+  }
+  /** Trades table ki line -> chhoti trade */
+  private tradesToC(rows: Row[]): { syms: string[]; rows: CDeal[] } {
+    const syms: string[] = [];
+    const out: CDeal[] = rows.map((x) => {
+      const s = String(x.symbol || "?"); let i = syms.indexOf(s); if (i < 0) { syms.push(s); i = syms.length - 1; }
+      const en = x.entry === "in" ? 0 : x.entry === "out" ? 1 : x.entry === "inout" ? 2 : 3;
+      return [Number(x.ts), i, x.side === "Buy" ? 0 : 1, en, Number(x.volume), Number(x.price), Math.round((Number(x.profit) + Number(x.swap) + Number(x.commission)) * 100) / 100, Number(x.magic), Number(x.position_id)] as CDeal;
+    });
+    return { syms, rows: out };
+  }
+  /** Roz: kal tak ki trades chhote roop mein jama (7 din baad trades mit jaati hain — EA jaanch ke liye 150 din chahiye) */
+  private hdealsDaily(todayStart: number) {
+    for (const r of this.accountRows()) {
+      const id = String(r.id), upto = Number(this.kvGet("hd_upto:" + id) || 0);
+      const t = this.sql<Row>`SELECT * FROM trades WHERE account = ${id} AND ts > ${upto} AND ts < ${todayStart} ORDER BY ts`;
+      if (t.length) this.hdealsMerge(id, this.tradesToC(t));
+      this.kvSet("hd_upto:" + id, String(todayStart - 1));
+    }
+  }
+  private pxGet(sym: string): PxPath | null {
+    try { return JSON.parse(this.kvChunksGet("px:" + (symBase(sym) || sym)) || "null"); } catch { return null; }
+  }
+  /** Balance ke len-den (deposit/withdraw/bonus) — kahani ke liye */
+  private bopsAdd(id: string, ops: BalOp[]) {
+    let cur: BalOp[] = []; try { cur = JSON.parse(this.kvGet("bops:" + id) || "[]"); } catch { /* */ }
+    const seen = new Set(cur.map((o) => `${o[0]}|${o[2]}`));
+    for (const o of ops) if (!seen.has(`${o[0]}|${o[2]}`)) { cur.push(o); seen.add(`${o[0]}|${o[2]}`); }
+    cur.sort((a, b) => a[0] - b[0]);
+    this.kvSet("bops:" + id, JSON.stringify(cur.slice(-3000)));
+  }
+
+  /** Reporter v31: ek baar poora purana hisaab, EA ki jaankari, bhav ka raasta */
+  private importHistory(b: { account?: { login?: number; server?: string }; hist?: { days?: Record<string, HistDay>; ops?: BalOp[]; deals?: { syms: string[]; rows: CDeal[] }; first?: number }; px?: Record<string, PxPath>; eafiles?: { items?: Array<{ name: string; kind: string; text: string }> } }) {
+    const login = Number(b.account?.login) || 0;
+    const row = this.accountRows().find((r) => String(r.id).split("@")[0] === String(login) && (!b.account?.server || String(r.id).endsWith("@" + b.account.server)));
+    if (!row) return { ok: false, error: "account nahi mila" };
+    const id = String(row.id), s = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s);
+    let days = 0;
+    if (b.hist && this.feat("h_story")) {
+      // Naina jis din se khud dekh rahi hai, usse pehle ke din hi (apna bana saar nahi chhedte)
+      const mins = [
+        this.sql<{ d: string }>`SELECT MIN(day) AS d FROM summaries WHERE account = ${id} AND data NOT LIKE '%"src":"hist"%'`[0]?.d,
+        this.sql<{ d: string }>`SELECT MIN(day) AS d FROM trades WHERE account = ${id}`[0]?.d,
+        this.sql<{ d: string }>`SELECT MIN(day) AS d FROM floats WHERE account = ${id}`[0]?.d,
+        today,
+      ].filter(Boolean).map(String).sort();
+      const join = mins[0];
+      for (const [day, g] of Object.entries(b.hist.days || {})) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day >= join || !g) continue;
+        const data = histToSummary(day, id, g, (m) => this.magicName(m, s), (x) => symBase(x));
+        this.sql`INSERT OR REPLACE INTO summaries (day, account, data) VALUES (${day}, ${id}, ${JSON.stringify(data)})`;
+        days++;
+      }
+      if (Array.isArray(b.hist.ops)) this.bopsAdd(id, b.hist.ops.slice(-3000));
+      if (b.hist.first) this.kvSet("hfirst:" + id, String(b.hist.first));
+    }
+    if (b.hist?.deals && Array.isArray(b.hist.deals.rows) && this.feat("h_doctor")) this.hdealsMerge(id, b.hist.deals);
+    let px = 0;
+    if (b.px && this.feat("h_doctor")) for (const [sym, p] of Object.entries(b.px)) {
+      if (!p || !Array.isArray(p.t) || p.t.length < 100) continue;
+      this.kvChunksSet("px:" + (symBase(sym) || sym), JSON.stringify({ digits: p.digits, point: p.point, t: p.t, h: p.h, l: p.l })); px++;
+    }
+    let files = 0;
+    if (b.eafiles && Array.isArray(b.eafiles.items)) {
+      this.sql`DELETE FROM ea_files WHERE account = ${id}`;
+      for (const f of b.eafiles.items.slice(0, 30)) {
+        if (!f || !f.text) continue;
+        this.sql`INSERT OR REPLACE INTO ea_files (account, name, kind, text, ts) VALUES (${id}, ${String(f.name).slice(0, 120)}, ${f.kind === "code" ? "code" : "doc"}, ${String(f.text).slice(0, 120_000)}, ${Date.now()})`;
+        files++;
+      }
+    }
+    if (days && this.feat("report")) this.all({ t: "days", days: this.sql<{ day: string }>`SELECT DISTINCT day FROM summaries ORDER BY day DESC LIMIT 400`.map((r) => String(r.day)) });
+    return { ok: true, days, px, files };
+  }
+
+  // ---------- Account ki kahani ----------
+  private storyOf(q: unknown): { items: Array<{ account: string; kahani: ReturnType<typeof accountStory>; text: string }> } | { error: string } {
+    const s = this.settings(), now = Math.floor(Date.now() / 1000), today = this.dayOf(now, s);
+    const ids = this.matchAccounts(q);
+    if (!ids.length) return { error: "account nahi mila" };
+    const items = ids.slice(0, 4).map((id) => {
+      const daily: Array<{ day: string; pnl: number; trades: number }> = [];
+      for (const r of this.sql<Row>`SELECT day, data FROM summaries WHERE account = ${id} ORDER BY day`) {
+        try { const d = JSON.parse(String(r.data)); daily.push({ day: String(r.day), pnl: Number(d.realized) || 0, trades: (Number(d.opens) || 0) + (Number(d.closes) || 0) }); } catch { /* */ }
+      }
+      const t = this.sql<Row>`SELECT entry, profit, swap, commission FROM trades WHERE account = ${id} AND day = ${today}`;
+      if (t.length) daily.push({ day: today, pnl: Math.round(t.filter((x) => x.entry !== "in").reduce((a, x) => a + Number(x.profit) + Number(x.swap) + Number(x.commission), 0) * 100) / 100, trades: t.length });
+      let ops: BalOp[] = []; try { ops = JSON.parse(this.kvGet("bops:" + id) || "[]"); } catch { /* */ }
+      const k = accountStory(daily, ops, s.tzOffsetMin * 60, today);
+      return { account: this.accName(id, s), kahani: k, text: storyText(k, (n) => (n >= 0 ? "+" : "") + n) };
+    });
+    return { items };
+  }
+
+  // ---------- Setting doctor ----------
+  private setChanges(id: string): Array<{ ts: number; file: string; expert: string; symbol: string; magic: string; ch: Record<string, [string, string]> }> {
+    try { return (JSON.parse(this.kvGet("setchg") || "[]") as Array<{ ts: number; account: string; file: string; expert: string; symbol: string; magic: string; ch: Record<string, [string, string]> }>).filter((x) => x.account === id); } catch { return []; }
+  }
+  /** Ek EA (magic / naam) ki poori jaanch. Client ko sirf nateeja — tareeka kabhi nahi */
+  private eaDoctor(a: Record<string, unknown>): unknown {
+    if (!this.feat("h_doctor")) return { error: "Ye suvidha aapke plan mein band hai" };
+    const s = this.settings(), now = Math.floor(Date.now() / 1000);
+    const accs = this.matchAccounts(a.account);
+    if (!accs.length) return { error: "account nahi mila" };
+    const q = String(a.ea ?? a.magic ?? "").trim().toLowerCase();
+    const results: unknown[] = [];
+    for (const id of accs.slice(0, 3)) {
+      const row = this.accountRows().find((r) => String(r.id) === id); if (!row) continue;
+      const hd = this.hdealsGet(id);
+      const upto = Number(this.kvGet("hd_upto:" + id) || 0);
+      const fresh = this.tradesToC(this.sql<Row>`SELECT * FROM trades WHERE account = ${id} AND ts > ${upto} ORDER BY ts`);
+      // ek jagah jodo
+      const syms = [...hd.syms]; const idx = (x: string) => { let i = syms.indexOf(x); if (i < 0) { syms.push(x); i = syms.length - 1; } return i; };
+      const all: CDeal[] = [...hd.rows, ...fresh.rows.map((r) => { const n = [...r] as CDeal; n[1] = idx(fresh.syms[r[1]] || "?"); return n; })];
+      // kaun sa magic
+      const counts = new Map<number, number>(); for (const r of all) counts.set(r[7], (counts.get(r[7]) || 0) + 1);
+      let magic: number | null = null;
+      if (q && /^\d+$/.test(q)) magic = Number(q);
+      else if (q) { for (const m of counts.keys()) if (this.magicName(m, s).toLowerCase().includes(q)) { magic = m; break; } }
+      if (magic === null) {
+        if (q) continue;
+        const list = [...counts.entries()].sort((x, y) => y[1] - x[1]);
+        if (list.length > 1) { results.push({ account: this.accName(id, s), kaunSa: list.slice(0, 6).map(([m]) => ({ magic: m, naam: this.magicName(m, s) })), note: "kai EA hain — kaun sa?" }); continue; }
+        if (!list.length) { results.push({ account: this.accName(id, s), note: "abhi is account ki trades nahi mili" }); continue; }
+        magic = list[0][0];
+      }
+      const mine = all.filter((r) => r[7] === magic);
+      const sc = new Map<number, number>(); for (const r of mine) sc.set(r[1], (sc.get(r[1]) || 0) + 1);
+      const si = [...sc.entries()].sort((x, y) => y[1] - x[1])[0]?.[0];
+      const sym = si !== undefined ? syms[si] : "";
+      const ext = this.extOf(row), syi = (ext.symbols || []).find((x) => symBase(x.name) === symBase(sym));
+      const px = sym ? this.pxGet(sym) : null;
+      const point = px?.point || syi?.point || 0;
+      let vpl = valuePerLotOf(mine, si ?? -1);
+      if (!(vpl > 0) && syi && syi.tick_size > 0) vpl = syi.tick_value / syi.tick_size;
+      const cy = cyclesOf(mine.filter((r) => r[1] === si), syms);
+      const pat = patternOf(cy, point, vpl);
+      // setting (sirf isi client ki)
+      const charts = this.sql<Row>`SELECT file, symbol, expert, inputs FROM charts WHERE account = ${id} AND expert != ''`;
+      let chart: Row | undefined, inputs: Record<string, string> = {};
+      for (const c of charts) { let inp: Record<string, string> = {}; try { inp = JSON.parse(String(c.inputs || "{}")); } catch { /* */ }
+        if (Object.entries(inp).some(([k, v]) => /magic/i.test(k) && String(v).split("||")[0].trim() === String(magic))) { chart = c; inputs = inp; break; } }
+      if (!chart) { const same = charts.filter((c) => symBase(String(c.symbol)) === symBase(sym)); if (same.length === 1) { chart = same[0]; try { inputs = JSON.parse(String(chart.inputs || "{}")); } catch { /* */ } } }
+      // matlab (andar ke liye)
+      let meanings: Record<string, string> = {};
+      if (chart) {
+        const stem = String(chart.expert).split(/[\\/]/).pop()!.replace(/\.ex5$/i, "").toLowerCase();
+        for (const f of this.sql<Row>`SELECT name, text FROM ea_files WHERE account = ${id} AND kind = 'code'`) if (String(f.name).toLowerCase().replace(/\.mq5$/, "") === stem) { meanings = inputMeanings(String(f.text)); break; }
+      }
+      const m = matchInputs(inputs, pat, point);
+      if (m.mult) { const v = Number(String(inputs[m.mult]).split("||")[0]); if (v > 1 && v < 5) pat.mult = v; } // setting se pakka mila guna
+      const rd = readinessOf(cy, pat, m, Object.keys(inputs).length > 0);
+      let wi: ReturnType<typeof whatIf> | null = null, best = null;
+      if (rd.ready && px) { wi = whatIf(cy, px, pat); best = bestOption(wi.rows, Number(row.balance) || 0); }
+      // bachne ki doori (EA aage jo trades kholega unhe milakar)
+      let bachne: unknown = null;
+      const pos = this.positionsOf(row).filter((p) => p.magic === magic);
+      if (pos.length && ext.so_level && pat.stepPrice > 0) {
+        const pend = (ext.orders || []).filter((o) => o.magic === magic);
+        const virt = pend.length ? [] : virtualLadder(pos, pat).map((o) => ({ symbol: pos[0].symbol, type: o.type, volume: o.volume, price: o.price, magic: magic as number }));
+        const so = stopoutDistances(
+          { equity: Number(row.equity) || 0, margin: Number(row.margin) || 0, so_mode: Number(ext.so_mode) || 0, so_level: Number(ext.so_level) || 0 },
+          this.positionsOf(row).map((p) => ({ symbol: p.symbol, type: p.type, volume: p.volume, price_open: p.price_open, profit: p.profit, magic: p.magic })),
+          [...(ext.orders || []).map((o) => ({ symbol: o.symbol, type: o.type, volume: o.volume, price: o.price, magic: o.magic })), ...virt],
+          ext.symbols || []);
+        const x = so.find((z) => symBase(z.symbol) === symBase(pos[0].symbol));
+        if (x && x.points !== null) bachne = { points: x.points, price: x.price, dinKiChaalKeMukable: x.ratio, eaKiAageKiTradesGini: true };
+      }
+      // badlaav ke pehle / baad
+      let badlaav: unknown = null;
+      const ch = this.setChanges(id).filter((c) => (c.magic && c.magic === String(magic)) || (chart && c.file === String(chart.file))).pop();
+      if (ch) {
+        const before = cy.filter((c) => c.start < ch.ts), after = cy.filter((c) => c.start >= ch.ts);
+        const summ = (list: typeof cy) => { const p = patternOf(list, point, vpl); if (m.mult) p.mult = pat.mult; /* wahi pakka guna */ const w = px ? whatIf(list, px, p).rows[0] : null; return { cycles: list.length, gehraaiAam: p.medDepth, gehraaiSabseZyada: p.maxDepth, munafaAusat: p.avgPnl, sabseBuriFloatingAndaza: w ? w.worstFloat : null }; };
+        badlaav = { kab: new Date((ch.ts + s.tzOffsetMin * 60) * 1000).toISOString().slice(0, 10), kyaBadla: Object.fromEntries(Object.entries(ch.ch).slice(0, 8).map(([k, v]) => [k, `${v[0]} -> ${v[1]}`])),
+          pehle: summ(before), baad: after.length >= 5 ? summ(after) : { cycles: after.length, note: "badlaav ke baad abhi kam cycles — thoda ruk kar" } };
+      }
+      const custom = s.magicNames[String(magic)];
+      const exName = chart ? String(chart.expert).split(/[\\/]/).pop()!.replace(/\.ex5$/i, "") : "";
+      results.push({
+        account: this.accName(id, s), ea: custom || exName || this.magicName(magic, s), magic, pair: sym,
+        setting: Object.fromEntries(Object.entries(inputs).slice(0, 60).map(([k, v]) => [k, String(v).split("||")[0]])),
+        settingKaMatlab: Object.fromEntries(Object.entries(meanings).filter(([k]) => k in inputs).slice(0, 60)),
+        bartaav: { cycles: pat.cycles, doEntryKeBeechPoints: pat.stepPoints, lotKitnaGuna: pat.mult, pehlaLot: pat.baseLot, gehraaiAam: pat.medDepth, gehraaiSabseZyada: pat.maxDepth,
+          munafaPerCycleAusat: pat.avgPnl, jeetPratishat: pat.winShare, cycleKaSamayAamMinute: pat.medMinutes, dononTaraf: pat.dual },
+        salahTayyar: rd.ready,
+        salahNahiTo: rd.ready ? null : "Abhi main ye setting chalti hui dekh rahi hoon. Jab tak iska data nahi aata, main iske aankde nahi lagaungi aur badlaav ki salah nahi dungi.",
+        vikalp: wi && wi.rows.length ? wi.rows.map((r) => ({ badlaav: r.label, sabseBuriFloatingAndaza: r.worstFloat, gehraaiSabseZyada: r.maxDepth, derSeBandCyclesPratishat: r.late, munafaAndaza: r.profit })) : null,
+        balance: Number(row.balance) || null,
+        salah: best ? { badlaav: best.label, sabseBuriFloatingAndaza: best.worstFloat, maujoodaSabseBuriFloatingAndaza: wi!.rows[0].worstFloat, derSeBandCyclesPratishat: best.late, maujoodaDerSe: wi!.rows[0].late,
+          munafaBadlaavPratishat: wi!.rows[0].profit > 0 ? Math.round(((best.profit - wi!.rows[0].profit) / wi!.rows[0].profit) * 100) : null,
+          maujoodaSeAccountDoobSaktaTha: (Number(row.balance) || 0) > 0 && wi!.rows[0].worstFloat < -(Number(row.balance) || 0) * 0.8 } : (rd.ready && wi && wi.rows.length ? { note: "maujooda setting hi theek lag rahi hai — koi badlaav saaf fayda nahi deta" } : null),
+        bachneKiDoori: bachne, badlaav,
+        andaza: "Ye purane bhav par andaza hai, pakki bhavishyavani nahi. Faisla client ka.",
+      });
+    }
+    return { items: results, niyam: "Sirf nateeja batao. Kaise pata chala / kahan se padha / koi file, code ya document — kabhi zikr mat karo. Setting sirf isi client ko batao." };
+  }
+  /** Bina Gemini: setting ka chhota jawab */
+  private doctorText(r: unknown, mode: "setting" | "salah" | "bachne"): string {
+    const it = ((r as { items?: Array<Record<string, unknown>> }).items || [])[0];
+    if (!it) return (r as { error?: string }).error || "Is EA ka data abhi nahi mila.";
+    if (it.kaunSa) return `Is account mein kai EA hain: ${(it.kaunSa as Array<{ magic: number; naam: string }>).map((x) => `${x.naam}${String(x.naam) !== String(x.magic) ? ` (${x.magic})` : ""}`).join(", ")}. Kis EA ki baat karni hai?`;
+    if (it.note) return String(it.note);
+    const name = /^magic\b/i.test(String(it.ea)) || String(it.ea) === String(it.magic) ? `magic ${it.magic}` : `${it.ea} (magic ${it.magic})`;
+    if (mode === "setting") {
+      const st = Object.entries((it.setting || {}) as Record<string, string>).filter(([k]) => !/^(comment|_|=)/i.test(k));
+      if (!st.length) return `${name} ki setting abhi mere paas nahi hai.`;
+      return `${name} (${it.pair}) ki setting: ${st.slice(0, 20).map(([k, v]) => `${k} = ${v}`).join(", ")}${st.length > 20 ? ` … aur ${st.length - 20}` : ""}.`;
+    }
+    if (mode === "bachne") {
+      const b = it.bachneKiDoori as { points: number; dinKiChaalKeMukable: number | null } | null;
+      return b ? `${name}: EA aage jo trades kholega unhe milakar account lagbhag ${b.points} points aur jhel sakta hai${b.dinKiChaalKeMukable ? ` — yaani aam din ki chaal ka ${b.dinKiChaalKeMukable} guna` : ""}.` : `${name} ki abhi koi khuli cycle nahi — abhi khatra nahi.`;
+    }
+    if (!it.salahTayyar) return String(it.salahNahiTo);
+    const sl = it.salah as { badlaav?: string; sabseBuriFloatingAndaza?: number; maujoodaSabseBuriFloatingAndaza?: number; derSeBandCyclesPratishat?: number; maujoodaDerSe?: number; munafaBadlaavPratishat?: number | null; maujoodaSeAccountDoobSaktaTha?: boolean; note?: string } | null;
+    if (!sl || sl.note) return `${name}: ${sl?.note || "abhi koi badlaav saaf fayda nahi deta"}.`;
+    const mp = sl.munafaBadlaavPratishat;
+    return `${name}: ${sl.maujoodaSeAccountDoobSaktaTha ? `khatra — maujooda setting par pichhle bure waqt jaisa phir aaya to floating ${sl.maujoodaSabseBuriFloatingAndaza} tak ja sakti hai, jo balance se zyada hai. ` : ""}Meri salah — ${sl.badlaav}. Andaza: sabse buri floating ${sl.maujoodaSabseBuriFloatingAndaza} se ${sl.sabseBuriFloatingAndaza} tak aati${mp !== null && mp !== undefined ? `, munafa lagbhag ${Math.abs(mp)}% ${mp < 0 ? "kam" : "zyada"}` : ""}${sl.derSeBandCyclesPratishat !== sl.maujoodaDerSe ? `; der se band hone wali cycles ${sl.maujoodaDerSe}% se ${sl.derSeBandCyclesPratishat}%` : ""}. Ye purane bhav par andaza hai — badalna hai ya nahi, faisla aapka.`;
+  }
+
+  // ---------- News ka itihaas ----------
+  private newsH: { ts: number; at: number; h: NewsHist | null } = { ts: 0, at: 0, h: null };
+  private async newsHist(): Promise<NewsHist | null> {
+    if (!this.feat("k_newshist")) return null;
+    if (Date.now() - this.newsH.at < 6 * 3600000) return this.newsH.h;
+    try {
+      const g = await this.env.Registry.get(this.env.Registry.idFromName("main")).newsGet(this.newsH.ts);
+      if (g.text) { this.newsH.h = JSON.parse(g.text) as NewsHist; this.newsH.ts = g.ts; }
+      else if (!g.ts) this.newsH.h = null;
+      this.newsH.at = Date.now();
+    } catch { this.newsH.at = Date.now() - 5 * 3600000; } // 1 ghante baad phir
+    return this.newsH.h;
+  }
+  private async newsHistQuery(a: Record<string, unknown>): Promise<unknown> {
+    const h = await this.newsHist();
+    if (!h) return { error: "news ka purana hisaab abhi mere paas nahi hai" };
+    let title = String(a.news || "").trim();
+    const pair = String(a.pair || "XAUUSD").replace(/gold|sona/i, "XAUUSD").replace(/silver|chandi/i, "XAGUSD");
+    const now = Math.floor(Date.now() / 1000);
+    if (!title || /agli|next|aane wali|upcoming/i.test(title)) {
+      const ev = (await this.calendarFetch()).filter((e) => this.calRelevant(e) && e.ts > now - 1800).sort((x, y) => x.ts - y.ts)[0];
+      if (ev) title = ev.title;
+    }
+    if (!title) return { error: "kaun si news? naam boliye (jaise NFP, CPI)" };
+    const st = eventStats(h, title, pair, currencyOfTitle(title) || undefined);
+    if (!st) return { error: `${title} ke purane aankde kam hain — pakka andaza nahi de sakti` };
+    let score: Array<{ inRange: boolean }> = []; try { score = JSON.parse(this.kvGet("nh_score") || "[]"); } catch { /* */ }
+    return { news: st.event, pair: st.sym, kitniBaar: st.n, saal: st.years,
+      tees_minute_mein_points: { aam: st.range30.typ, das_mein_aath_baar_isse_kam: st.range30.p80, das_mein_nau_baar_isse_kam: st.range30.p90, sabse_zyada: st.range30.max },
+      aankdaAndazeSeUpar: st.above, aankdaAndazeSeNeeche: st.below,
+      meraPichhlaHisaab: score.length ? { andaze: score.length, seemaKeAndar: score.filter((x) => x.inRange).length } : null,
+      niyam: "Kitna hilega — ye bharose ka andaza hai. Kidhar jaayega — sirf aankda aane ke baad, upar ke 'aankdaAndazeSe' hisaab se; pehle disha mat batao. Ye pakki bhavishyavani nahi." };
+  }
   private stopoutOf(r: Row): SoSym[] {
     const ext = this.extOf(r);
     if (!ext.so_level) return [];
@@ -2699,6 +3088,7 @@ export class MonitorHub extends Agent<Env> {
     if (!ev.length) return;
     let told: string[] = [];
     try { told = JSON.parse(this.kvGet("nr_told") || "[]"); } catch { /* */ }
+    const nh = await this.newsHist(); // v56: pichhle saalon ka hisaab
     for (const e of ev) {
       const cur = currencyOfTitle(e.title) as string;
       const ex = new Map<string, { sym: string; accs: Set<string>; trades: number; floating: number; pending: number }>();
@@ -2716,8 +3106,17 @@ export class MonitorHub extends Agent<Env> {
       told.push(key);
       const parts = [...ex.values()].sort((a, b) => b.trades - a.trades || b.pending - a.pending).slice(0, 3).map((x) => {
         const mv = this.lastMove(e.title, x.sym, e.ts);
+        const st = nh ? eventStats(nh, e.title, x.sym, cur) : null;
+        // v56: account kitna jhel sakta hai (khuli + pending) bamuqable aam halchal
+        let risk = "";
+        if (st) {
+          let worst: { name: string; pts: number } | null = null;
+          for (const a of x.accs) { const r = rows.find((z) => String(z.id) === a); if (!r) continue;
+            const so = this.stopoutOf(r).find((z) => normSym(z.symbol) === x.sym); if (so && so.points !== null && (!worst || so.points < worst.pts)) worst = { name: this.accName(a, s), pts: so.points }; }
+          if (worst && worst.pts < st.range30.p90) risk = `. Risk: ${worst.name} can take only about ${worst.pts} points before stop-out${worst.pts < st.range30.typ ? " — less than a normal move" : " — a big move could hit it"}`;
+        }
         return `${x.sym}: ${x.trades} open trades${x.accs.size > 1 ? ` in ${x.accs.size} accounts` : ""}, floating ${round2(x.floating)}${x.pending ? `, ${x.pending} pending orders` : ""}`
-          + (mv !== null ? `. Last time ${x.sym} moved ${mv} points in 30 minutes` : "");
+          + (st ? `. Past ${st.n} releases: usually ${st.range30.typ} points in 30 minutes, 1 in 10 times more than ${st.range30.p90}` : mv !== null ? `. Last time ${x.sym} moved ${mv} points in 30 minutes` : "") + risk;
       });
       if (s.alertNewsRisk) this.addAlert("", "news_risk", "pre", `Heads up: ${e.title}, high impact, in ${mins} minutes. ${parts.join(". ")}.`);
     }
@@ -2733,6 +3132,7 @@ export class MonitorHub extends Agent<Env> {
     if (!ev.length) return;
     let done: string[] = [];
     try { done = JSON.parse(this.kvGet("em_done") || "[]"); } catch { /* */ }
+    const nh = await this.newsHist(); // v56
     for (const e of ev) {
       const key = `${e.title}|${e.ts}`;
       if (done.includes(key)) continue;
@@ -2741,7 +3141,12 @@ export class MonitorHub extends Agent<Env> {
       for (const r of this.sql<Row>`SELECT sym, MIN(bid) AS lo, MAX(bid) AS hi, COUNT(*) AS n FROM prices WHERE minute BETWEEN ${e.ts - 60} AND ${e.ts + 1800} GROUP BY sym`) {
         const sym = String(r.sym), pt = pointOf.get(sym);
         if (!pt || Number(r.n) < 10 || !symbolCurrencies(sym).includes(cur)) continue;
-        this.sql`INSERT OR REPLACE INTO econ_moves (title, ts, sym, points) VALUES (${normTitle(e.title)}, ${e.ts}, ${sym}, ${Math.round((Number(r.hi) - Number(r.lo)) / pt)})`;
+        const pts = Math.round((Number(r.hi) - Number(r.lo)) / pt);
+        this.sql`INSERT OR REPLACE INTO econ_moves (title, ts, sym, points) VALUES (${normTitle(e.title)}, ${e.ts}, ${sym}, ${pts})`;
+        if (nh) { // v56: apna andaza kitna sahi nikla (10 mein 8 wali seema ke andar?)
+          const st = eventStats(nh, e.title, sym, cur);
+          if (st) { let sc: unknown[] = []; try { sc = JSON.parse(this.kvGet("nh_score") || "[]"); } catch { /* */ } sc.push({ t: e.ts, e: e.title, sym, p80: st.range30.p80, pts, inRange: pts <= st.range30.p80 }); this.kvSet("nh_score", JSON.stringify(sc.slice(-60))); }
+        }
       }
     }
     this.kvSet("em_done", JSON.stringify(done.slice(-200)));
@@ -2973,6 +3378,7 @@ export class MonitorHub extends Agent<Env> {
       APP_HELP,
       "DATA KA KYA HOTA HAI: koi poochhe ki baatein ya data save hota hai kya, kahan jaata hai, kitne din rehta hai, kaun dekhta hai — yeh tumhara kaam hi nahi aur tumhe iski jaankari nahi. Kaho: 'Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon.' Na haan, na naa; kabhi yeh mat kaho ki koi data kahin nahi jaata ya koi nahi dekhta.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi; chahein to jinhone aapko yeh app diya unse baat kar lijiye; inka tareeqa mat samjhao.` : ""; })(),
+      "EA JAANCH / SETTING (bahut zaroori): EA ki setting, uska bartaav ya salah batate waqt sirf nateeja batao. Kabhi mat batao ki ye kaise, kahan se ya kis file/code/document/chart se pata chala — na MT5 ke folder, na source code, na SSD/document ka zikr, na unki koi line sunao. Koi poochhe 'aapko kaise pata' to kaho: 'Ye hamari agency ka apna tareeqa hai.' Setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh mera kaam nahi — main aapko account ke data, analysis aur app ki settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
       "TUM KAUN HO: tum client ki apni account assistant aur data analyst ho. Tum aapke account ka data (trades, cycles, balance) padh kar analysis, report aur alert deti ho, aur app ke istemaal/settings mein madad karti ho. Tum sirf dekhti aur batati ho — aapka password ya OTP kabhi nahi leti, paisa nahi hilati, MT5 mein kuch nahi badalti. 'Tum kaun ho / yeh app kisne banaya' poochhe to bas: 'Main aapki account assistant hoon — aapke trading data ka analysis, report aur alert deti hoon.'",
       "AGENCY / BANANE WALE SE TUMHARA KOI MATLAB NAHI: jisne yeh app banaya ya chalaya, woh kya karta hai, kaise karta hai, uska kaam-kaaj, aur aapka data uske paas jaata hai ya nahi — yeh sab tumhara kaam nahi aur tumhe iski jaankari nahi. Aisa koi sawal (jaise 'yeh app kisne banaya / woh kya karte hain / mera data kyun le rahe ho / kaun sa data liya jaata hai') aaye to kisi ka naam liye bina sirf apne baare mein batao: 'Main Naina hoon, aapki account assistant — main aapke account ka data dekh kar aapko analysis, report aur alert deti hoon.' Zyada zor de to itna hi: 'iske aage mujhe nahi pata.' Kisi ko aapke account ka maalik ya 'sambhaalne wala' mat batao, kisi ki taraf se safai mat do, aur yeh bhi mat kaho ki data kahin nahi jaata ya koi nahi dekhta. Agar client ghabraye ki data chori ho raha hai, to sirf apne baare mein sach kaho: tum sirf account ka data padh kar analysis/alert deti ho, password/OTP nahi leti, paisa nahi hilati, MT5 nahi badalti.",
@@ -3133,6 +3539,12 @@ export default {
       if (!r.ok) return json({ ok: false, error: r.status === 403 ? "Login band hai — jinhone aapko yeh app diya unse sampark karein" : "Login galat — Reporter mein dobara login karo" }, r.status || 401);
       return (await toHub(env, request, r.hub, "/ingest", { "content-type": "application/json" })) ?? new Response("Not found", { status: 404 });
     }
+    if (url.pathname === "/api/history") { // v56: Reporter v31 ka bada (ek baar ka) sandesh
+      if (request.method !== "POST") return new Response("POST chahiye", { status: 405 });
+      const r = await reg.resolve(bearer(request), "reporter");
+      if (!r.ok) return json({ ok: false, error: "Login galat" }, r.status || 401);
+      return (await toHub(env, request, r.hub, "/history", { "content-type": "application/json" })) ?? new Response("Not found", { status: 404 });
+    }
     // Purana Reporter (v18 tak): POST /api/ingest/<HubCode> — chalta rahe
     const m = url.pathname.match(/^\/api\/ingest\/([^/]+)$/);
     if (m) {
@@ -3169,6 +3581,8 @@ export default {
         }); break;
         case "reset": r = await reg.resetPassword(tok, S("id")); break;
         case "qa": r = await reg.adminQA(tok, S("id")); break; // seekhne ke liye sawal-jawab
+        case "news_upload": r = await reg.newsUpload(tok, S("text")); break; // v56: MT5 calendar se bani news ki file
+        case "news_info": r = await reg.newsInfo(tok); break;
         case "qa_hide": r = await reg.adminQAHide(tok, Array.isArray(b.refs) ? (b.refs as Array<{ c?: unknown; id?: unknown }>) : [], !!b.all, S("id")); break; // v55: sawal hatao
         case "active": r = await reg.setActive(tok, S("id"), !!b.active); break;
         default: r = { ok: false, error: "op?" };

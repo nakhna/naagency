@@ -154,6 +154,13 @@ button.dng{border-color:#7f1d1d;color:var(--bad)}
     </section>
 
     <section class="card">
+      <h2>News ka itihaas <span class="muted small">(saare clients ke liye)</span></h2>
+      <p class="muted small">Apne VPS par MT5 mein <b>NainaNewsData</b> script chalao. Wo <code>MQL5\Files\naina_news_history.json</code> banayegi — use yahan daalo. Isse Naina badi news par batati hai ki bhav aam taur par kitna hilta hai, aur aankda aate hi pehle aisi baar kidhar gaya. Saal mein ek-do baar naya daal dena kaafi hai.</p>
+      <div class="row" style="margin-top:4px"><input type="file" id="nhFile" accept=".json,application/json"><button class="pri" id="nhUp">File daalo</button></div>
+      <div id="nhMsg" class="muted small" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card">
       <h2>Clients <span id="cCount" class="muted small"></span></h2>
       <ul id="cList" class="list"></ul>
     </section>
@@ -179,6 +186,6 @@ button.dng{border-color:#7f1d1d;color:var(--bad)}
   </div>
 </main>
 <div id="toast" hidden></div>
-<script src="/admin/admin.js?v=45"></script>
+<script src="/admin/admin.js?v=46"></script>
 </body>
 </html>

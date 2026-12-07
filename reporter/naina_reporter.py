@@ -11,6 +11,7 @@
 #     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
+#   * (v31) Account judte hi ek baar poora purana hisaab; EA ki jaankari; bhav ka raasta (har hafte) — alag raaste se
 #   * (v30) Har bhejne mein "is login mein kaun-kaun se account chune hain" — VPS par account hataya to app se bhi hat jaata hai,
 #     joda to turant aa jaata hai (Save dabate hi bhejta hai). Login hataya / saare account hataye to bhi server ko batata hai.
 #   * (v29) Server se ek KHULI LINE (WebSocket). Har 2 sec MT5 ko computer par hi jaanchti hai:
@@ -31,7 +32,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 30
+VERSION = 31
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -318,6 +319,8 @@ class Reporter:
     def __init__(self):
         self.cfg = load_json(CONFIG_PATH, DEFAULT_CONFIG)
         self.state = load_json(STATE_PATH, {"offsets": {}, "last_ticket": {}, "preset_mtime": {}, "srv_offset": {}})
+        for k in ("hist_v", "px_ts", "eaf_sig"):  # v31
+            self.state.setdefault(k, {})
         self.sym_cache = {}    # pair -> {"t": samay, "atr": .., "m_buy": .., "m_sell": ..} (har 30 min taaza)
         self.chart_sig = {}    # terminal -> (files ka mtime-nishaan, aakhri bhejne ka samay)
         self.chart_symbols = {}  # terminal exe -> chart par khule pair
@@ -343,6 +346,8 @@ class Reporter:
         self.probe_dirs = []     # [(data_dir, exe, login)] jinhe dekhna hai (chune hue accounts)
         # v30: account hatana server tak — jis login mein ab koi account nahi / jo login hataya, use ek baar "khaali list" bhejo
         self.pruned = set()       # tokens jinki khaali list server ko ja chuki
+        self.xfail = {}           # v31: acc -> purana hisaab bhejne mein aakhri nakaami (ghante bhar ruko)
+        self._bound_now = set()
         self.prune_tokens = set()  # hataye gaye logins ke tokens (ek baar batana hai)
         try:
             import MetaTrader5 as mt5  # noqa: F401
@@ -509,6 +514,166 @@ class Reporter:
         self.chart_symbols[exe] = syms[:20]
         return {"profile": prof, "sig": sig, "charts": charts[:100]}
 
+    # ---- v31: ek baar poora purana hisaab + har hafte bhav ka raasta (sirf padhna)
+    HIST_V = 1
+    def collect_history(self, exe, acc_id, want_hist, want_px):
+        mt5 = self.mt5
+        if mt5 is None or not (want_hist or want_px):
+            return None
+        tzs = int((self.srv_cfg or {}).get("tzMin", 330)) * 60
+        self.mt5_lock.acquire()
+        try:
+            if not mt5.initialize(path=exe, timeout=15000):
+                return None
+            try:
+                srv_off = int(self.state["srv_offset"].get(acc_id, 0))
+                now_srv = datetime.fromtimestamp(time.time() + srv_off, tz=timezone.utc)
+                out = {}
+                deals_raw = mt5.history_deals_get(datetime(2000, 1, 1, tzinfo=timezone.utc), now_srv + timedelta(days=1)) or ()
+                trades = [d for d in deals_raw if int(d.type) in (0, 1)]
+                if want_hist:
+                    days, ops = {}, []
+                    for d in deals_raw:
+                        t = int(d.time - srv_off)
+                        typ = int(d.type)
+                        if typ not in (0, 1):
+                            if typ in (2, 3, 4, 5, 6):  # balance / credit / charge / correction / bonus
+                                ops.append([t, typ, round(float(d.profit), 2), (d.comment or "")[:40]])
+                            continue
+                        day = datetime.fromtimestamp(t + tzs, tz=timezone.utc).strftime("%Y-%m-%d")
+                        g = days.setdefault(day, {"o": 0, "ob": 0, "os": 0, "c": 0, "r": 0.0, "w": 0, "l": 0, "lots": 0.0, "m": {}, "s": {}})
+                        sym = d.symbol or "?"
+                        mg = str(int(d.magic))
+                        m = g["m"].setdefault(mg, [0, 0, 0.0])
+                        sm = g["s"].setdefault(sym, [0, 0, 0, 0, 0, 0, 0.0, 0.0, 0.0, 0.0])  # o c buy sell w l r best worst lots
+                        if int(d.entry) == 0:
+                            g["o"] += 1; m[0] += 1; sm[0] += 1; g["lots"] += float(d.volume); sm[9] += float(d.volume)
+                            if typ == 0:
+                                g["ob"] += 1; sm[2] += 1
+                            else:
+                                g["os"] += 1; sm[3] += 1
+                        else:
+                            pl = float(d.profit) + float(d.swap) + float(d.commission)
+                            g["c"] += 1; g["r"] += pl; m[1] += 1; m[2] += pl; sm[1] += 1; sm[6] += pl
+                            if pl > 0:
+                                g["w"] += 1; sm[4] += 1; sm[7] = max(sm[7], pl)
+                            elif pl < 0:
+                                g["l"] += 1; sm[5] += 1; sm[8] = min(sm[8], pl)
+                    for g in days.values():
+                        g["r"] = round(g["r"], 2); g["lots"] = round(g["lots"], 2)
+                        for m in g["m"].values():
+                            m[2] = round(m[2], 2)
+                        for sm in g["s"].values():
+                            for i in (6, 7, 8, 9):
+                                sm[i] = round(sm[i], 2)
+                    # EA ki jaanch ke liye pichhle 150 din ki trades (chhota roop)
+                    cut = time.time() - 150 * 86400
+                    syms, rows = [], []
+                    for d in trades:
+                        t = int(d.time - srv_off)
+                        if t < cut:
+                            continue
+                        if d.symbol not in syms:
+                            syms.append(d.symbol)
+                        rows.append([t, syms.index(d.symbol), int(d.type), int(d.entry), float(d.volume), float(d.price),
+                                     round(float(d.profit) + float(d.swap) + float(d.commission), 2), int(d.magic), int(d.position_id)])
+                    out["hist"] = {"days": days, "ops": ops[-2000:], "deals": {"syms": syms, "rows": rows[-20000:]},
+                                   "first": int(deals_raw[0].time - srv_off) if deals_raw else 0}
+                if want_px:
+                    cnt = {}
+                    for d in trades[-5000:]:
+                        cnt[d.symbol] = cnt.get(d.symbol, 0) + 1
+                    pxs = {}
+                    for sym in sorted(cnt, key=lambda k: -cnt[k])[:3]:
+                        try:
+                            mt5.symbol_select(sym, True)
+                            info = mt5.symbol_info(sym)
+                            rates = mt5.copy_rates_range(sym, mt5.TIMEFRAME_M15, now_srv - timedelta(days=150), now_srv)
+                        except Exception:
+                            continue
+                        if info is None or rates is None or len(rates) < 100:
+                            continue
+                        k = 10 ** int(info.digits)
+                        pxs[sym] = {"digits": int(info.digits), "point": float(info.point), "t": [int(r["time"] - srv_off) for r in rates],
+                                    "h": [int(round(float(r["high"]) * k)) for r in rates], "l": [int(round(float(r["low"]) * k)) for r in rates]}
+                    out["px"] = pxs
+                return out
+            finally:
+                mt5.shutdown()
+        except Exception as e:
+            log.info("purana hisaab nahi mila %s: %s", exe, e)
+            return None
+        finally:
+            self.mt5_lock.release()
+
+    # ---- v31: EA ki jaankari (MT5 folder ke andar hi — bahar kuch nahi)
+    @staticmethod
+    def _doc_text(path):
+        low = path.lower()
+        try:
+            if low.endswith((".txt", ".md", ".mq5", ".mqh", ".set")):
+                return read_text_any(path, 300_000)
+            if low.endswith(".docx"):
+                import zipfile
+                with zipfile.ZipFile(path) as z:
+                    x = z.read("word/document.xml").decode("utf-8", errors="replace")
+                x = re.sub(r"</w:p>", "\n", x)
+                return re.sub(r"<[^>]+>", "", x)
+            if low.endswith(".pdf"):
+                try:
+                    import pypdf
+                except Exception:
+                    return ""
+                r = pypdf.PdfReader(path)
+                return "\n".join((pg.extract_text() or "") for pg in r.pages[:60])
+        except Exception:
+            return ""
+        return ""
+
+    def collect_eafiles(self, data_dir, experts, prev_sig=None):
+        base = os.path.join(data_dir, "MQL5")
+        exdir = os.path.join(base, "Experts")
+        if not os.path.isdir(exdir) or not experts:
+            return None
+        want = {re.split(r"[\\/]", e)[-1].lower().replace(".ex5", "").strip() for e in experts if e}
+        found, folders, n = [], set(), 0
+        for root, dirs, files in os.walk(exdir):
+            if root[len(exdir):].count(os.sep) > 4:
+                dirs[:] = []
+                continue
+            for f in files:
+                n += 1
+                if n > 5000:
+                    break
+                stem, ext = os.path.splitext(f)
+                if stem.lower() in want and ext.lower() in (".mq5", ".ex5"):
+                    folders.add(root)
+                    if ext.lower() == ".mq5":
+                        found.append(os.path.join(root, f))
+        docs = []
+        for fd in list(folders) + [os.path.join(base, "Files")]:
+            if not os.path.isdir(fd):
+                continue
+            for f in sorted(os.listdir(fd))[:200]:
+                pth = os.path.join(fd, f)
+                if os.path.isfile(pth) and f.lower().endswith((".txt", ".md", ".pdf", ".docx")) and os.path.getsize(pth) < 5_000_000:
+                    docs.append(pth)
+        paths = found[:10] + docs[:20]
+        sig = "|".join(f"{os.path.basename(x)}:{int(os.path.getmtime(x))}" for x in paths)
+        if not paths or sig == prev_sig:
+            return None  # badla nahi — dobara padhne ki zaroorat nahi
+        items, total = [], 0
+        for pth in paths:
+            txt = self._doc_text(pth)
+            if not txt.strip():
+                continue
+            txt = txt[:120_000 if pth.lower().endswith(".mq5") else 60_000]
+            if total + len(txt) > 600_000:
+                break
+            total += len(txt)
+            items.append({"name": os.path.basename(pth), "kind": "code" if pth.lower().endswith(".mq5") else "doc", "text": txt})
+        return {"sig": sig, "items": items}
+
     # ---- MT5 live data
     def collect_mt5(self, exe):
         """Chalu terminal se jud kar live data lo. Terminal band ho to kuch nahi (MT5 ko khud nahi kholte)."""
@@ -670,7 +835,29 @@ class Reporter:
         return uniq
 
     # ---- ek chakkar: saare terminal ek baar padho, phir har login ko sirf uska account bhejo
+    def _extras_for(self, d, exe, acc_id, charts):
+        if time.time() - self.xfail.get(acc_id, 0) < 3600:
+            return None  # pichhli baar nahi gaya — ghante baad phir
+        ex = {"acc": acc_id}
+        want_hist = self.state["hist_v"].get(acc_id) != self.HIST_V
+        want_px = time.time() - float(self.state["px_ts"].get(acc_id, 0)) > 7 * 86400
+        h = self.collect_history(exe, acc_id, want_hist, want_px)
+        if h:
+            if "hist" in h:
+                ex["hist"] = h["hist"]
+            if "px" in h:
+                ex["px"] = h["px"]
+        try:
+            experts = [c.get("expert") for c in ((charts or {}).get("list") or []) if c.get("expert")]
+            ef = self.collect_eafiles(d, experts, self.state["eaf_sig"].get(acc_id))
+            if ef:
+                ex["eafiles"] = ef
+        except Exception as e:
+            log.info("EA files nahi padh paya: %s", e)
+        return ex if len(ex) > 1 else None
+
     def scan_terminals(self):
+        self._bound_now = {a for b in self.bindings() for a in (b.get("accounts") or [])}
         dirs = find_data_dirs(self.cfg)
         running = running_exes()
         budget = int(self.cfg.get("max_log_lines", 3000))
@@ -708,7 +895,10 @@ class Reporter:
                     if ch is not None:
                         t["charts"] = {"profile": ch["profile"], "list": ch["charts"]}
                         frag["charts"][exe] = ch["sig"]
-            items.append({"term": t, "frag": frag, "login": login, "dir": d, "exe": exe})
+            extras = None
+            if login is not None and login in self._bound_now:  # v31: sirf chune hue account
+                extras = self._extras_for(d, exe, data["_acc_id"], t.get("charts"))
+            items.append({"term": t, "frag": frag, "login": login, "dir": d, "exe": exe, "extras": extras})
         self.terminals_seen = len(dirs)
         return items
 
@@ -759,11 +949,24 @@ class Reporter:
             jobs.append({"token": b.get("token"), "hub": b.get("hub"), "body": body, "commits": commits,
                          "label": b.get("label") or b.get("user") or "", "accounts": accs,
                          "want": len(accs), "found": sum(1 for it in sel if it["login"] is not None)})
+            for it in sel:  # v31: purana hisaab / EA jaankari / bhav — alag (bada) sandesh, sirf HTTP se
+                ex = it.get("extras")
+                if ex and b.get("token"):
+                    jobs.append({"token": b.get("token"), "hub": None, "extra": True, "label": "purana hisaab", "accounts": [], "want": 0, "found": 0,
+                                 "body": {"v": 1, "account": {"login": it["login"], "server": (it["term"].get("account") or {}).get("server", "")},
+                                          **{k: v for k, v in ex.items() if k != "acc"}},
+                                 "commits": {"offsets": {}, "tickets": {}, "presets": {}, "charts": {}},
+                                 "xcommit": {"acc": ex["acc"], "hist": "hist" in ex, "px": "px" in ex, "eaf": (ex.get("eafiles") or {}).get("sig")}})
         self.probe_dirs = probe
         return jobs
 
     def send_job(self, job):
         import requests
+        if job.get("extra"):  # v31
+            r = requests.post(SERVER + "/api/history", json=job["body"], timeout=120, headers={"Authorization": "Bearer " + job["token"]})
+            if r.status_code != 200:
+                raise RuntimeError(f"history {r.status_code}: {r.text[:120]}")
+            return r.json()
         ln = self.lines.get(job.get("token") or "")
         if ln is not None and ln.ok:
             try:
@@ -920,8 +1123,21 @@ class Reporter:
                 if job.get("prune"):
                     self.pruned.add(job["token"])
                     self.prune_tokens.discard(job["token"])
+                xc = job.get("xcommit")
+                if xc:  # v31: ek baar ho gaya — dobara nahi
+                    if xc["hist"]:
+                        self.state["hist_v"][xc["acc"]] = self.HIST_V
+                    if xc["px"]:
+                        self.state["px_ts"][xc["acc"]] = time.time()
+                    if xc["eaf"]:
+                        self.state["eaf_sig"][xc["acc"]] = xc["eaf"]
+                    save_json(STATE_PATH, self.state)
                 okc += 1
             except Exception as e:
+                if job.get("xcommit"):  # v31: bada sandesh nahi gaya — roz ka data na ruke; ghante baad phir
+                    self.xfail[job["xcommit"]["acc"]] = time.time()
+                    log.warning("purana hisaab nahi gaya: %s", e)
+                    continue
                 remaining.append(job)
                 last_err = e
                 log.warning("send error (%s): %s", job.get("label", ""), e)

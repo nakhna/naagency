@@ -6,6 +6,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { routeAgentRequest } from "agents";
 import { normQ, type QaItem } from "./qa";
+import { cleanUpload } from "./newshist";
 
 /** Features ki poori list — admin panel mein har ek ka tick. Naya client = sab par tick. */
 export const FEATURES: Array<{ key: string; group: string; label: string }> = [
@@ -48,6 +49,9 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "h_setfile", group: "Madad", label: ".set file banana" },
   { key: "h_setcheck", group: "Madad", label: ".set file ki jaanch" },
   { key: "h_docs", group: "Madad", label: "Strategy files daalna (SSD / guide)" },
+  { key: "h_doctor", group: "Madad", label: "Setting doctor — EA ki setting samajh kar behtar karne ki salah + bachne ki doori" },
+  { key: "h_story", group: "Madad", label: "Account ki poori kahani — judte hi purana hisaab (deposit, khaali din, kab se munafa)" },
+  { key: "k_newshist", group: "Khabrein", label: "News ka itihaas — badi news par kitna hil sakta hai, aankda aate hi kidhar" },
 ];
 export const FEATURE_KEYS = FEATURES.map((f) => f.key);
 /** Ye features apne aap chalu NAHI hote — admin tick lagaye tabhi (jinse kisi ki abhi wali aadat achanak badle) */
@@ -351,6 +355,34 @@ export class Registry extends DurableObject<RegEnv> {
 
   // ---------- Seekhne ke liye sawal: saare (ya ek) client ki baat-cheet se ----------
   /** v55: admin panel se sawal hatao — refs (client + chat line) ya "sab saaf" (ek client ya saare). Client ki baat-cheet nahi mitti */
+  /** v56: News ka itihaas (MT5 calendar se bani file) — admin daalta hai, saare clients ke Naina padhte hain */
+  async newsUpload(token: string, text: string): Promise<Result<{ rows: number; from: string; to: string }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const h = cleanUpload(String(text || ""));
+    if (!h || !h.rows.length) return { ok: false, error: "File sahi nahi — NainaNewsData script se bani naina_news_history.json daalo" };
+    const j = JSON.stringify(h), size = 900_000;
+    const n = Math.ceil(j.length / size);
+    for (let i = 0; i < n; i++) this.kvSet("news_hist:" + i, j.slice(i * size, (i + 1) * size));
+    this.kvSet("news_hist_n", String(n)); this.kvSet("news_hist_ts", String(Date.now()));
+    const ts = h.rows.map((r) => r.t);
+    const d = (x: number) => new Date(x * 1000).toISOString().slice(0, 10);
+    return { ok: true, rows: h.rows.length, from: d(Math.min(...ts)), to: d(Math.max(...ts)) };
+  }
+  /** Hub (Naina) ke liye: kab daala (ts) aur poora data — ts same ho to dobara mat bhejo */
+  async newsGet(haveTs: number): Promise<{ ts: number; text: string | null }> {
+    const ts = Number(this.kvGet("news_hist_ts") || 0);
+    if (!ts || ts === haveTs) return { ts, text: null };
+    const n = Number(this.kvGet("news_hist_n") || 0);
+    let t = ""; for (let i = 0; i < n; i++) t += this.kvGet("news_hist:" + i) || "";
+    return { ts, text: t };
+  }
+  async newsInfo(token: string): Promise<Result<{ ts: number; rows: number }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const ts = Number(this.kvGet("news_hist_ts") || 0);
+    let rows = 0;
+    if (ts) { const g = await this.newsGet(0); try { rows = (JSON.parse(g.text || "{}").rows || []).length; } catch { /* */ } }
+    return { ok: true, ts, rows };
+  }
   async adminQAHide(token: string, refs: Array<{ c?: unknown; id?: unknown }>, all: boolean, clientId: string): Promise<Result<{ hidden: number }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const cl = this.sql.exec(`SELECT id, hub FROM clients`).toArray() as Row[];

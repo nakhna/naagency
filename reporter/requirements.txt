@@ -5,3 +5,4 @@ pillow>=10.0
 requests>=2.31
 pyinstaller>=6.0
 websocket-client>=1.6
+pypdf>=4.0
