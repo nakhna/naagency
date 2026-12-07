@@ -175,7 +175,7 @@ $("cdActive").onclick = async () => {
 };
 
 // ---------- Seekhne ke liye sawal (clients ki baat-cheet se) ----------
-const QA = { items: [] };
+const QA = { items: [], sel: new Set() };
 $("qaLoad").onclick = async () => {
   $("qaLoad").disabled = true; $("qaStats").textContent = "Sawal jama ho rahe hain…"; $("qaList").innerHTML = "";
   const r = await api("qa", { id: $("qaClient").value });
@@ -183,22 +183,68 @@ $("qaLoad").onclick = async () => {
   if (!r.ok) { $("qaStats").textContent = r.error || "Nahi mila"; return; }
   const st = r.stats || {};
   $("qaStats").textContent = `Kul sawal: ${st.sawal || 0} · anokhe: ${st.anokhe || 0} · Naina atki: ${st.atki || 0} (EA wale ${st.atkiEa || 0}) · EA ke sawal: ${st.ea || 0} · privacy khatra: ${st.khatra || 0} · gopniya poochhe (text nahi rakha): ${st.gopniya || 0}`;
-  QA.items = r.items || []; renderQA();
+  QA.items = r.items || []; QA.sel.clear(); renderQA();
 };
-$("qaType").onchange = renderQA;
+$("qaType").onchange = () => { QA.sel.clear(); renderQA(); };
 function renderQA() {
   const t = $("qaType").value;
   const ok = (it) => !t ? true : t === "khatra" ? it.tags.includes("khatra") : t === "atkiEa" ? it.tags.includes("atki") && it.tags.includes("ea")
     : t === "atki" ? it.tags.includes("atki") : t === "ea" ? it.tags.includes("ea") : !it.tags.some((x) => ["khatra", "atki", "ea"].includes(x));
   const chip = { khatra: '<span class="chip k">⚠ privacy khatra</span>', atki: '<span class="chip a">Naina atki</span>', ea: '<span class="chip e">EA</span>', plan: '<span class="chip">plan mein nahi</span>', gopniya: '<span class="chip">gopniya</span>' };
   const list = QA.items.filter(ok);
+  QA.shown = list;
+  $("qaBar").hidden = !QA.items.length;
+  $("qaAll").checked = list.length > 0 && list.every((it) => QA.sel.has(it.key));
+  $("qaDelSel").disabled = !QA.sel.size;
+  $("qaDelSel").textContent = "🗑 Chune hue hatao" + (QA.sel.size ? ` (${QA.sel.size})` : "");
   $("qaList").innerHTML = list.map((it) => `<li class="p${it.priority}">
+    <input type="checkbox" class="qa-ck" data-k="${esc(it.key)}"${QA.sel.has(it.key) ? " checked" : ""} aria-label="Chuno">
+    <button class="qa-del" data-k="${esc(it.key)}" title="Ye sawal hatao" aria-label="Ye sawal hatao">🗑</button>
     <div class="qh">${it.tags.map((x) => chip[x] || "").join("")}<span class="muted small">${esc(it.clients.join(", "))} · ${new Date(it.ts * 1000).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })} · ${esc(it.mode)}${it.count > 1 ? ` · ${it.count} baar poochha` : ""}</span></div>
     <div class="qq">${esc(it.q)}</div>
     ${it.why && it.why.length ? `<div class="muted small">Kyun: ${esc(it.why.join("; "))}</div>` : ""}
     ${it.a ? `<details><summary class="muted small">Naina ka jawab</summary><div class="qa-a">${esc(it.a)}</div></details>` : '<div class="muted small">Jawab nahi aaya</div>'}
   </li>`).join("") || '<li class="muted small">Is chhanni mein koi sawal nahi.</li>';
 }
+
+// v55: sawal hatana — sirf is list se (client ki apni baat-cheet jaisi thi waisi rehti hai)
+async function qaHide(items) {
+  const refs = items.flatMap((it) => it.refs || []);
+  if (!refs.length) return;
+  $("qaMsg").textContent = "Hata raha hoon…";
+  const r = await api("qa_hide", { refs });
+  if (!r.ok) { $("qaMsg").textContent = r.error || "Nahi hua"; return; }
+  const gone = new Set(items.map((it) => it.key));
+  QA.items = QA.items.filter((it) => !gone.has(it.key)); for (const k of gone) QA.sel.delete(k);
+  $("qaMsg").textContent = `${items.length} sawal hataye ✓`;
+  renderQA();
+}
+$("qaList").onclick = (e) => {
+  const ck = e.target.closest(".qa-ck");
+  if (ck) { if (ck.checked) QA.sel.add(ck.dataset.k); else QA.sel.delete(ck.dataset.k); renderQA(); return; }
+  const del = e.target.closest(".qa-del"); if (!del) return;
+  const it = QA.items.find((x) => x.key === del.dataset.k); if (!it) return;
+  if (!confirm(`Ye sawal list se hatana hai?\n\n"${it.q.slice(0, 120)}"${it.count > 1 ? `\n\n(${it.count} baar poochha gaya — sab hatenge)` : ""}`)) return;
+  qaHide([it]);
+};
+$("qaAll").onchange = () => {
+  for (const it of QA.shown || []) { if ($("qaAll").checked) QA.sel.add(it.key); else QA.sel.delete(it.key); }
+  renderQA();
+};
+$("qaDelSel").onclick = () => {
+  const items = QA.items.filter((it) => QA.sel.has(it.key)); if (!items.length) return;
+  if (!confirm(`${items.length} chune hue sawal list se hatane hain?`)) return;
+  qaHide(items);
+};
+$("qaClear").onclick = async () => {
+  const who = $("qaClient").value ? $("qaClient").selectedOptions[0].textContent : "saare clients";
+  if (!confirm(`${who} ke ab tak ke SAARE sawal list se hata dein?\n\nIske baad jo naye sawal poochhe jaayenge sirf wahi dikhenge. Wapas nahi aayenge.`)) return;
+  $("qaMsg").textContent = "Saaf kar raha hoon…";
+  const r = await api("qa_hide", { all: true, id: $("qaClient").value });
+  if (!r.ok) { $("qaMsg").textContent = r.error || "Nahi hua"; return; }
+  QA.items = []; QA.sel.clear(); renderQA();
+  $("qaBar").hidden = false; $("qaMsg").textContent = "Sab saaf ✓"; $("qaStats").textContent = "";
+};
 
 boot();
 }

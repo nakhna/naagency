@@ -1,5 +1,14 @@
 # Naina — Changelog
 
+## Version 55 — 2026-12-07 (Admin panel: seekhne wale sawal hatana)
+- **Admin panel → "Seekhne ke liye sawal" mein hatane ke 3 tareeke:**
+  - **Har sawal ke saath 🗑 icon:** ek sawal hatao (poochh kar). Wahi sawal kai clients ne ya kai baar poochha ho to sab jagah se hat-ta hai
+  - **Bulk:** har sawal ke aage chunne ka dabba + "Sab chuno" (jo chhanni lagi hai usi ke sawal) -> "Chune hue hatao (n)"
+  - **Sab saaf karo:** chune hue client ke (ya "Saare clients" par sabke) ab tak ke saare sawal; iske baad sirf naye sawal dikhte hain
+- Hatana sirf admin ki is list se hai — **client ke app ki baat-cheet nahi mitti** (chat jaisi thi waisi). Hataye sawal wapas nahi aate; ginti (Kul sawal) bhi unke bina
+- Ye raasta sirf admin login se chalta hai (client ka token mana)
+- Admin asset v45
+
 ## Version 54 — 2026-12-07 (Settings ki har cheez bolkar)
 - **Ab Settings ki har cheez Naina se bolkar badal sakte hain** (v52 wali ke upar ye nayi jodi). Har badlaav par Naina batati hai kya badla aur asar kya hoga
   - **Settings poochhna (kuch nahi badalta):** "meri settings kya hain", "kaun se alert chalu hain", "floating ki had kitni hai" -> Naina sab ya wahi hissa bata deti hai

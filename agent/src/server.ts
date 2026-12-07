@@ -23,7 +23,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 54;
+const VERSION = 55;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -528,8 +528,30 @@ export class MonitorHub extends Agent<Env> {
       const rows = this.sql<Row>`SELECT id, ts, role, text, model FROM chat WHERE ts >= ${since} ORDER BY id`.map((r) => ({
         id: Number(r.id), ts: Math.floor(Number(r.ts) / 1000), role: String(r.role), text: String(r.text || ""), model: r.model === null ? null : String(r.model),
       })) as ChatRow[];
-      const items = classifyChat(rows);
+      // v55: admin ne jo sawal hataye wo list mein nahi (client ki baat-cheet jaisi thi waisi rehti hai)
+      const hid = this.qaHidden();
+      const hset = new Set(hid.ids);
+      const vis = rows.filter((r) => !(r.role === "user" && (hset.has(r.id) || r.ts * 1000 <= hid.before)));
+      const items = classifyChat(vis);
+      rows.length = 0; rows.push(...vis);
       return Response.json({ items, total: rows.filter((r) => r.role === "user").length, secret: countSecret(rows) });
+    }
+    if (request.method === "POST" && url.pathname.endsWith("/qa-hide")) { // v55: admin panel se sawal hatao
+      let b: { ids?: unknown; all?: unknown } = {};
+      try { b = (await request.json()) as typeof b; } catch { /* */ }
+      const hid = this.qaHidden();
+      const cut = Date.now() - 31 * 86400 * 1000;
+      if (b.all) { hid.before = Date.now(); hid.ids = []; }
+      else if (Array.isArray(b.ids)) {
+        const add = b.ids.map((x) => Math.trunc(Number(x))).filter((x) => x > 0);
+        const keep = new Set<number>(hid.ids); for (const x of add) keep.add(x);
+        // 30 din se purane sawal waise bhi list mein nahi aate — unki pehchaan rakhne ki zaroorat nahi
+        const old = new Set(this.sql<{ id: number }>`SELECT id FROM chat WHERE ts < ${cut}`.map((r) => Number(r.id)));
+        hid.ids = [...keep].filter((x) => !old.has(x)).slice(-20000);
+      }
+      if (hid.before && hid.before < cut) hid.before = 0;
+      this.kvSet("qa_hidden", JSON.stringify(hid));
+      return Response.json({ ok: true });
     }
     // Pehli baar admin banate waqt pehchaan: is hub par asli data hai? (sirf andar se)
     if (request.method === "POST" && url.pathname.endsWith("/owner-check")) {
@@ -1612,6 +1634,10 @@ export class MonitorHub extends Agent<Env> {
     return lines.join("\n");
   }
 
+  /** v55: admin ne list se hataye sawal — ids (chat ki line) aur "sab saaf" ka samay (ms) */
+  private qaHidden(): { ids: number[]; before: number } {
+    try { const j = JSON.parse(this.kvGet("qa_hidden") || "{}"); return { ids: Array.isArray(j.ids) ? j.ids.map(Number) : [], before: Number(j.before) || 0 }; } catch { return { ids: [], before: 0 }; }
+  }
   private voices(): Array<{ id: string; name: string; role: string; emb: string; n: number; ts: number; named?: boolean; faceEmb?: string; notes?: Array<{ id: string; text: string; ts: number }> }> {
     try { return JSON.parse(this.kvGet("voices") || "[]"); } catch { return []; }
   }
@@ -3143,6 +3169,7 @@ export default {
         }); break;
         case "reset": r = await reg.resetPassword(tok, S("id")); break;
         case "qa": r = await reg.adminQA(tok, S("id")); break; // seekhne ke liye sawal-jawab
+        case "qa_hide": r = await reg.adminQAHide(tok, Array.isArray(b.refs) ? (b.refs as Array<{ c?: unknown; id?: unknown }>) : [], !!b.all, S("id")); break; // v55: sawal hatao
         case "active": r = await reg.setActive(tok, S("id"), !!b.active); break;
         default: r = { ok: false, error: "op?" };
       }

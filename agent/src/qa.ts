@@ -5,6 +5,7 @@
 
 export interface ChatRow { id: number; ts: number; role: string; text: string; model: string | null }
 export interface QaItem {
+  id: number;                // v55: chat mein sawal ki line (admin se hatane ke liye)
   q: string;                 // sawal (gopniya ho to chhupa)
   a: string;                 // Naina ka jawab (chhota)
   ts: number;
@@ -61,7 +62,7 @@ export function classifyChat(rows: ChatRow[]): QaItem[] {
     const stuck = tags.includes("atki");
     const priority = leak ? 4 : stuck && ea ? 3 : stuck ? 2 : ea ? 1 : 0;
     out.push({
-      q: q.slice(0, 400), a: a.slice(0, 600), ts: u.ts,
+      id: Number(u.id), q: q.slice(0, 400), a: a.slice(0, 600), ts: u.ts,
       mode: u.model === "voice" ? "awaaz" : "likh kar", tags, why, priority,
     });
   }

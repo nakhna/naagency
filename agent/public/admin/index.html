@@ -46,6 +46,11 @@ select{padding:9px 10px;border-radius:8px;border:1px solid var(--line);backgroun
 .list.qa li{display:block;cursor:default}
 .qa .qh{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:4px}
 .qa .qq{font-weight:600;margin:2px 0}
+.qa li{position:relative;padding-left:36px}.qa .qa-ck{position:absolute;left:10px;top:12px}
+.qa .qa-del{position:absolute;right:8px;top:6px;background:none;border:none;font-size:17px;cursor:pointer;opacity:.75;padding:4px}
+.qa .qa-del:hover{opacity:1}.qa .qh{padding-right:34px}
+.qa-bar{margin-top:10px;align-items:center;gap:10px;flex-wrap:wrap}.qa-all{display:flex;gap:6px;align-items:center;cursor:pointer}
+button.dng{border-color:#7f1d1d;color:var(--bad)}
 .qa .qa-a{color:var(--soft);font-size:13px;margin-top:4px;white-space:pre-wrap}
 .qa li.p4{border-color:#7f1d1d;background:#1a0b0e}.qa li.p3{border-color:#854d0e}.qa li.p2{border-color:#713f12}
 .chip.k{color:var(--bad);border-color:#7f1d1d}.chip.a{color:var(--warn);border-color:#854d0e}.chip.e{color:var(--acc);border-color:#0e7490}
@@ -139,6 +144,12 @@ select{padding:9px 10px;border-radius:8px;border:1px solid var(--line);backgroun
         <button class="pri" id="qaLoad">Sawal dekho</button>
       </div>
       <div id="qaStats" class="muted small" style="margin-top:10px"></div>
+      <div class="row qa-bar" id="qaBar" hidden>
+        <label class="qa-all"><input type="checkbox" id="qaAll"> Sab chuno</label>
+        <button id="qaDelSel" disabled>🗑 Chune hue hatao</button>
+        <button id="qaClear" class="dng">Sab saaf karo</button>
+        <span id="qaMsg" class="muted small"></span>
+      </div>
       <ul id="qaList" class="list qa"></ul>
     </section>
 
@@ -168,6 +179,6 @@ select{padding:9px 10px;border-radius:8px;border:1px solid var(--line);backgroun
   </div>
 </main>
 <div id="toast" hidden></div>
-<script src="/admin/admin.js?v=44"></script>
+<script src="/admin/admin.js?v=45"></script>
 </body>
 </html>

@@ -350,6 +350,29 @@ export class Registry extends DurableObject<RegEnv> {
   }
 
   // ---------- Seekhne ke liye sawal: saare (ya ek) client ki baat-cheet se ----------
+  /** v55: admin panel se sawal hatao — refs (client + chat line) ya "sab saaf" (ek client ya saare). Client ki baat-cheet nahi mitti */
+  async adminQAHide(token: string, refs: Array<{ c?: unknown; id?: unknown }>, all: boolean, clientId: string): Promise<Result<{ hidden: number }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const cl = this.sql.exec(`SELECT id, hub FROM clients`).toArray() as Row[];
+    const hubOf = new Map(cl.map((c) => [String(c.id), String(c.hub)]));
+    const jobs = new Map<string, { ids: number[]; all: boolean }>();
+    if (all) { for (const c of cl) if (!clientId || String(c.id) === clientId) jobs.set(String(c.hub), { ids: [], all: true }); }
+    else for (const r of refs.slice(0, 5000)) {
+      const hub = hubOf.get(String(r.c || "")); const id = Math.trunc(Number(r.id));
+      if (!hub || !(id > 0)) continue;
+      const j = jobs.get(hub) || { ids: [], all: false }; j.ids.push(id); jobs.set(hub, j);
+    }
+    if (!jobs.size) return { ok: false, error: "Koi sawal nahi chuna" };
+    let hidden = 0;
+    await Promise.all([...jobs].map(async ([hub, j]) => {
+      try {
+        const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/qa-hide`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(j) }), this.env as unknown as Record<string, unknown>);
+        if (r && r.ok) hidden += j.all ? 1 : j.ids.length;
+      } catch { /* */ }
+    }));
+    return { ok: true, hidden };
+  }
   async adminQA(token: string, clientId: string): Promise<Result<{ items: unknown[]; stats: Record<string, number>; clients: Array<{ id: string; name: string }> }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const all = this.sql.exec(`SELECT id, name, hub FROM clients ORDER BY name`).toArray() as Row[];
@@ -364,7 +387,7 @@ export class Registry extends DurableObject<RegEnv> {
       } catch { return null; }
     }));
     // Ek jaise sawal ek jagah (anokhe sawal): kitni baar, kin clients ne; sabse oonchi priority wala roop dikhe
-    type Merged = QaItem & { count: number; clients: string[]; key: string };
+    type Merged = QaItem & { count: number; clients: string[]; key: string; refs: Array<{ c: string; id: number }> };
     const map = new Map<string, Merged>();
     const stats = { sawal: 0, anokhe: 0, atki: 0, ea: 0, atkiEa: 0, khatra: 0, gopniya: 0 };
     for (const r of res) {
@@ -373,10 +396,11 @@ export class Registry extends DurableObject<RegEnv> {
       for (const it of r.items) {
         const key = it.tags.includes("khatra") ? "k" + it.ts + r.clientId : normQ(it.q);
         const m = map.get(key);
-        if (!m) map.set(key, { ...it, count: 1, clients: [r.client], key });
+        const ref = { c: r.clientId, id: it.id }; // v55: ek jaise sawal kai jagah — hatane par sab hatein
+        if (!m) map.set(key, { ...it, count: 1, clients: [r.client], key, refs: [ref] });
         else {
-          m.count++; if (!m.clients.includes(r.client)) m.clients.push(r.client);
-          if (it.priority > m.priority || (it.priority === m.priority && it.ts > m.ts)) Object.assign(m, { ...it, count: m.count, clients: m.clients, key });
+          m.count++; if (!m.clients.includes(r.client)) m.clients.push(r.client); m.refs.push(ref);
+          if (it.priority > m.priority || (it.priority === m.priority && it.ts > m.ts)) Object.assign(m, { ...it, count: m.count, clients: m.clients, key, refs: m.refs });
         }
       }
     }
