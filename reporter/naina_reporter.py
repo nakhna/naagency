@@ -348,6 +348,7 @@ class Reporter:
         # v30: account hatana server tak — jis login mein ab koi account nahi / jo login hataya, use ek baar "khaali list" bhejo
         self.pruned = set()       # tokens jinki khaali list server ko ja chuki
         self.xfail = {}           # v31: acc -> purana hisaab bhejne mein aakhri nakaami (ghante bhar ruko)
+        self.csv_more = False     # v32: CSV ka bacha hissa — poora pahunchne tak har 10 sec
         self._bound_now = set()
         self.prune_tokens = set()  # hataye gaye logins ke tokens (ek baar batana hai)
         try:
@@ -424,8 +425,10 @@ class Reporter:
         for k in [k for k in self.state["offsets"] if k.startswith("csv|") and k not in live]:
             del self.state["offsets"][k]  # purani / hati hui CSV
         out, offs, budget = [], {}, self.CSV_ROUND_BYTES
+        more = False
         for _, pth, size in files:
             if budget <= 0:
+                more = True  # aur files baaki
                 break
             key = "csv|" + pth.lower()
             try:
@@ -467,8 +470,11 @@ class Reporter:
                     out.append({"file": os.path.relpath(pth, base)[:120], "header": header, "lines": lines})
                     budget -= sum(len(x) + 1 for x in lines)
                 offs[key] = end
+                if end < size - 4 * unit:
+                    more = True  # is file mein aur bacha
             except OSError as e:
                 log.info("csv nahi padh paya %s: %s", pth, e)
+        self.csv_more = getattr(self, "csv_more", False) or more
         return out, offs
 
     # ---- presets
@@ -932,6 +938,7 @@ class Reporter:
         return ex if len(ex) > 1 else None
 
     def scan_terminals(self):
+        self.csv_more = False  # v32: is chakkar mein CSV ka bacha hissa?
         self._bound_now = {a for b in self.bindings() for a in (b.get("accounts") or [])}
         dirs = find_data_dirs(self.cfg)
         running = running_exes()
@@ -1262,7 +1269,7 @@ class Reporter:
             if self.pending_jobs:  # pichhli baar nahi gaya — 10 sec baad dobara
                 due = t0 - last_try >= 10
             else:
-                due = self.force_send or core or (logt and t0 - self.last_send >= 30)
+                due = self.force_send or core or (logt and t0 - self.last_send >= 30) or (self.csv_more and t0 - self.last_send >= 10)
                 if not due:
                     due = (live and t0 >= next_full) if line_ok else t0 >= next_full
             if due:

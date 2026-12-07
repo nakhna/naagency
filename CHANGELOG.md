@@ -1,7 +1,8 @@
 # Naina — Changelog
 
 ## Version 57 — 2026-12-07 (EA ki apni diary — CSV) + Reporter v32
-- **Reporter v32 EA ki CSV padhta hai:** MT5 ke `MQL5\Files` (aur 2 tak andar ke folder) ki .csv jo pichhle 7 din mein badli — har baar sirf nayi lines, columns ke naam (pehli line) ke saath. Pehli baar file ke aakhri ~1MB se. Adhoori aakhri line agli baar. UTF-8 aur UTF-16 dono. Ek baar mein kul ~300KB tak (baaki agli baar)
+- **Reporter v32 EA ki CSV padhta hai:** MT5 ke `MQL5\Files` (aur 2 tak andar ke folder) ki .csv jo pichhle 7 din mein badli — har baar sirf nayi lines, columns ke naam (pehli line) ke saath. Pehli baar file ke aakhri ~1MB se. Adhoori aakhri line agli baar. UTF-8 aur UTF-16 dono. Ek baar mein kul ~300KB tak; bacha ho to har 10 sec mein agla hissa jab tak poora na pahunche, phir wahi 5 min wala niyam
+  - App khulte hi aur MT5 terminal chalu/band hote hi turant bhejna (pehle se tha) — ab CSV ka saara bacha hissa bhi turant
 - **Naina ka naya tool (EA ki diary):** "cycle 49 mein partial kyun nahi chala", "10:25 wali trade kisne kaati", "kab kya ON tha" — Naina diary mein cycle number / shabd se khojti hai, columns ke naam se matlab samajhti hai aur wajah jod kar batati hai
   - Misal: "10:25 aur 10:44 wali Buy 30 Chakki ne kaati — tab Partial ON tha par Cross aur Solo OFF the, isliye Partial ko mauqa nahi mila"
   - Number poora milta hai (49 likhne par 149 nahi aata)
