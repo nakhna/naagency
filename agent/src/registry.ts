@@ -38,6 +38,7 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "n_notes", group: "Naina", label: "Baatein yaad rakhna (har insaan ki apni; 1 hafte baad apne aap mit)" },
   { key: "k_allnews", group: "Naina", label: "Saari news (economics, GDP, Indian business) — ek baar laakar, har baar nayi" },
   { key: "n_auto", group: "Naina", label: "Auto mode — Naina ka apna dimaag (aam sawal bina Gemini; default chalu)" },
+  { key: "n_autovoice", group: "Naina", label: "Auto voice — awaaz bhi Naina ke apne dimaag se (phone ki awaaz; Gemini Live nahi; default band)" },
   { key: "n_morning", group: "Naina", label: "Subah ki baat (din mein pehli baar app khulne par)" },
   { key: "k_brief", group: "Khabrein", label: "Subah ki headlines" },
   { key: "k_breaking", group: "Khabrein", label: "Din ki badi khabar" },
@@ -48,11 +49,13 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "h_docs", group: "Madad", label: "Strategy files daalna (SSD / guide)" },
 ];
 export const FEATURE_KEYS = FEATURES.map((f) => f.key);
+/** Ye features apne aap chalu NAHI hote — admin tick lagaye tabhi (jinse kisi ki abhi wali aadat achanak badle) */
+export const DEFAULT_OFF = new Set<string>(["n_autovoice"]);
 
-/** Saare features ka poora naksha: tick nahi (false) wale band, baaki chalu (naye feature apne aap chalu) */
+/** Saare features ka poora naksha: tick nahi (false) wale band, baaki chalu (naye feature apne aap chalu) — DEFAULT_OFF wale sirf tick par */
 export function fullFeatures(f: Record<string, unknown> | null | undefined): Record<string, boolean> {
   const out: Record<string, boolean> = {};
-  for (const k of FEATURE_KEYS) out[k] = !(f && f[k] === false);
+  for (const k of FEATURE_KEYS) out[k] = DEFAULT_OFF.has(k) ? !!(f && f[k] === true) : !(f && f[k] === false);
   return out;
 }
 

@@ -13,6 +13,7 @@ import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 import { Registry, FEATURES, fullFeatures } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
+import { snapText, symBase, whisperHint } from "./vocab";
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 import {
   stopoutDistances, soNextStage, healthScore, eaBaselines, eaCheck, settingsDiff, currencyOfTitle, symbolCurrencies, slipPoints,
@@ -20,7 +21,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 47;
+const VERSION = 48;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -931,7 +932,7 @@ export class MonitorHub extends Agent<Env> {
         await this.chat(String(m.text || "").slice(0, 4000), null, false);
         break;
       case "voice":
-        await this.voice(c, String(m.audio || ""), !!m.wake);
+        await this.voice(c, String(m.audio || ""), !!m.wake, m.who);
         break;
       case "live_token":
         this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
@@ -1461,7 +1462,10 @@ export class MonitorHub extends Agent<Env> {
    * wake = yeh baat "Naina" naam sun kar bheji gayi (naam hata kar baaki baat ka jawab).
    * Baat ke silsile wali baat (bina naam) mein bhi naam ho to hata diya jaata hai.
    */
-  private async voice(c: Connection, audioB64: string, wake: boolean) {
+  private async voice(c: Connection, audioB64: string, wake: boolean, whoRaw?: unknown) {
+    // v48 Auto voice: app ne awaaz se pehchaana kaun bola (naam + rishta) — sirf is baat ke liye
+    const wr = whoRaw && typeof whoRaw === "object" ? (whoRaw as { name?: unknown; role?: unknown }) : null;
+    const who = wr && String(wr.name || "").trim() ? { name: String(wr.name).trim().slice(0, 40), role: String(wr.role || "").slice(0, 20) } : null;
     if (!audioB64 || audioB64.length > 12_000_000) {
       this.send(c, { t: "voice_error", text: "Recording khaali ya bahut lambi hai" });
       return;
@@ -1474,10 +1478,13 @@ export class MonitorHub extends Agent<Env> {
     let text = "";
     let lang: string | null = null;
     try {
-      const out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", { audio: audioB64, task: "transcribe", vad_filter: true })) as {
-        text?: string;
-        transcription_info?: { language?: string; language_probability?: number };
-      };
+      type WOut = { text?: string; transcription_info?: { language?: string; language_probability?: number } };
+      const base = { audio: audioB64, task: "transcribe", vad_filter: true };
+      const auto = this.plan().features.n_auto !== false;
+      let out: WOut;
+      // v48: Whisper ko client ke apne pair/EA naam pehle se bata do (sunne mein galti kam); dikkat ho to bina hint
+      try { out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", auto ? { ...base, initial_prompt: this.vocabHint() } : base)) as WOut; }
+      catch (e) { if (!auto) throw e; out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", base)) as WOut; }
       text = (out.text || "").trim();
       const prob = out.transcription_info?.language_probability ?? 1;
       lang = prob >= 0.6 ? normalizeSpeechLang(out.transcription_info?.language, text) : null;
@@ -1506,11 +1513,31 @@ export class MonitorHub extends Agent<Env> {
       this.send(c, { t: "listen_prompt", text: L.listen, lang: L.code });
       return;
     }
-    await this.chat(rest, lang, true);
+    // v48: sune shabd client ke apne pair ke hisaab se sudhaaro (GBP UST -> GBPUSD); badla ho to jawab mein "Maine ... samjha"
+    let said = rest, confirm = "";
+    if (this.plan().features.n_auto !== false) {
+      try { const sn = snapText(rest, this.vocab().syms); said = sn.text; if (sn.fixed.length) confirm = `Maine ${sn.fixed.join(", ")} samjha. `; } catch { /* sudhaar na ho to jaisa suna */ }
+    }
+    this.curWho = who;
+    try { await this.chat(said, lang, true, confirm); } finally { this.curWho = null; }
   }
+  /** v48: abhi awaaz se baat kar raha insaan (auto voice) — prompt aur "yaad rakhna" ke liye */
+  private curWho: { name: string; role: string } | null = null;
+
+  // ---------- v48 Vocab: client ke apne pair / EA naam (sunne aur samajhne ke liye) ----------
+  private vocCache: { ts: number; syms: string[]; eas: string[] } | null = null;
+  private vocab(): { syms: string[]; eas: string[] } {
+    const now = Date.now();
+    if (this.vocCache && now - this.vocCache.ts < 600000) return this.vocCache;
+    const syms = new Set<string>(), eas = new Set<string>();
+    try { for (const c of this.cycleData(Math.floor(now / 1000)).cycles) { const b = symBase(c.symbol); if (b) syms.add(b); if (c.ea) eas.add(String(c.ea)); } } catch { /* */ }
+    this.vocCache = { ts: now, syms: [...syms].slice(0, 30), eas: [...eas].slice(0, 30) };
+    return this.vocCache;
+  }
+  private vocabHint(): string { const v = this.vocab(); return whisperHint(v.syms, v.eas); }
 
   /** detected: awaaz se pehchaani bhasha (likhe text mein null — tab lipi/shabdon se pehchaan) */
-  private async chat(text: string, detectedFromSpeech: string | null, spoken: boolean) {
+  private async chat(text: string, detectedFromSpeech: string | null, spoken: boolean, confirm = "") {
     if (!text.trim()) return;
     const now = Date.now();
     const detected = spoken ? detectedFromSpeech : detectTextLang(text).lang;
@@ -1534,6 +1561,7 @@ export class MonitorHub extends Agent<Env> {
     const loc = await this.localAnswer(d.question, d.lang);
     if (loc) {
       const ts = Date.now();
+      loc.text = confirm + loc.text; // v48: awaaz mein pair sudhra ho to "Maine GBPUSD samjha." pehle
       this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${loc.text}, 'Naina', ${d.lang})`;
       this.all({ t: "chat", role: "assistant", text: loc.text, model: "Naina", lang: d.lang, speak: true, ts });
       this.all({ t: "thinking", on: false });
@@ -1549,8 +1577,9 @@ export class MonitorHub extends Agent<Env> {
       if (d.question !== text) history.push({ role: "user", text: d.question });
       const ans = await askAi(this.aiEnv(), system, history, this.chatTools());
       const ts = Date.now();
-      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${ans.text}, ${ans.model}, ${d.lang})`;
-      this.all({ t: "chat", role: "assistant", text: ans.text, model: ans.model, note: ans.note, lang: d.lang, speak: true, ts });
+      const shown = confirm + ans.text; // v48: awaaz mein pair sudhra ho to "Maine GBPUSD samjha." pehle
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${shown}, ${ans.model}, ${d.lang})`;
+      this.all({ t: "chat", role: "assistant", text: shown, model: ans.model, note: ans.note, lang: d.lang, speak: true, ts });
       this.learnMaybe(d.question, ans.text); // Gemini se sthir jawab seekh lo — agli baar khud
     } catch (e) {
       this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paayi: ${(e as Error).message}`, model: "error", lang: "hi", ts: Date.now() });
@@ -1579,26 +1608,51 @@ export class MonitorHub extends Agent<Env> {
       if (!items.length) return { text: "Abhi koi nayi khabar nahi hai." };
       return { text: "Taaza khabrein: " + items.map((i) => i.title).join(" | ") };
     }
-    // Sabse achha / bura EA (aaj)
+    // v48: sawal se din / pair / EA nikaalo (kal ka GBPUSD profit). Hafte/mahine/tareekh -> Gemini (tool se sahi daayra)
+    const word = (...w: string[]) => w.some((x) => q.includes(" " + x + " ")); // poora shabd hi (kaise/kalpana jaise na mile)
+    const wide = word("hafte", "hafta", "week", "mahine", "mahina", "month", "saal", "year", "pichhle", "last") || /\d/.test(q);
+    const day = word("parson", "परसों") ? "parson" : word("kal", "yesterday", "कल") ? "kal" : "aaj";
+    const dayName = day === "kal" ? "Kal" : day === "parson" ? "Parson" : "Aaj";
+    const vo = this.vocab();
+    let pair = vo.syms.find((x) => q.includes(" " + x.toLowerCase() + " ")) || "";
+    if (!pair && has("gold", "sona", "सोना")) pair = "gold"; else if (!pair && has("silver", "chandi", "चांदी")) pair = "silver";
+    const eaName = vo.eas.find((x) => { const n = this.learnNorm(x); return n.trim().length >= 3 && q.includes(n); }) || "";
+    const flt: Record<string, unknown> = { from: day, ...(pair ? { pair } : {}), ...(eaName ? { ea: eaName } : {}) };
+    const tag = [pair ? (pair === "gold" ? "Gold" : pair === "silver" ? "Silver" : pair) : "", eaName ? eaName + " EA" : ""].filter(Boolean).join(", ");
+    const tagS = tag ? ` (${tag})` : "";
+
+    // Sabse achha / bura EA (aaj / kal)
     if (has("ea", "strategy") && has("achha", "accha", "best", "badhiya", "top", "sabse", "bura", "kharab", "worst", "ghatiya")) {
-      const r = this.dataQuery("trade_data", { from: "aaj" }) as { eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
+      if (wide) return null;
+      const r = this.dataQuery("trade_data", { from: day, ...(pair ? { pair } : {}) }) as { eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
       const ea = (r.eaWise || []).filter((e) => e.band > 0).sort((a, b) => b.pnl - a.pnl);
-      if (!ea.length) return { text: "Aaj kisi EA ki band trade nahi — abhi koi natija nahi." };
+      if (!ea.length) return { text: `${dayName} kisi EA ki band trade nahi — koi natija nahi.` };
       const best = ea[0], worst = ea[ea.length - 1];
-      if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `Aaj sabse kam: ${worst.k} (${money(worst.pnl)}, ${worst.jeet} jeet ${worst.haar} haar).` };
-      return { text: `Aaj sabse achha: ${best.k} (${money(best.pnl)}, ${best.jeet} jeet ${best.haar} haar).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") };
+      if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `${dayName} sabse kam: ${worst.k} (${money(worst.pnl)}, ${worst.jeet} jeet ${worst.haar} haar).` };
+      return { text: `${dayName} sabse achha: ${best.k} (${money(best.pnl)}, ${best.jeet} jeet ${best.haar} haar).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") };
     }
     // Aaj ka profit / P&L
     if (has("profit", "munafa", "faida", "pnl", "p n l", "kamaya", "kamai", "nuksan", "nuksaan", "loss", "ghata")) {
-      const r = this.dataQuery("trade_data", { from: "aaj" }) as { kulPnl?: number; khuli?: number; band?: number; error?: string };
+      if (wide) return null;
+      const r = this.dataQuery("trade_data", flt) as { kulPnl?: number; khuli?: number; band?: number; error?: string };
       if (r.error) return null;
-      return { text: `Aaj ab tak kul P&L: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.` };
+      return { text: `${dayName}${day === "aaj" ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.` };
+    }
+    // v48: Abhi khuli trades (positions) — "abhi kitni trade khuli hain"
+    if (has("trade", "trades", "sauda", "saude", "position", "positions") && word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe")) {
+      const accs = this.accountRows().map((r) => this.accountView(r));
+      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
+      const want = pair && pair !== "gold" && pair !== "silver" ? pair : pair === "gold" ? "XAUUSD" : pair === "silver" ? "XAGUSD" : "";
+      const cnt = (a: { positions: Array<{ symbol?: string }> }) => (a.positions || []).filter((p) => !want || symBase(String(p.symbol || "")) === want).length;
+      const tot = accs.reduce((x, a) => x + cnt(a), 0);
+      return { text: `Abhi${tagS} kul ${tot} trade khuli hain.` + (accs.length > 1 && tot ? " (" + accs.map((a) => `${a.name}: ${cnt(a)}`).slice(0, 5).join(", ") + ")" : "") };
     }
     // Aaj kitni trade
     if (has("trade", "trades", "sauda", "saude") && has("kitni", "kitne", "kitna", "count", "ginti", "aaj")) {
-      const r = this.dataQuery("trade_data", { from: "aaj" }) as { khuli?: number; band?: number; error?: string };
+      if (wide) return null;
+      const r = this.dataQuery("trade_data", flt) as { khuli?: number; band?: number; error?: string };
       if (r.error) return null;
-      return { text: `Aaj ${r.khuli || 0} trade khuli aur ${r.band || 0} band hui.` };
+      return { text: `${dayName}${tagS} ${r.khuli || 0} trade khuli aur ${r.band || 0} band hui.` };
     }
     // Floating
     if (has("float", "floating")) {
@@ -1607,6 +1661,13 @@ export class MonitorHub extends Agent<Env> {
       const tot = accs.reduce((x, a) => x + (Number(a.floating) || 0), 0);
       const per = accs.map((a) => `${a.name}: ${money(Number(a.floating) || 0)}`).slice(0, 5).join(", ");
       return { text: `Kul floating: ${money(tot)}.` + (accs.length > 1 ? ` (${per})` : "") };
+    }
+    // v48: Balance / equity
+    if (word("balance", "equity", "baylens", "ikvity", "पूंजी", "बैलेंस")) {
+      const accs = this.accountRows().map((r) => this.accountView(r));
+      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
+      const n = (v: unknown) => Math.round(Number(v) * 100) / 100 || 0;
+      return { text: accs.slice(0, 5).map((a) => `${a.name}: balance ${n(a.balance)}, equity ${n(a.equity)} ${a.currency || ""}`.trim()).join(". ") + "." };
     }
     // Account status / sehat (saral)
     if (has("health", "sehat", "status", "haalat", "haal", "theek", "kaisa", "kaisi", "chal raha", "chal rahe")) {
@@ -1766,7 +1827,7 @@ export class MonitorHub extends Agent<Env> {
       t.push({ decl: TRADE_TOOL, run: async (a) => this.dataQuery("trade_data", a) });
     }
     if (f("n_notes")) { // text chat = owner ki baatein
-      t.push({ decl: YAAD_RAKHO, run: async (a) => this.ownerNotesAdd(String(a.baat || "")) });
+      t.push({ decl: YAAD_RAKHO, run: async (a) => { const w = this.curWho; return this.ownerNotesAdd((w && w.role !== "malik" ? `${w.name} ne kaha: ` : "") + String(a.baat || "")); } });
       t.push({ decl: YAAD_DEKHO, run: async () => ({ baatein: this.ownerNotesGet() }) });
       t.push({ decl: YAAD_HATAO, run: async () => this.ownerNotesClear() });
     }
@@ -2292,7 +2353,9 @@ export class MonitorHub extends Agent<Env> {
       if (docText.length > 60000) break;
       docText += `\n\n### ${d.name}\n${String(d.text).slice(0, 60000 - docText.length)}`;
     }
+    const whoLine = this.curWho ? `\n## Abhi kaun bol raha hai\nAwaaz se pehchaana: ${this.curWho.name}${this.curWho.role ? ` (${this.curWho.role})` : ""}. Inhe naam se sambodhit kar sakti ho; inke liye yaad rakhi baat inhi ki hai.` : "";
     return [
+      whoLine,
       "Tumhara naam Naina hai — trader ke MT5 accounts, EA aur bots par nazar rakhne wali sahayika. Apne liye stri-ling bolo (jaise 'main dekh rahi hoon'). Parichay poochha jaaye to apne baare mein batao: 'Main Naina hoon, aapki account assistant — aapke trade ki aankh. Main aapke trading data ka analysis, report aur alert deti hoon.'",
       "KISI AGENCY/COMPANY KA NAAM MAT LO: 'N.A. Agency' ya kisi bhi company/agency/service ka naam kabhi khud mat bolo. Sirf apne baare mein baat karo — tum kya karti ho aur kya nahi. Feature, data ya kisi aur baat ke liye kisi ko 'sampark karein' kehna ho to bina naam liye kaho 'jinhone aapko yeh app diya unse baat kar lijiye.'",
       `BHASHA (sabse zaroori): is jawab ki bhasha ${L.name} (${L.native}) hai. Poora jawab SIRF ${L.name} mein do, ${L.name} ki apni lipi mein. Kisi doosri bhasha ke vakya ya aadhe vakya bilkul mat milao — chahe user ne pehle kisi aur bhasha mein baat ki ho. Sirf trading ke shabd (Buy, Sell, lot, floating, EA, magic number, set file, MT5) English mein reh sakte hain.`,

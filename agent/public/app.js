@@ -26,6 +26,8 @@ const S = {
 function safe(fn) { try { return fn(); } catch { return null; } }
 /** Admin ne yeh feature diya hai? (admin panel ke tick — server bhi isi hisaab se chalta hai) */
 function F(k) { return !S.features || S.features[k] !== false; }
+/** Default-band features (admin ne tick lagaya ho tabhi) — server ka jawab aane se pehle bhi band */
+function Fon(k) { return !!(S.features && S.features[k] === true); }
 /** Tick ke hisaab se app ke hisse dikhao / chhupao. changed = tick abhi badle (khula Gemini judaav naye tools ke saath dobara) */
 function applyFeatures(changed) {
   const tabOk = { live: F("live"), alerts: F("alertlist"), report: F("report") || F("r_broker") || F("r_setdiff"), chat: F("n_text") || F("n_voice") };
@@ -422,6 +424,7 @@ const LIVE = { s: null, failUntil: 0, draft: null, timer: null, raf: 0, lastOpen
 const LIVE_IDLE_MS = 10000;
 function liveAvailable() {
   if (!F("n_voice")) return false;
+  if (Fon("n_autovoice")) return false; // Auto voice: awaaz Naina ke apne dimaag se (Whisper -> local jawab -> zaroorat par Gemini-text) — Live nahi
   if (!(S.ai && S.ai.gemini) || S.mode !== "voice" || Date.now() < LIVE.failUntil || Date.now() < GEM.failUntil) return false;
   if (isAndroid) return typeof bridge.setLive === "function"; // purane APK mein nahi — tab purana tareeqa
   return S.voiceUnlocked && !!(window.AudioContext || window.webkitAudioContext);
@@ -767,6 +770,40 @@ function liveClose(s, reason) {
     else setListenUi(LS.running ? "idle" : "off");
     if (reason === "error" || reason === "closed") toast('Baat ka judaav toot gaya — "Naina" bolkar phir shuru karo');
   }
+}
+// ---------- v48 Auto voice: poori baat (WAV) se pehchaan — kaun bola, awaaz-lock, chehra ----------
+async function autoVoiceWho(b64, wake) {
+  if (wake && F("n_faceid")) faceMaybeGlance("start"); // baat shuru: camera se ek jhalak
+  let who = null;
+  try {
+    if (F("n_voiceid") && SPK.ready && SPK.list.length && window.VoiceID) {
+      const x = pcmB64ToF32(wavB64ToPcmB64(b64));
+      const e = x && x.length >= 12800 ? await window.VoiceID.embed(x) : null; // 0.8 sec se chhoti baat -> pichhla bolne wala
+      if (e) {
+        let best = null, score = -1;
+        for (const p of SPK.list) { const c = window.VoiceID.cos(e, p.e); if (c > score) { score = c; best = p; } }
+        const c = spkContinuity();
+        if (best && score >= SPK_MATCH) who = best;
+        else if (best && score >= SPK_NEAR && c.who === best) who = best; // pakka nahi, par abhi-abhi yahi bol rahe the
+      } else who = spkContinuity().who;
+    }
+    const fw = faceCurrentWho(); if (fw) who = fw; // camera ne abhi pehchaana -> chehre ko maano
+  } catch { /* pehchaan na ho to anjaan */ }
+  const now = Date.now(), prev = SPK.cur ? SPK.cur.who : null;
+  if (who) SPK.cur = { who, ts: now };
+  if (who && who !== prev) faceMaybeGlance("change");
+  const allow = !spkLockActive() || spkAllowed(who);
+  if (allow && who && who.role === "mehmaan") SPK.allow.set(who.id, now + SPK_GUEST_MS); // baat chalti rahe to ijazat aage badhe
+  return { who, allow };
+}
+/** Purane raaste (Whisper) se awaaz bhejna. Auto voice mein pehle pehchaan + lock; mana ho to onDeny */
+function sendVoice(b64, wake, onDeny) {
+  if (!Fon("n_autovoice")) return sendWs({ t: "voice", audio: b64, wake: !!wake });
+  autoVoiceWho(b64, wake).then((r) => {
+    if (!r.allow) { if (onDeny) onDeny(); return; } // awaaz-lock: anjaan / bina ijazat -> chup
+    sendWs({ t: "voice", audio: b64, wake: !!wake, who: r.who ? { name: r.who.name, role: r.who.role } : null });
+  });
+  return S.connected;
 }
 /** Seedhi baat shuru: pehli awaaz (naam wali baat) ke saath */
 function liveBegin(initial, onFail) {
@@ -1299,7 +1336,7 @@ function noteForget() {
 function speak(text, bcp47 = "en-IN", force = false) {
   const clean = String(text).replace(/```[\s\S]*?```/g, " ").replace(/[*#|_`>]/g, " ").trim();
   if (!clean || (S.mode !== "voice" && !force)) return;
-  if (S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) {
+  if (!Fon("n_autovoice") && S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) { // Auto voice: bolna bhi phone ki apni awaaz se (Gemini TTS nahi)
     GEM.busy++;
     GEM.queue = GEM.queue.then(async () => {
       await liveQuiet(); // seedhi baat mein Naina bol rahi ho to uske baad
@@ -1700,7 +1737,7 @@ function stopRec() {
   if (samples < r.rate * 0.6) { toast("Bahut chhoti recording — mic dabakar bolo, phir dobara dabao"); return; }
   const wav = toWav16k(r.chunks, r.rate);
   let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
-  if (sendWs({ t: "voice", audio: btoa(bin) })) toast("Sun liya, samajh rahi hoon…");
+  if (sendVoice(btoa(bin), false, () => toast("Awaaz-lock: yeh awaaz pehchaani nahi gayi"))) toast("Sun liya, samajh rahi hoon…");
 }
 $("micBtn").onclick = async () => {
   if (recState) { stopRec(); return; }
@@ -1756,7 +1793,7 @@ window.onAndroidUtterance = (b64, wake) => {
     liveBegin([wavB64ToPcmB64(b64)], () => { safe(() => bridge.liveFallback(true)); sendWs({ t: "voice", audio: b64, wake: true }); });
     return;
   }
-  sendWs({ t: "voice", audio: b64, wake: !!wake });
+  sendVoice(b64, wake, () => safe(() => bridge.replyDone()));
 };
 function listenReplyDone() {
   if (isAndroid) { safe(() => bridge.replyDone()); return; }
@@ -1881,7 +1918,7 @@ function onFrame(f) {
     const wav = toWav16k(frames, rate);
     let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
     LS.awaiting = true; LS.awaitingSince = Date.now();
-    sendWs({ t: "voice", audio: btoa(bin), wake });
+    sendVoice(btoa(bin), wake, () => { LS.awaiting = false; });
   };
   if (LS.convo) { send(false); return; }
   // Naam suna: Gemini Live mile to seedhi baat (naam wali baat + uske baad ki awaaz ek saath), warna purana tareeqa

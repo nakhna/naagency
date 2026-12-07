@@ -1,5 +1,22 @@
 # Naina — Changelog
 
+## Version 48 — 2026-12-07 (Stage 2: awaaz bhi Naina ke apne dimaag se)
+- **Naya option (admin): "Auto voice"** (n_autovoice) — **default BAND**, sirf jis client par tick lagao. Chalu ho to awaaz ka poora raasta Naina ka apna: **Whisper (Cloudflare) se sunna → Naina ka dimaag (local jawab) → zaroorat ho tabhi Gemini-text → phone ki apni awaaz se bolna**. Gemini Live aur Gemini ki awaaz (TTS) is client par nahi lagte — RPD/kharch kaafi kam
+  - Misal: client bola "Naina, aaj ka profit" → Naina khud ginti karke phone ki awaaz mein bolti hai; Gemini ko call hi nahi
+  - Farq: awaaz phone ki (Live jaisi natural nahi). Band rakho to sab pehle jaisa (Gemini Live)
+- **Sunne ki galti sudhaar (vocab snap)** — Auto mode (n_auto) ke saath, awaaz wale sawal par:
+  - Whisper ko pehle se client ke **apne pair + EA naam** bataye jaate hain (sunne mein galti kam)
+  - Galat suna shabd client ke apne pair par sudhrta hai: "GBP UST" / "g b p u s d" → GBPUSD; "gold/sona" → XAUUSD; "silver/chandi" → XAGUSD (sirf jo pair client trade karta hai)
+  - EUR↔GBP ulat-pulat: client sirf GBPUSD trade karta ho aur suna "EURUSD" → GBPUSD maana jaata hai
+  - Kuch sudhra ho to jawab ke shuru mein **"Maine GBPUSD samjha."** — galat ho to client turant dobara bol sake (rukta nahi)
+- **Naina ka dimaag — naye local sawal (bina Gemini):**
+  - Din/pair/EA ke saath: "kal ka profit", "GBPUSD ka aaj profit", "PPLE ki kal kitni trade", "kal sabse achha EA"
+  - "Abhi kitni trade khuli hain" (pair ke saath bhi), "balance / equity batao"
+  - Hafta/mahina/tareekh wale sawal jaan-boojhkar Gemini (tool) par — wahan sahi daayra
+  - **Sudhaar:** pehle "kal ka profit" poochhne par bhi aaj ka bata deti thi — ab sahi din
+- **Pehchaan Auto voice mein bhi:** har baat se awaaz pehchaan (Awaaz se pehchaan) + chehra (camera) — **awaaz-lock** pehle jaisa (anjaan/bina ijazat awaaz par chup). Naina ko pata hota hai kaun bol raha hai (naam se baat); mehmaan ne "yaad rakhna" kaha to "<naam> ne kaha: ..." ke saath note
+- Badla: server (vocab.ts naya, voice() mein Whisper hint + snap + who, localAnswer filters/intents, VERSION 48), registry (n_autovoice + DEFAULT_OFF), app.js (Fon, liveAvailable gate, speak gate, autoVoiceWho/sendVoice; asset v46). Reporter/APK waise hi
+
 ## Version 47 — 2026-12-07 (Naina Gemini se seekhti hai — khud smart hoti jaati hai)
 - **Naya:** jab koi sawal Gemini ko jaata hai aur uska jawab **sthir** hota hai (koi number/date/"aaj" nahi — jaise "cycle kya hai", "ye EA kaise kaam karta hai", app ki madad), Naina us **sawal→jawab ko seekh leti hai**. Agli baar **milta-julta sawal** aaye to **khud jawab** deti hai, Gemini nahi
 - Jaise-jaise log poochhte jaate hain, Naina **zyada sawal khud** sambhalti hai — Gemini (RPD/kharch) ghatta jaata hai
