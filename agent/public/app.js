@@ -798,7 +798,7 @@ async function autoVoiceWho(b64, wake) {
 }
 /** Purane raaste (Whisper) se awaaz bhejna. Auto voice mein pehle pehchaan + lock; mana ho to onDeny */
 function sendVoice(b64, wake, onDeny) {
-  if (!Fon("n_autovoice")) return sendWs({ t: "voice", audio: b64, wake: !!wake });
+  if (!Fon("n_autovoice") && S.ai && S.ai.gemini) return sendWs({ t: "voice", audio: b64, wake: !!wake }); // v49: Gemini band ho tab bhi pehchaan + awaaz-lock
   autoVoiceWho(b64, wake).then((r) => {
     if (!r.allow) { if (onDeny) onDeny(); return; } // awaaz-lock: anjaan / bina ijazat -> chup
     sendWs({ t: "voice", audio: b64, wake: !!wake, who: r.who ? { name: r.who.name, role: r.who.role } : null });

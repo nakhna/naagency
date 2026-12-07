@@ -38,6 +38,7 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "n_notes", group: "Naina", label: "Baatein yaad rakhna (har insaan ki apni; 1 hafte baad apne aap mit)" },
   { key: "k_allnews", group: "Naina", label: "Saari news (economics, GDP, Indian business) — ek baar laakar, har baar nayi" },
   { key: "n_auto", group: "Naina", label: "Auto mode — Naina ka apna dimaag (aam sawal bina Gemini; default chalu)" },
+  { key: "n_gemini", group: "Naina", label: "Gemini istemaal — band karo to is client ka koi kaam Gemini tak nahi jaata (sirf Naina ka apna dimaag + phone ki awaaz; default chalu)" },
   { key: "n_autovoice", group: "Naina", label: "Auto voice — awaaz bhi Naina ke apne dimaag se (phone ki awaaz; Gemini Live nahi; default band)" },
   { key: "n_morning", group: "Naina", label: "Subah ki baat (din mein pehli baar app khulne par)" },
   { key: "k_brief", group: "Khabrein", label: "Subah ki headlines" },

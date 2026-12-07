@@ -1,5 +1,23 @@
 # Naina — Changelog
 
+## Version 49 — 2026-12-07 (Naina khud hafta/mahina/tareekh samjhe + "Gemini istemaal" option)
+- **Naya: Naina din-daayra khud samajhti hai** (bina Gemini). Misal (aaj 7 Dec, Somvaar):
+  - "is hafte" → Somvaar se aaj tak · "pichhle hafte" → 30 Nov – 6 Dec
+  - "is mahine" → 1 Dec se aaj · "pichhle mahine" → 1 – 30 Nov
+  - "5 December" / "December 5" / "5 tareekh" → wahi din (aage ki tareekh ho to pichhle mahine/saal ki)
+  - "pichhle 3 din" / "pichhle 2 hafte" / "pichhle 2 mahine", "is saal"; Hindi lipi mein bhi (इस हफ्ते, पिछले महीने)
+  - Profit, trade ginti, sabse achha/bura EA — sab in daayron ke saath, pair/EA filter ke saath bhi ("pichhle hafte GBPUSD ka profit")
+  - Jawab mein daayra bolti hai: "Pichhle hafte (30 Nov – 6 Dec) kul P&L: ..."
+  - Data sirf pichhle 45 din ka rehta hai — usse purana poochha to saaf bata deti hai (andaaza nahi)
+  - Na samajh aaye ("1 se 5 December tak") to pehle jaisa Gemini (ya Gemini band ho to mana)
+- **Naya option (admin): "Gemini istemaal"** (n_gemini) — **default chalu** (sab pehle jaisa). Kisi client par **band** karo to uska **koi bhi kaam Gemini tak nahi jaata:**
+  - Sawal: sirf Naina ka apna dimaag. Samajh na aaye to: "Ye sawal main abhi nahi samajh paayi — aap profit, trades, floating, balance, khuli trades ya account ka haal poochh sakte hain..."
+  - Awaaz: apne aap Whisper → Naina → phone ki awaaz (Gemini Live/Gemini awaaz nahi); awaaz-lock aur pehchaan chalti rahti hai
+  - Band ho jaate hain: khule sawal, .set file banana/jaanch, strategy files par sawal, khabar dhundhna, breaking-news chhaanta, AI wala subah ka saar (data wala saar milta hai), Gemini Live; "yaad rakhna" bhi (woh Gemini tool se chalta tha)
+  - Chalte rahte hain: data ke sawal (upar ke saare daayron ke saath), seekhi baatein, store ki khabrein, alerts, margin chetavni, news alert, pehchaan
+- Sudhaar: Hindi lipi ke shabd (maatra wale, jaise सोना, परसों) ab Naina ke dimaag mein sahi pakde jaate hain
+- Badla: server (dates.ts naya, localAnswer daayra, gemOn/autoOn, VERSION 49), registry (n_gemini), app.js (Gemini band ho tab bhi awaaz-lock; asset v47). Reporter/APK waise hi
+
 ## Version 48 — 2026-12-07 (Stage 2: awaaz bhi Naina ke apne dimaag se)
 - **Naya option (admin): "Auto voice"** (n_autovoice) — **default BAND**, sirf jis client par tick lagao. Chalu ho to awaaz ka poora raasta Naina ka apna: **Whisper (Cloudflare) se sunna → Naina ka dimaag (local jawab) → zaroorat ho tabhi Gemini-text → phone ki apni awaaz se bolna**. Gemini Live aur Gemini ki awaaz (TTS) is client par nahi lagte — RPD/kharch kaafi kam
   - Misal: client bola "Naina, aaj ka profit" → Naina khud ginti karke phone ki awaaz mein bolti hai; Gemini ko call hi nahi

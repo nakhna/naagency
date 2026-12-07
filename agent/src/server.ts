@@ -14,6 +14,7 @@ import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normaliz
 import { Registry, FEATURES, fullFeatures } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
+import { parseRange } from "./dates";
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 import {
   stopoutDistances, soNextStage, healthScore, eaBaselines, eaCheck, settingsDiff, currencyOfTitle, symbolCurrencies, slipPoints,
@@ -21,7 +22,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 48;
+const VERSION = 49;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -357,7 +358,11 @@ export class MonitorHub extends Agent<Env> {
   /** Feature chalu hai? (tick laga ho; purane / bina admin wale hub mein sab chalu) */
   private feat(k: string): boolean { return this.plan().features[k] !== false; }
   /** Is client ki apni Gemini key (admin ne di ho) — warna owner ki default key */
-  private gkey(): string { return this.plan().gkey || this.env.GEMINI_API_KEY || ""; }
+  private gkey(): string { if (!this.gemOn()) return ""; return this.plan().gkey || this.env.GEMINI_API_KEY || ""; }
+  /** v49: admin ne "Gemini istemaal" band kiya ho to is client ka koi kaam Gemini tak nahi jaata */
+  private gemOn(): boolean { return this.plan().features.n_gemini !== false; }
+  /** Naina ka apna dimaag chale? (Auto mode chalu, ya Gemini band — tab to sirf yahi) */
+  private autoOn(): boolean { return this.plan().features.n_auto !== false || !this.gemOn(); }
   /** askAi/geminiJson ke liye env jisme is client ki apni key lagi ho */
   private aiEnv(): Env { return { ...this.env, GEMINI_API_KEY: this.gkey() } as Env; }
 
@@ -833,7 +838,7 @@ export class MonitorHub extends Agent<Env> {
       days: f("report") ? days.map((d) => d.day) : [],
       docs: f("h_docs") ? docs : [],
       chat: f("n_text") || f("n_voice") ? chat.reverse() : [],
-      ai: { gemini: !!this.env.GEMINI_API_KEY, workers: !!this.env.AI },
+      ai: { gemini: !!this.gkey(), workers: !!this.env.AI }, // v49: client ki apni key bhi; Gemini band ho to false (app Live/Gemini-awaaz nahi chalata)
       chatLang: this.langState().locked,
       news: f("k_breaking") || f("k_calendar") ? this.newsToday().items.filter((n) => n.topic === "data" ? f("k_calendar") : f("k_breaking")) : [], // aaj beech mein aayi khabrein
       voices: f("n_voiceid") ? this.voices() : [], // pehchaani awaazein (malik / mehmaan)
@@ -1399,7 +1404,7 @@ export class MonitorHub extends Agent<Env> {
       this.all({ t: "chat", role: "assistant", text: a, model, lang, live: true, ts });
     }
     // Awaaz se .set file maangi: file pehle ki tarah chat mein likh kar do (awaaz mein file nahi padhi jaati)
-    if (user && SETFILE_RE.test(user) && this.feat("h_setfile")) await this.setFileFromVoice(user);
+    if (user && SETFILE_RE.test(user) && this.feat("h_setfile") && this.gemOn()) await this.setFileFromVoice(user);
   }
 
   private async setFileFromVoice(question: string) {
@@ -1480,7 +1485,7 @@ export class MonitorHub extends Agent<Env> {
     try {
       type WOut = { text?: string; transcription_info?: { language?: string; language_probability?: number } };
       const base = { audio: audioB64, task: "transcribe", vad_filter: true };
-      const auto = this.plan().features.n_auto !== false;
+      const auto = this.autoOn();
       let out: WOut;
       // v48: Whisper ko client ke apne pair/EA naam pehle se bata do (sunne mein galti kam); dikkat ho to bina hint
       try { out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", auto ? { ...base, initial_prompt: this.vocabHint() } : base)) as WOut; }
@@ -1515,7 +1520,7 @@ export class MonitorHub extends Agent<Env> {
     }
     // v48: sune shabd client ke apne pair ke hisaab se sudhaaro (GBP UST -> GBPUSD); badla ho to jawab mein "Maine ... samjha"
     let said = rest, confirm = "";
-    if (this.plan().features.n_auto !== false) {
+    if (this.autoOn()) {
       try { const sn = snapText(rest, this.vocab().syms); said = sn.text; if (sn.fixed.length) confirm = `Maine ${sn.fixed.join(", ")} samjha. `; } catch { /* sudhaar na ho to jaisa suna */ }
     }
     this.curWho = who;
@@ -1568,6 +1573,14 @@ export class MonitorHub extends Agent<Env> {
       return;
     }
 
+    if (!this.gemOn()) { // v49: Gemini band — Naina samajh na paayi to seedha bata do (Gemini/kisi AI ko nahi bhejte)
+      const ts = Date.now();
+      const msg = confirm + "Ye sawal main abhi nahi samajh paayi — aap profit, trades, floating, balance, khuli trades ya account ka haal poochh sakte hain (aaj, kal, is hafte, pichhle mahine, 5 December jaise).";
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${msg}, 'Naina', ${d.lang})`;
+      this.all({ t: "chat", role: "assistant", text: msg, model: "Naina", lang: d.lang, speak: true, ts });
+      this.all({ t: "thinking", on: false });
+      return;
+    }
     this.all({ t: "thinking", on: true });
     try {
       const system = this.buildSystemPrompt(d.lang);
@@ -1593,8 +1606,8 @@ export class MonitorHub extends Agent<Env> {
     try { return await this.localAnswerInner(text); } catch { return null; } // koi bhi dikkat -> chup se Gemini par
   }
   private async localAnswerInner(text: string): Promise<{ text: string } | null> {
-    if (this.plan().features.n_auto === false) return null; // admin ne auto mode band kiya ho to Gemini
-    const q = " " + String(text || "").toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " ";
+    if (!this.autoOn()) return null; // admin ne auto mode band kiya ho (aur Gemini chalu) to Gemini
+    const q = " " + String(text || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " "; // v49: \p{M} = Hindi ki maatra bhi rahe
     if (q.trim().length < 2 || q.length > 160) return null; // khaali ya lambi/khuli baat -> Gemini
     const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " ") || q.includes(" " + x) || q.includes(x + " "));
     const money = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(round2(n)) + " dollar";
@@ -1608,35 +1621,40 @@ export class MonitorHub extends Agent<Env> {
       if (!items.length) return { text: "Abhi koi nayi khabar nahi hai." };
       return { text: "Taaza khabrein: " + items.map((i) => i.title).join(" | ") };
     }
-    // v48: sawal se din / pair / EA nikaalo (kal ka GBPUSD profit). Hafte/mahine/tareekh -> Gemini (tool se sahi daayra)
+    // v48/v49: sawal se din-daayra / pair / EA nikaalo — "kal", "is hafte", "pichhle mahine", "5 December", "pichhle 3 din" sab Naina khud samajhti hai
     const word = (...w: string[]) => w.some((x) => q.includes(" " + x + " ")); // poora shabd hi (kaise/kalpana jaise na mile)
-    const wide = word("hafte", "hafta", "week", "mahine", "mahina", "month", "saal", "year", "pichhle", "last") || /\d/.test(q);
-    const day = word("parson", "परसों") ? "parson" : word("kal", "yesterday", "कल") ? "kal" : "aaj";
-    const dayName = day === "kal" ? "Kal" : day === "parson" ? "Parson" : "Aaj";
+    const today = this.dayOf(Math.floor(Date.now() / 1000), this.settings());
+    const pr = parseRange(q, today);
+    const wide = pr === "bad"; // samay ki baat hai par samajh nahi aayi ("1 se 5 tak") -> Gemini (ya Gemini band ho to mana)
+    const rg = pr && pr !== "bad" ? pr : { from: today, to: today, label: "Aaj", today: true };
+    let keepNote = "";
+    const oldest = (() => { const d = new Date(today + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 44); return d.toISOString().slice(0, 10); })();
+    if (rg.from < oldest) { keepNote = " (Mere paas sirf pichhle 45 din ka data rehta hai — utna hi gina.)"; if (rg.to < oldest) return { text: "Itne purane din ka data mere paas nahi hai — main sirf pichhle 45 din ka data rakhti hoon." }; rg.from = oldest; }
+    const day = rg.from, dayName = rg.label;
     const vo = this.vocab();
     let pair = vo.syms.find((x) => q.includes(" " + x.toLowerCase() + " ")) || "";
     if (!pair && has("gold", "sona", "सोना")) pair = "gold"; else if (!pair && has("silver", "chandi", "चांदी")) pair = "silver";
     const eaName = vo.eas.find((x) => { const n = this.learnNorm(x); return n.trim().length >= 3 && q.includes(n); }) || "";
-    const flt: Record<string, unknown> = { from: day, ...(pair ? { pair } : {}), ...(eaName ? { ea: eaName } : {}) };
+    const flt: Record<string, unknown> = { from: rg.from, to: rg.to, ...(pair ? { pair } : {}), ...(eaName ? { ea: eaName } : {}) };
     const tag = [pair ? (pair === "gold" ? "Gold" : pair === "silver" ? "Silver" : pair) : "", eaName ? eaName + " EA" : ""].filter(Boolean).join(", ");
     const tagS = tag ? ` (${tag})` : "";
 
     // Sabse achha / bura EA (aaj / kal)
     if (has("ea", "strategy") && has("achha", "accha", "best", "badhiya", "top", "sabse", "bura", "kharab", "worst", "ghatiya")) {
       if (wide) return null;
-      const r = this.dataQuery("trade_data", { from: day, ...(pair ? { pair } : {}) }) as { eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
+      const r = this.dataQuery("trade_data", { from: rg.from, to: rg.to, ...(pair ? { pair } : {}) }) as { eaWise?: Array<{ k: string; pnl: number; jeet: number; haar: number; band: number }>; error?: string };
       const ea = (r.eaWise || []).filter((e) => e.band > 0).sort((a, b) => b.pnl - a.pnl);
-      if (!ea.length) return { text: `${dayName} kisi EA ki band trade nahi — koi natija nahi.` };
+      if (!ea.length) return { text: `${dayName} kisi EA ki band trade nahi — koi natija nahi.${keepNote}` };
       const best = ea[0], worst = ea[ea.length - 1];
       if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `${dayName} sabse kam: ${worst.k} (${money(worst.pnl)}, ${worst.jeet} jeet ${worst.haar} haar).` };
-      return { text: `${dayName} sabse achha: ${best.k} (${money(best.pnl)}, ${best.jeet} jeet ${best.haar} haar).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") };
+      return { text: `${dayName} sabse achha: ${best.k} (${money(best.pnl)}, ${best.jeet} jeet ${best.haar} haar).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") + keepNote };
     }
     // Aaj ka profit / P&L
     if (has("profit", "munafa", "faida", "pnl", "p n l", "kamaya", "kamai", "nuksan", "nuksaan", "loss", "ghata")) {
       if (wide) return null;
       const r = this.dataQuery("trade_data", flt) as { kulPnl?: number; khuli?: number; band?: number; error?: string };
       if (r.error) return null;
-      return { text: `${dayName}${day === "aaj" ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.` };
+      return { text: `${dayName}${rg.today ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl || 0)}. ${r.band || 0} trade band, ${r.khuli || 0} khuli.${keepNote}` };
     }
     // v48: Abhi khuli trades (positions) — "abhi kitni trade khuli hain"
     if (has("trade", "trades", "sauda", "saude", "position", "positions") && word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe")) {
@@ -1652,7 +1670,7 @@ export class MonitorHub extends Agent<Env> {
       if (wide) return null;
       const r = this.dataQuery("trade_data", flt) as { khuli?: number; band?: number; error?: string };
       if (r.error) return null;
-      return { text: `${dayName}${tagS} ${r.khuli || 0} trade khuli aur ${r.band || 0} band hui.` };
+      return { text: `${dayName}${tagS} ${r.khuli || 0} trade khuli aur ${r.band || 0} band hui.${keepNote}` };
     }
     // Floating
     if (has("float", "floating")) {
@@ -1681,7 +1699,7 @@ export class MonitorHub extends Agent<Env> {
       return { text: parts.join(". ") };
     }
     // Pehle Gemini se seekhi hui sthir baat (milta-julta sawal) — to khud jawab
-    const learned = this.learnedFind(q);
+    const learned = this.learnedFind(this.learnNorm(text)); // seekhte waqt jaisa hi saaf kiya sawal
     if (learned) return { text: learned };
     return null; // samajh na aaya -> Gemini
   }
@@ -2226,7 +2244,7 @@ export class MonitorHub extends Agent<Env> {
       return `Subah ki baat. Pichhle 12 ghante mein ${tradesIn} trade khuli, ${tradesOut} band hui. ${t ? t + "." : "Abhi koi account nahi."}${news.length ? ` Aaj ki badi news: ${news.join(", ")}.` : ""}`;
     };
     const L = LANGS[this.langState().locked] || LANGS[DEFAULT_LANG];
-    if (!this.gkey() && !this.env.AI) return { text: fallback(), ts: now, lang: "hi-IN" };
+    if (!this.gemOn() || (!this.gkey() && !this.env.AI)) return { text: fallback(), ts: now, lang: "hi-IN" }; // v49: Gemini band = seedha data wali baat
     const system = [
       `Tum Naina ho. User ne aaj pehli baar app khola hai. Neeche ke data se "subah ki baat" bolo: 3 se 6 chhote vakya, poora ${L.name} (${L.native}) mein, ${L.name} ki apni lipi mein.`,
       "Kram: pichhle 12 ghante mein kya hua (band cycles aur munafa/nuksaan), abhi kya chal raha hai (chal rahi cycles, floating, koi khatra jaise kam sehat ya stop-out paas), aaj ki badi news ka samay.",
