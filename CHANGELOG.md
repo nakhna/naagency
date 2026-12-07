@@ -5,12 +5,12 @@
   - Pehle **neeche tak padhna** padta hai, tab tick ("Maine padh li hain aur sehmat hoon") lagta hai, tab "Main sehmat hoon — aage badhein" button chalu hota hai
   - "Sehmat nahi" dabaya to app wahin rukti hai ("sehmat hue bina app istemaal nahi ho sakti")
   - Niyam load na hon (internet nahi) to bina padhe aage nahi — "Phir koshish karein" button
-- **Naya version = dobara sehmati:** niyam badle to TERMS_V badhao — sab client ko agli baar app khulte hi phir screen
+- **Ek baar sehmati kaafi:** ek baar "I Agree" kar diya to dobara kabhi nahi poochhti — niyam badlein tab bhi nahi (naya matter Settings ke link par dikhta hai; T&C mein likha hai ki app istemaal karte rehna = naye niyam maanna). Sirf naye device / app ka data saaf hone par us device par ek baar
 - **Saboot:** har sehmati server par record (kis version par, kab, phone/windows) — client ke hub mein "terms_log" (aakhri 200)
 - Settings mein "Niyam aur Shartein padhiye" link + kab sehmati di thi; poore niyam /terms.html par bhi khulte hain
 - **Poori T&C screen English mein** (matter, tick, buttons "I Agree — Continue" / "I Do Not Agree", Settings ka link)
 - Niyam ka matter (draft, Version 1, English): app kya hai, sirf padhti hai (trade nahi karti), financial advice nahi, jawab/alert ki guarantee nahi, kaun sa data aur kyun (photo save nahi), mic/camera, user ki zimmedari, nuksaan ki zimmedari ki seema, seva badal sakti hai, niyam badalna. Koi company/agency ka naam nahi
-- Badla: public/terms.html (naya), index.html (screen + link, asset v48), app.css, app.js (TERMS_V gate), server (terms_ok record, VERSION 50). Reporter/APK waise hi (APK app ko server se hi kholta hai, isliye screen naye APK ke bina bhi aayegi)
+- Badla: public/terms.html (naya), index.html (screen + link, asset v48), app.css, app.js (ek-baar sehmati gate), server (terms_ok record, VERSION 50). Reporter/APK waise hi (APK app ko server se hi kholta hai, isliye screen naye APK ke bina bhi aayegi)
 
 ## Version 49 — 2026-12-07 (Naina khud hafta/mahina/tareekh samjhe + "Gemini istemaal" option)
 - **Naya: Naina din-daayra khud samajhti hai** (bina Gemini). Misal (aaj 7 Dec, Somvaar):

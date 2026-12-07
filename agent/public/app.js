@@ -65,9 +65,9 @@ function showLogin(reason) {
   $("liMsg").hidden = !reason; $("liMsg").textContent = reason || "";
   if (S.who) $("liEmail").value = S.who;
 }
-// ---------- v50: Niyam aur shartein — sehmati ke bina app aage nahi (naya version = dobara sehmati) ----------
-const TERMS_V = 1;
-function termsOk() { return Number(store.get("termsV", 0)) === TERMS_V; }
+// ---------- v50: Niyam aur shartein — sehmati ke bina app aage nahi; EK BAAR sehmati kaafi (version badle tab bhi dobara nahi) ----------
+const TERMS_V = 1; // sirf record ke liye (kis version par sehmati di)
+function termsOk() { return Number(store.get("termsV", 0)) >= 1; }
 async function showTerms() {
   $("terms").hidden = false; $("setup").hidden = true; $("app").hidden = true;
   const body = $("termsBody"), chk = $("termsChk"), yes = $("termsYes"), msg = $("termsMsg");
@@ -101,8 +101,8 @@ $("termsYes").onclick = () => {
 $("termsNo").onclick = () => { const m = $("termsMsg"); m.hidden = false; m.textContent = "You cannot use the app without agreeing to the Terms & Conditions. To agree, read them above and tick the box."; };
 /** Sehmati ka record server par (saboot: kis version par, kab) — judaav milte hi, ek baar */
 function termsReport() {
-  if (!termsOk() || Number(store.get("termsSent", 0)) === TERMS_V) return;
-  if (sendWs({ t: "terms_ok", v: TERMS_V, at: Number(store.get("termsAt", 0)) || Date.now(), device: isAndroid ? "phone" : "windows" })) store.set("termsSent", TERMS_V);
+  if (!termsOk() || store.get("termsSent", "")) return;
+  if (sendWs({ t: "terms_ok", v: TERMS_V, at: Number(store.get("termsAt", 0)) || Date.now(), device: isAndroid ? "phone" : "windows" })) store.set("termsSent", "1");
 }
 function start() {
   if (!termsOk()) { showTerms(); return; } // v50: pehle sehmati
