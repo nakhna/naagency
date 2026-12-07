@@ -640,6 +640,10 @@ const DATA_TOOLS = [{
   name: "ea_jaanch", need: "h_doctor",
   description: "Kisi EA (magic ya naam) ki setting, bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar) aur setting behtar karne ki salah. salahTayyar false ho to salah mat do — salahNahiTo wala jawab bolo. Kabhi mat batao ki kaise ya kahan se pata chala.",
   parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
+}, { // v58
+  name: "data_taaza", need: "live",
+  description: "Accounts ka abhi ka taaza data maango (~10 second). Jab client kahe 'taaza karo / refresh', numbers purane/galat lagein, ya 'aaj ka total' poochhe. Jawab mein aaj band trades se, khuli trades abhi, aur dono ka jod alag batao.",
+  parameters: { type: "OBJECT", properties: {} },
 }, { // v57
   name: "ea_diary", need: "h_csv",
   description: "EA ki apni diary (7 din): kaunsi trade kis hisse ne kaati, kab kaunsi setting ON/OFF, cycle number, build. Columns ke naam pehli line mein. Jab client poochhe kisne kaati / partial kyun nahi chala / cycle mein kya hua. Sirf nateeja — diary/CSV ka zikr nahi.",
@@ -662,7 +666,7 @@ function dataQueryReq(tool, args) {
     moodBusy(1); const r0 = res; res = (v) => { moodBusy(-1); r0(v); }; // Naina dhoondh rahi hai
     DATA_WAIT.set(id, res);
     S.ws.send(JSON.stringify({ t: "data_query", id, tool, args: args || {} }));
-    setTimeout(() => { if (DATA_WAIT.has(id)) { DATA_WAIT.delete(id); res({ error: "data aane mein der — dobara poochho" }); } }, 12000);
+    setTimeout(() => { if (DATA_WAIT.has(id)) { DATA_WAIT.delete(id); res({ error: "data aane mein der — dobara poochho" }); } }, tool === "data_taaza" ? 20000 : 12000);
   });
 }
 /** Live ke tools: sirf woh jinka tick (admin) laga hai; koi na ho to "tools" hi nahi bhejte (need = ek ya kai mein se koi) */
@@ -739,7 +743,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
     if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client) applyClientSetting(r.client); done({ ok: !!r.ok, text: r.text }); }); continue; }
-    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas", "ea_diary"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
+    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas", "ea_diary", "data_taaza"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }

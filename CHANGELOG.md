@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 58 — 2026-12-07 (Naina khud taaza data maange + aaj ka hisaab saaf)
+- **Naina Reporter se taaza data maangti hai:** sawal aane par data 90 second se purana ho aur VPS ka Reporter juda ho, to Naina usi pal "abhi bhejo" kehti hai aur naya data aane tak (max 10 sec) rukti hai, phir jawab
+  - Naya tool "data taaza karo": client kahe "taaza karo / refresh / hisaab galat lag raha hai" -> Naina har haal mein naya data maangti hai (max ~12 sec) aur har account ka: aaj band trades se, khuli trades abhi, dono ka jod — likh kar aur seedhi baat (awaaz) dono mein
+  - Reporter juda na ho (VPS band / purana Reporter) to saaf batati hai ki ye aakhri mila hua data hai
+- **Aaj ka hisaab do hisson mein:** "aaj kitna munafa hua" -> "band hui trades se −1400, khuli trades abhi +2100 — dono milakar +700". Pehle sirf band trades ka (realized) "kul" bola jaata tha, jisse khuli trades plus mein hone par bhi "−1400" dikhta tha
+- Naina ko pata rehta hai data kitna purana hai (3 minute se purana ho to jawab mein batati hai)
+- App asset v54
+
 ## Version 57 — 2026-12-07 (EA ki apni diary — CSV, Strategy Tester se pakki jaanch) + Reporter v32
 - **Reporter v32 EA ki CSV padhta hai:** MT5 ke `MQL5\Files` (aur 2 tak andar ke folder) ki .csv jo pichhle 7 din mein badli — har baar sirf nayi lines, columns ke naam (pehli line) ke saath. Pehli baar file ke aakhri ~1MB se. Adhoori aakhri line agli baar. UTF-8 aur UTF-16 dono. Ek baar mein kul ~300KB tak; bacha ho to har 10 sec mein agla hissa jab tak poora na pahunche, phir wahi 5 min wala niyam
   - App khulte hi aur MT5 terminal chalu/band hote hi turant bhejna (pehle se tha) — ab CSV ka saara bacha hissa bhi turant
