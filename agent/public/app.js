@@ -203,6 +203,7 @@ function onMsg(m) {
   switch (m.t) {
     case "snapshot":
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
+      safe(() => S.ws.send(JSON.stringify({ t: "dev", av: isAndroid ? 0 : $("voiceSel").options.length }))); // v54
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
       if (isAndroid) safe(() => bridge.setRate && bridge.setRate(voiceRate())); // v52: phone ki awaaz ki raftaar
       { const prevF = JSON.stringify(S.features); S.features = m.features || {}; S.client = m.client || ""; applyFeatures(prevF !== JSON.stringify(S.features)); }
@@ -225,7 +226,7 @@ function onMsg(m) {
     case "news_brief": newsShowBrief(m); break;
     case "news_search": { const r = SEARCH_WAIT.get(m.id); if (r) { SEARCH_WAIT.delete(m.id); r(m.items || []); } break; }
     case "allnews": { const r = ALLNEWS_WAIT.get(m.id); if (r) { ALLNEWS_WAIT.delete(m.id); r(m.items || []); } break; }
-    case "client_setting": if (m.mode === "voice" || m.mode === "notify") setMode(m.mode); break; // v52: Naina ne bolkar is device ka mode badla
+    case "client_setting": applyClientSetting(m); break; // v52/v54: Naina ne bolkar is device ki setting badli
     case "setting_done": { const r = SETTING_WAIT.get(m.id); if (r) { SETTING_WAIT.delete(m.id); r(m); } break; }
     case "data_query": { const r = DATA_WAIT.get(m.id); if (r) { DATA_WAIT.delete(m.id); r(m.result || {}); } break; }
     case "news":
@@ -240,7 +241,15 @@ function onMsg(m) {
       if (was !== !!m.settings.voiceLock) spkLockChanged();
       break;
     }
-    case "voices": if (!SPK.dirty) spkSetList(m.voices || []); break;
+    case "voices":
+      if (Array.isArray(m.removed) && m.removed.length) { // v54: Naina ne bolkar kisi ki awaaz hatai — yahan bhi hatao (bina-save badlaav ho tab bhi)
+        const gone = new Set(m.removed);
+        SPK.list = SPK.list.filter((p) => !gone.has(p.id)); for (const id of gone) SPK.allow.delete(id);
+        if (SPK.cur && SPK.cur.who && gone.has(SPK.cur.who.id)) SPK.cur = null;
+        if (SPK.dirty) { spkSave(true); break; }
+      }
+      if (!SPK.dirty) spkSetList(m.voices || []);
+      break;
     case "docs": S.docs = m.docs; renderDocs(); break;
     case "summary": if (!S.days.includes(m.day)) { S.days.unshift(m.day); renderDays(); } break;
     case "report": if (m.hud) renderHudToday(m.items); else renderReport(m.day, m.items); break;
@@ -357,6 +366,7 @@ function loadVoices() {
   if (saved && list.some((v) => v.name === saved)) $("voiceSel").value = saved;
   const femaleHindi = voicesFor("hi-IN").some((v) => !MALE.test(v.name));
   $("noHindi").hidden = femaleHindi || S.voices.length === 0;
+  if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "dev", av: isAndroid ? 0 : $("voiceSel").options.length })); // v54: server jaane yahan awaaz chun sakte hain ya nahi
 }
 if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; setTimeout(loadVoices, 900); }
 // ---------- Saaf awaaz: Gemini Live (Jarvis wala tareeqa) ----------
@@ -581,11 +591,11 @@ function liveOpen() {
         parameters: { type: "OBJECT", properties: {} },
       }, {
         name: "setting_badlo",
-        description: "Client ki apni setting badlo jab woh saaf kahe (alert chalu/band, floating ki had, dheere/tez bolo, account/EA ka naam, Meeting mode). Jo 'text' mile WAHI bolo — usme kya badla aur asar likha hai. Khud se kabhi mat badlo.",
+        description: "Client ki apni setting badlo jab woh saaf kahe (alert chalu/band, floating ki had, dheere/tez bolo, account/EA ka naam, Meeting mode, alert ki awaaz badlo, mic band, kisi ki awaaz bhool jao). Setting POOCHHE to key 'show' (kuch nahi badalta). Jo 'text' mile WAHI bolo — usme kya badla aur asar likha hai. Khud se kabhi mat badlo.",
         parameters: { type: "OBJECT", properties: {
-          key: { type: "STRING", description: "alertTradeOpen, alertTradeClose, alertCycle, alertError, alertFloat, alertMt5, alertKeyword, alertStopout, alertNewsRisk, alertEaUnusual, alertSetDiff, alertHealth, allAlerts, voiceLock, floatLimit, silentMin, logSilenceMin, errRepeatSec, burstGroup, voiceRate, accountName, magicName, keywordAdd, keywordRemove, mode" },
-          value: { type: "STRING", description: "'on'/'off'; number; voiceRate: 'dheere'/'tez'/'normal'; naam; mode: 'voice'/'notify'" },
-          account: { type: "STRING", description: "Sirf floatLimit (ek account), accountName (account number), magicName (magic number)" },
+          key: { type: "STRING", description: "alertTradeOpen, alertTradeClose, alertCycle, alertError, alertFloat, alertMt5, alertKeyword, alertStopout, alertNewsRisk, alertEaUnusual, alertSetDiff, alertHealth, allAlerts, voiceLock, floatLimit, floatLimitReset, silentMin, logSilenceMin, errRepeatSec, burstGroup, voiceRate, accountName, accountNameRemove, magicName, magicNameRemove, keywordAdd, keywordRemove, mode, alertVoice (next/auto), listen (on/off — mic), speakerRemove (naam), show (sirf batana: all/alert/had/raftaar/shabd/naam)" },
+          value: { type: "STRING", description: "'on'/'off'; number; voiceRate: 'dheere'/'tez'/'normal'; naam; mode: 'voice'/'notify'; alertVoice: 'next'/'auto'; show: vishay" },
+          account: { type: "STRING", description: "Sirf floatLimit / floatLimitReset (ek account), accountName(Remove) (account number), magicName(Remove) (magic number)" },
         }, required: ["key", "value"] },
       }, {
         name: "khabar_sunao", need: "k_allnews",
@@ -660,6 +670,23 @@ function newsSearchReq(query) {
 const ALLNEWS_WAIT = new Map();
 // v52: seedhi baat (Live) mein setting badlo — server badalta hai, Naina "text" bolti hai
 const SETTING_WAIT = new Map();
+/** v54: Naina ne bolkar is device ki setting badli — Meeting mode, alert ki awaaz, mic se sunna */
+function applyClientSetting(c) {
+  if (!c) return;
+  if (c.mode === "voice" || c.mode === "notify") setMode(c.mode);
+  if (c.alertVoice) {
+    const opts = [...$("voiceSel").options].map((o) => o.value);
+    if (c.alertVoice === "auto" || opts.length < 2) {
+      $("voiceSel").value = ""; store.set("alertVoice", "");
+      if (c.alertVoice !== "auto") toast("Is device par chunne ke liye doosri awaaz nahi mili — apne aap wali hi chalegi");
+    } else {
+      const at = opts.indexOf($("voiceSel").value), nx = opts[(at + 1) % opts.length];
+      $("voiceSel").value = nx; store.set("alertVoice", nx);
+      toast("Alert ki awaaz: " + (nx || "apne aap (ladki ki awaaz)"));
+    }
+  }
+  if (typeof c.listen === "boolean" && F("n_voice") && LS.on !== c.listen) setTimeout(() => { if (LS.on !== c.listen) $("listenBtn").click(); }, c.listen ? 0 : 2500); // band: jawab poora bolne do
+}
 function settingReq(args) {
   return new Promise((resolve) => {
     const id = "st" + (++GEM.seq);
@@ -694,7 +721,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "yaad_dilao") { noteRecall().then(done, () => done({ ok: false, note: "abhi nahi ho paaya" })); continue; }
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
-    if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client && (r.client.mode === "voice" || r.client.mode === "notify")) setMode(r.client.mode); done({ ok: !!r.ok, text: r.text }); }); continue; }
+    if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client) applyClientSetting(r.client); done({ ok: !!r.ok, text: r.text }); }); continue; }
     if (fc.name === "cycle_data" || fc.name === "trade_data") { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));

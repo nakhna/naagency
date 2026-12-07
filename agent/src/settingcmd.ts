@@ -57,7 +57,37 @@ export function parseSettingCmd(q: string, accNames: Array<{ id: string; name: s
   // Sawal hai, hukm nahi ("floating ki had 200 hai kya?") -> kuch mat badlo
   const ask = has(/\b(kya|kitni|kitna|kitne|kyun|kyon|kab|kaun|kaunsa|kaise|kahan)\b/);
   const order = has(/\b(karo|kar do|kardo|kar dijiye|kijiye|rakho|rakh do|badlo|badal do|set|lagao|hatao|bolo|boliye|bol sakti|sakti ho|sakti hain|do)\b/);
-  if (ask && !order) return null;
+  // v54: settings poochhi — sirf batao, badlo kuch nahi
+  if (ask && !order) {
+    if (has(/\b(setting|settings|seting|settin)\b/)) return { key: "show", value: has(/\balert\b/) ? "alert" : has(/\b(had|limit)\b/) ? "had" : "all" };
+    if (has(/\balert\w*\b/) && has(/\b(chalu|band|on|off|kaun|kaunse|kaun se)\b/)) return { key: "show", value: "alert" };
+    if (has(/\b(floating|float)\b/) && has(/\b(had|limit|seema)\b/)) return { key: "show", value: "had" };
+    if (has(/\b(raftaar|speed)\b/)) return { key: "show", value: "raftaar" };
+    if (has(/\b(khaas shabd|keyword)\b/)) return { key: "show", value: "shabd" };
+    return null;
+  }
+  const src0 = " " + (raw || q).replace(/[^\p{L}\p{M}\p{N}\s.\-]/gu, " ").replace(/\s+/g, " ").trim() + " ";
+  // v54: is device ki alert awaaz (kaun si awaaz) — "awaaz band" (meeting) se alag
+  if (has(/\b(awaaz|aawaz|awaz|voice)\b/) && !has(/\block\b/)) {
+    if (has(/\b(apne aap wali|apne aap|default|pehle wali|pahle wali|purani)\b/) && has(/\b(karo|kar do|rakho|lagao|badlo|badal do)\b/)) return { key: "alertVoice", value: "auto" };
+    if (has(/\b(badlo|badal do|badal dijiye|doosri|dusri|agli|nayi|change)\b/) && !has(/\b(dheere|tez|raftaar|speed)\b/)) {
+      // kisi ki awaaz-pehchaan nahi — "Rahul ki awaaz bhool jao" neeche
+      if (!has(/\b(bhool|bhul|mita|pehchaan)\b/)) return { key: "alertVoice", value: "next" };
+    }
+  }
+  // v54: awaaz-pehchaan list se kisi ko hatana (naam asli akshar mein)
+  {
+    const m = src0.match(/(?:^|\s)(?:list se\s+)?([\p{L}][\p{L}\p{M}]*(?:\s[\p{L}][\p{L}\p{M}]*)?)\s+(?:ki|ka|ko)\s+(?:awaaz|aawaz|awaz|aawaaz|pehchaan|pahchaan)\s*(?:ko\s+)?(?:bhool jao|bhul jao|bhool jaao|hata do|hatao|mita do|mitao|delete karo)(?=\s|$)/iu);
+    if (m) {
+      const nm = m[1].trim();
+      return { key: "speakerRemove", value: /^(meri|mera|unki|iski|uski|inki|sabki|sab)$/i.test(nm) ? "" : nm };
+    }
+  }
+  // v54: mic se sunna (sirf is device par)
+  if (has(/\b(mic|maik|mike|sunna|sunte raho|sunti raho|suno)\b/) && !has(/\b(alert|khabar|news)\b/)) {
+    if (has(/\bmat suno\b/) || (has(/\b(mic|maik|mike|sunna)\b/) && opOf(q) === "off")) return { key: "listen", value: "off" };
+    if (has(/\b(mic|maik|mike|sunna)\b/) && opOf(q) === "on") return { key: "listen", value: "on" };
+  }
   // Bolne ki raftaar
   if (has(/\b(bolo|bol|boliye|bolna|bolti|baat|raftaar|speed|awaaz)\b/) && !has(/\balert\b/)) {
     if (has(/\b(normal|pehle jaisa|pahle jaisa|theek raftaar|default)\b/) && has(/\b(raftaar|speed|bolo|bolna)\b/)) return { key: "voiceRate", value: "normal" };
@@ -73,8 +103,22 @@ export function parseSettingCmd(q: string, accNames: Array<{ id: string; name: s
   if (m) return { key: "accountName", account: m[1], value: m[2] };
   m = src.match(/(?:^|\s)magic\s*(?:number)?\s*(\d+)\s*(?:ka|ki|ko)?\s*naam\s+(.+?)\s*(?:rakho|rakh do|kar do|karo|kardo|rakhiye)(?=\s|$)/i);
   if (m) return { key: "magicName", account: m[1], value: m[2] };
+  // v54: naam hatana
+  m = src.match(/(?:^|\s)(?:account|khata|khaata|login)\s*(\d{3,})\s*(?:ka|ki|ko)?\s*naam\s*(?:hatao|hata do|mita do|mitao|delete karo)(?=\s|$)/i);
+  if (m) return { key: "accountNameRemove", account: m[1] };
+  m = src.match(/(?:^|\s)magic\s*(?:number)?\s*(\d+)\s*(?:ka|ki|ko)?\s*naam\s*(?:hatao|hata do|mita do|mitao|delete karo)(?=\s|$)/i);
+  if (m) return { key: "magicNameRemove", account: m[1] };
+  // v54: log ke khaas shabd jodna / hatana ("NEW CYCLE" shabd jodo)
+  m = src.match(/(?:^|\s)(?:khaas\s+)?(?:shabd|keyword)\s+(.+?)\s+(jodo|jod do|add karo|daalo|daal do|hatao|hata do|nikalo|nikaal do)(?=\s|$)/i)
+    || src.match(/(?:^|\s)(?:log\s+(?:mein|me)\s+)?(.+?)\s+(?:wala\s+|ka\s+)?(?:khaas\s+)?(?:shabd|keyword)\s+(jodo|jod do|add karo|daalo|daal do|hatao|hata do|nikalo|nikaal do)(?=\s|$)/i);
+  if (m && m[1].trim() && !/^(khaas|ye|yeh|is|ek)$/i.test(m[1].trim())) return { key: /^(hatao|hata do|nikalo|nikaal do)$/i.test(m[2]) ? "keywordRemove" : "keywordAdd", value: m[1].trim().replace(/^(log\s+(mein|me)\s+)/i, "") };
   const op = opOf(q);
   const num = (q.match(/(\d+(?:\.\d+)?)/) || [])[1];
+  // v54: ek account ki alag had hatana (sab wali had lage)
+  if (has(/\b(had|limit|seema)\b/) && has(/\b(alag|apni|khud ki)\b/) && has(/\b(hatao|hata do|mitao|mita do|khatam|nikalo)\b/)) {
+    const acc = accNames.find((a) => (a.name && q.includes(" " + a.name.toLowerCase() + " ")) || (a.login && q.includes(" " + a.login + " ")));
+    return { key: "floatLimitReset", account: acc ? acc.id : (num || undefined) };
+  }
   // Floating ki had (number ke saath)
   if (has(/\b(floating|float)\b/) && has(/\b(had|limit|seema)\b/) && num) {
     const acc = accNames.find((a) => (a.name && q.includes(" " + a.name.toLowerCase() + " ")) || (a.login && q.includes(" " + a.login + " ")));
@@ -83,6 +127,10 @@ export function parseSettingCmd(q: string, accNames: Array<{ id: string; name: s
   // Samay wali settings
   if (num && has(/\b(minute|min|minat)\b/) && has(/\b(data ruk|data na|reporter band|line kat)/)) return { key: "silentMin", value: num };
   if (num && has(/\b(minute|min|minat)\b/) && has(/\blog\b/) && has(/\b(khamosh|chup|nayi line|silence)\b/)) return { key: "logSilenceMin", value: num };
+  // v54: ek hi error kitni der mein dobara / ek saath kitni trade par ek alert
+  if (num && has(/\b(error|galti)\b/) && has(/\b(second|sec|minute|min|minat)\b/) && has(/\b(ek baar|dobara|baar baar|repeat)\b/))
+    return { key: "errRepeatSec", value: String(Math.round(Number(num) * (has(/\b(minute|min|minat)\b/) ? 60 : 1))) };
+  if (num && has(/\b(ek saath|ek sath|ekathe|ikatthe)\b/) && has(/\btrade\w*\b/) && has(/\balert\b/)) return { key: "burstGroup", value: num };
   // Awaaz-lock
   if (has(/\b(awaaz|voice)\s*lock\b/) && op) return { key: "voiceLock", value: op };
   // Alert chalu / band

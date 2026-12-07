@@ -1,5 +1,18 @@
 # Naina — Changelog
 
+## Version 54 — 2026-12-07 (Settings ki har cheez bolkar)
+- **Ab Settings ki har cheez Naina se bolkar badal sakte hain** (v52 wali ke upar ye nayi jodi). Har badlaav par Naina batati hai kya badla aur asar kya hoga
+  - **Settings poochhna (kuch nahi badalta):** "meri settings kya hain", "kaun se alert chalu hain", "floating ki had kitni hai" -> Naina sab ya wahi hissa bata deti hai
+  - **Ek account ki alag had hatana:** "1004 ki alag had hata do" -> us account par sab wali had lagti hai
+  - **Naam hatana:** "account 1004 ka naam hatao", "magic 778101 ka naam hata do"
+  - **Log ke khaas shabd:** "NEW CYCLE shabd jodo" / "khaas shabd STOP hatao" (ab bina Gemini bhi)
+  - **Error dobara kab bataye:** "ek hi error 5 minute mein ek baar batao"; **ek saath kitni trade = ek alert:** "ek saath 5 trade par ek alert do" (ab bina Gemini bhi)
+  - **Alert ki awaaz (sirf is device par):** "alert ki awaaz badlo" -> agli awaaz, naam screen par; "apne aap wali awaaz karo" -> pehle jaisi. Jis device par chunne ko doosri awaaz nahi (Android), Naina saaf bata deti hai — jhootha "ho gaya" nahi
+  - **Mic se sunna (sirf is device par):** "mic band karo" / "mat suno" -> jawab poora bolkar 2-3 sec mein mic band; wapas chalu karne ke liye mic button ya likh kar "sunna chalu karo"
+  - **Awaaz-pehchaan list se kisi ko hatana:** "Rahul ki awaaz bhool jao" — sirf malik hata sakte hain; akele malik ko bolkar nahi hataati (button se, jaise pehle confirm ke saath); hatate hi sab devices se hat-ta hai
+- **Bolkar nahi:** Strategy ki file daalna, Logout, Gemini / Auto-voice chalu-band (ye plan ki suvidha hai, admin ke haath mein)
+- App asset v51
+
 ## Version 53 — 2026-12-07 (VPS par account joda/hataya -> app mein turant) + Reporter v30
 - **Account hatana/jodna turant app tak:** Reporter v30 har bhejne mein batata hai "is login mein kaun-kaun se account chune hain" (bound list). Jo account list mein nahi, server use app (phone + Windows) se turant hata deta hai; joda to turant dikhta hai
   - Misal: VPS par 4 account the, Reporter ke "Accounts" se 1004 hataya, Save dabaya -> usi pal Reporter server ko bhejta hai -> app mein 1004 gayab
