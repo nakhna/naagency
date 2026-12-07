@@ -436,6 +436,19 @@ export class MonitorHub extends Agent<Env> {
       return Response.json({ ok: true });
     }
     // Admin panel: is client ke sawal-jawab ki jaanch (30 din) — sirf andar se
+    // v50: Terms & Conditions ki sehmati (sirf worker se aata hai — /api/terms)
+    if (url.pathname.endsWith("/terms")) {
+      let log: Array<{ v: number; at: number; ts: number; device: string }>;
+      try { log = JSON.parse(this.kvGet("terms_log") || "[]"); } catch { log = []; }
+      if (request.method === "POST") {
+        let b: { v?: unknown; at?: unknown; device?: unknown } = {};
+        try { b = (await request.json()) as typeof b; } catch { /* */ }
+        log.push({ v: Math.floor(Number(b.v) || 0), at: Math.floor(Number(b.at) || 0), ts: Date.now(), device: String(b.device || "").slice(0, 20) });
+        this.kvSet("terms_log", JSON.stringify(log.slice(-200)));
+        return Response.json({ ok: true });
+      }
+      return Response.json({ ok: true, agreed: log.length > 0, at: log.length ? log[0].ts : 0 });
+    }
     if (request.method === "POST" && url.pathname.endsWith("/qa")) {
       const since = Date.now() - 30 * 86400 * 1000; // chat.ts milli-second mein
       const rows = this.sql<Row>`SELECT id, ts, role, text, model FROM chat WHERE ts >= ${since} ORDER BY id`.map((r) => ({
@@ -939,13 +952,6 @@ export class MonitorHub extends Agent<Env> {
       case "voice":
         await this.voice(c, String(m.audio || ""), !!m.wake, m.who);
         break;
-      case "terms_ok": { // v50: client ne niyam-shartein maani — saboot ke liye record (version, kab, kis device se)
-        let log: Array<{ v: number; at: number; ts: number; device: string }>;
-        try { log = JSON.parse(this.kvGet("terms_log") || "[]"); } catch { log = []; }
-        log.push({ v: Math.floor(Number(m.v) || 0), at: Math.floor(Number(m.at) || 0), ts: Date.now(), device: String(m.device || "").slice(0, 20) });
-        this.kvSet("terms_log", JSON.stringify(log.slice(-200)));
-        break;
-      }
       case "live_token":
         this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
         break;
@@ -2554,6 +2560,12 @@ export default {
       return r.ok ? json(r) : json(r, r.status || 400);
     }
     if (url.pathname === "/api/logout" && request.method === "POST") return json(await reg.logout(bearer(request)));
+    // v50: Terms & Conditions — is account ne maana? (GET) / maan liya (POST) — ek account = ek baar, har device par nahi
+    if (url.pathname === "/api/terms") {
+      const r = await reg.resolve(bearer(request), "app");
+      if (!r.ok) return json({ ok: false, error: r.error }, r.status || 401);
+      return (await toHub(env, request, r.hub, "/terms", { "content-type": "application/json" })) ?? new Response("Not found", { status: 404 });
+    }
     // App: login abhi chalu hai? (judaav na bane to app yahi poochh kar batata hai — galat / band)
     if (url.pathname === "/api/me") {
       const r = await reg.resolve(bearer(request) || url.searchParams.get("token") || "", "app");

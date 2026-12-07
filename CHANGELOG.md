@@ -1,12 +1,14 @@
 # Naina — Changelog
 
 ## Version 50 — 2026-12-07 (Niyam aur Shartein — sehmati ke bina app aage nahi)
-- **Naya:** phone aur Windows app **pehli baar khulne par "Niyam aur Shartein" (Terms & Conditions) ki screen** — login se bhi pehle
+- **Naya:** phone aur Windows app mein **login ke baad "Terms & Conditions" ki screen** — sehmati ke bina app aage nahi
   - Pehle **neeche tak padhna** padta hai, tab tick ("Maine padh li hain aur sehmat hoon") lagta hai, tab "Main sehmat hoon — aage badhein" button chalu hota hai
   - "Sehmat nahi" dabaya to app wahin rukti hai ("sehmat hue bina app istemaal nahi ho sakti")
   - Niyam load na hon (internet nahi) to bina padhe aage nahi — "Phir koshish karein" button
-- **Ek baar sehmati kaafi:** ek baar "I Agree" kar diya to dobara kabhi nahi poochhti — niyam badlein tab bhi nahi (naya matter Settings ke link par dikhta hai; T&C mein likha hai ki app istemaal karte rehna = naye niyam maanna). Sirf naye device / app ka data saaf hone par us device par ek baar
-- **Saboot:** har sehmati server par record (kis version par, kab, phone/windows) — client ke hub mein "terms_log" (aakhri 200)
+- **Ek account = ek baar:** ek jagah (phone ya Windows) "I Agree" kiya to server yaad rakhta hai — doosre device par, naye phone par, app dobara install karne par **dobara nahi poochhti**. Niyam badlein tab bhi nahi (naya matter Settings ke link par; T&C mein likha hai ki app istemaal karte rehna = naye niyam maanna)
+  - Sehmati server par save na ho sake (internet nahi) to app aage nahi badhti — "try again"
+  - Usi device par doosre account se login ho to us account se alag poochhti hai
+- **Saboot:** sehmati server par record (kis version par, kab, phone/windows) — client ke hub mein "terms_log"; naya rasta /api/terms (login token se)
 - Settings mein "Niyam aur Shartein padhiye" link + kab sehmati di thi; poore niyam /terms.html par bhi khulte hain
 - **Poori T&C screen English mein** (matter, tick, buttons "I Agree — Continue" / "I Do Not Agree", Settings ka link)
 - Niyam ka matter (draft, Version 1, English): app kya hai, sirf padhti hai (trade nahi karti), financial advice nahi, jawab/alert ki guarantee nahi, kaun sa data aur kyun (photo save nahi), mic/camera, user ki zimmedari, nuksaan ki zimmedari ki seema, seva badal sakti hai, niyam badalna. Koi company/agency ka naam nahi

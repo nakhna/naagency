@@ -65,9 +65,30 @@ function showLogin(reason) {
   $("liMsg").hidden = !reason; $("liMsg").textContent = reason || "";
   if (S.who) $("liEmail").value = S.who;
 }
-// ---------- v50: Niyam aur shartein — sehmati ke bina app aage nahi; EK BAAR sehmati kaafi (version badle tab bhi dobara nahi) ----------
+// ---------- v50: Niyam aur shartein — login ke baad, sehmati ke bina app aage nahi.
+// EK ACCOUNT = EK BAAR: phone par maan liya to Windows par nahi (server yaad rakhta hai); version badle tab bhi dobara nahi.
 const TERMS_V = 1; // sirf record ke liye (kis version par sehmati di)
-function termsOk() { return Number(store.get("termsV", 0)) >= 1; }
+const termsKey = () => "termsOk:" + (S.who || "");
+function termsOk() { return !!store.get(termsKey(), ""); }
+const termsAuth = () => ({ authorization: "Bearer " + S.tok });
+/** Is account ne kahin aur (doosre device par) pehle hi maan liya? Haan -> seedha app; nahi -> T&C screen */
+async function termsCheck() {
+  $("terms").hidden = false; $("setup").hidden = true; $("app").hidden = true;
+  const body = $("termsBody"), msg = $("termsMsg");
+  $("termsChk").checked = false; $("termsChk").disabled = true; $("termsYes").disabled = true; msg.hidden = true;
+  body.textContent = "Loading…";
+  let r = null, j = {};
+  try { r = await fetch("/api/terms", { headers: termsAuth(), cache: "no-store" }); j = await r.json(); } catch { /* */ }
+  if (r && (r.status === 401 || r.status === 403)) { logout(j.error || "Login band ya galat — dobara login karo"); return; }
+  if (!r || !j.ok) {
+    body.textContent = "";
+    const p = document.createElement("p"); p.textContent = "Could not connect — please check your internet connection. ";
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Try again"; b.onclick = () => termsCheck();
+    p.appendChild(b); body.appendChild(p); return;
+  }
+  if (j.agreed) { store.set(termsKey(), String(j.at || Date.now())); $("terms").hidden = true; start(); return; }
+  showTerms();
+}
 async function showTerms() {
   $("terms").hidden = false; $("setup").hidden = true; $("app").hidden = true;
   const body = $("termsBody"), chk = $("termsChk"), yes = $("termsYes"), msg = $("termsMsg");
@@ -91,27 +112,29 @@ async function showTerms() {
   body.onscroll = unlock; setTimeout(unlock, 300); // chhoti screen par na bhi khiske to (poora dikh raha ho)
   chk.onchange = () => { yes.disabled = !chk.checked; };
 }
-$("termsYes").onclick = () => {
+$("termsYes").onclick = async () => {
   if (!$("termsChk").checked) return;
-  const at = Date.now();
-  store.set("termsV", TERMS_V); store.set("termsAt", at); store.del("termsSent");
+  const yes = $("termsYes"), msg = $("termsMsg"), at = Date.now();
+  yes.disabled = true;
+  let r = null, j = {};
+  try {
+    r = await fetch("/api/terms", { method: "POST", headers: { ...termsAuth(), "content-type": "application/json" }, body: JSON.stringify({ v: TERMS_V, at, device: isAndroid ? "phone" : "windows" }) });
+    j = await r.json();
+  } catch { /* */ }
+  if (!r || !j.ok) { yes.disabled = false; msg.hidden = false; msg.textContent = "Could not save your agreement — please check your internet connection and try again."; return; }
+  store.set(termsKey(), String(at)); // server par record ho gaya — doosre device par bhi nahi poochhega
   $("terms").hidden = true;
   start();
 };
 $("termsNo").onclick = () => { const m = $("termsMsg"); m.hidden = false; m.textContent = "You cannot use the app without agreeing to the Terms & Conditions. To agree, read them above and tick the box."; };
-/** Sehmati ka record server par (saboot: kis version par, kab) — judaav milte hi, ek baar */
-function termsReport() {
-  if (!termsOk() || store.get("termsSent", "")) return;
-  if (sendWs({ t: "terms_ok", v: TERMS_V, at: Number(store.get("termsAt", 0)) || Date.now(), device: isAndroid ? "phone" : "windows" })) store.set("termsSent", "1");
-}
 function start() {
-  if (!termsOk()) { showTerms(); return; } // v50: pehle sehmati
   if (!S.tok) { showLogin(""); return; }
+  if (!termsOk()) { termsCheck(); return; } // v50: login ke baad sehmati (account ne kahin maan liya ho to seedha aage)
   $("setup").hidden = true; $("app").hidden = false;
   if (isAndroid) safe(() => bridge.setConfig(location.origin, S.tok)); // phone ka alert wala hissa bhi isi login se
   $("whoEmail").textContent = S.who;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
-  { const at = Number(store.get("termsAt", 0)); $("termsInfo").textContent = at ? `(version ${TERMS_V} — agreed on ${new Date(at).toLocaleDateString("en-IN")})` : ""; }
+  { const at = Number(store.get(termsKey(), 0)); $("termsInfo").textContent = at ? `(version ${TERMS_V} — agreed on ${new Date(at).toLocaleDateString("en-IN")})` : ""; }
   $("footVer").textContent = `v${APP_VERSION}`;
   if (WIDE.matches && S.tab === "live") S.tab = "home"; // Windows: shuru mein gola + chat + report
   applyTabs();
@@ -152,7 +175,7 @@ function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(S.tok)}`);
   S.ws = ws; let opened = false;
-  ws.onopen = () => { opened = true; S.connected = true; S.wsTry = 0; setConn(); setTimeout(termsReport, 500); };
+  ws.onopen = () => { opened = true; S.connected = true; S.wsTry = 0; setConn(); };
   ws.onclose = async () => {
     if (S.ws !== ws) return;
     S.connected = false; setConn();
