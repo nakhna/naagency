@@ -22,7 +22,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 49;
+const VERSION = 50;
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
 const DATA_FILTERS = {
@@ -939,6 +939,13 @@ export class MonitorHub extends Agent<Env> {
       case "voice":
         await this.voice(c, String(m.audio || ""), !!m.wake, m.who);
         break;
+      case "terms_ok": { // v50: client ne niyam-shartein maani — saboot ke liye record (version, kab, kis device se)
+        let log: Array<{ v: number; at: number; ts: number; device: string }>;
+        try { log = JSON.parse(this.kvGet("terms_log") || "[]"); } catch { log = []; }
+        log.push({ v: Math.floor(Number(m.v) || 0), at: Math.floor(Number(m.at) || 0), ts: Date.now(), device: String(m.device || "").slice(0, 20) });
+        this.kvSet("terms_log", JSON.stringify(log.slice(-200)));
+        break;
+      }
       case "live_token":
         this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
         break;

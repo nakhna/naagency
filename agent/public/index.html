@@ -10,10 +10,24 @@
 <link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Mukta:wght@400;600;800&family=Orbitron:wght@500;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/app.css?v=47">
+<link rel="stylesheet" href="/app.css?v=48">
 </head>
 <body>
 <!-- Version 38 -->
+<!-- v50: Niyam aur shartein — pehli baar (aur naya version aane par) sehmati ke bina app aage nahi badhti -->
+<div id="terms" class="terms" hidden>
+  <div class="terms-card">
+    <h2>Niyam aur Shartein</h2>
+    <p class="muted small">Aage badhne se pehle neeche tak padhiye aur sehmati dijiye.</p>
+    <div id="termsBody" class="terms-body" tabindex="0">Load ho raha hai…</div>
+    <label class="chk terms-chk"><input type="checkbox" id="termsChk" disabled> <span id="termsChkTxt">Neeche tak padhiye…</span></label>
+    <p id="termsMsg" class="muted small" hidden></p>
+    <div class="terms-btns">
+      <button id="termsNo" type="button">Sehmat nahi</button>
+      <button id="termsYes" type="button" class="pri" disabled>Main sehmat hoon — aage badhein</button>
+    </div>
+  </div>
+</div>
 <div id="setup" class="setup" hidden>
   <div class="setup-card">
     <h1>Naina</h1>
@@ -304,6 +318,7 @@
         <button id="logout">Logout</button>
       </div>
       <p class="muted small" id="verInfo"></p>
+      <p class="small"><a href="/terms.html" target="_blank" rel="noopener" id="termsLink">Niyam aur Shartein (Terms &amp; Conditions) padhiye</a> <span class="muted" id="termsInfo"></span></p>
     </section>
   </main>
   </div>
@@ -320,6 +335,6 @@
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
-<script src="/app.js?v=47"></script>
+<script src="/app.js?v=48"></script>
 </body>
 </html>

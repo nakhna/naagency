@@ -411,3 +411,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 @media (min-width:1700px){
   .top{grid-template-columns:auto auto minmax(0,1fr) auto!important;grid-template-areas:"l c n r"!important}
 }
+
+/* v50: Niyam aur shartein (sehmati screen) */
+.terms{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(2,6,12,.96)}
+.terms[hidden]{display:none}
+.terms-card{width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,var(--card2),var(--card));border:1px solid var(--line2);border-radius:10px;padding:18px}
+.terms-card h2{margin:0;font-size:20px}
+.terms-body{flex:1;min-height:180px;overflow:auto;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:12px 14px;font-size:15px;line-height:1.6}
+.terms-body h1{font-size:18px;margin:0 0 4px}.terms-body h2{font-size:16px;margin:16px 0 4px;color:#7dd3fc}.terms-body ul{padding-left:20px}
+.terms-chk{display:flex;gap:8px;align-items:center}.terms-chk input{width:auto;min-height:0}
+.terms-btns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}

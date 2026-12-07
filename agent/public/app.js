@@ -65,12 +65,53 @@ function showLogin(reason) {
   $("liMsg").hidden = !reason; $("liMsg").textContent = reason || "";
   if (S.who) $("liEmail").value = S.who;
 }
+// ---------- v50: Niyam aur shartein — sehmati ke bina app aage nahi (naya version = dobara sehmati) ----------
+const TERMS_V = 1;
+function termsOk() { return Number(store.get("termsV", 0)) === TERMS_V; }
+async function showTerms() {
+  $("terms").hidden = false; $("setup").hidden = true; $("app").hidden = true;
+  const body = $("termsBody"), chk = $("termsChk"), yes = $("termsYes"), msg = $("termsMsg");
+  chk.checked = false; chk.disabled = true; yes.disabled = true; msg.hidden = true;
+  $("termsChkTxt").textContent = "Neeche tak padhiye…";
+  try {
+    const r = await fetch("/terms.html?v=" + TERMS_V, { cache: "no-store" });
+    const doc = new DOMParser().parseFromString(await r.text(), "text/html");
+    const main = doc.getElementById("termsDoc");
+    if (!r.ok || !main) throw new Error("x");
+    body.innerHTML = main.innerHTML;
+  } catch {
+    body.innerHTML = "";
+    const p = document.createElement("p"); p.textContent = "Niyam load nahi hue — internet dekhiye. ";
+    const b = document.createElement("button"); b.type = "button"; b.textContent = "Phir koshish karein"; b.onclick = () => showTerms();
+    p.appendChild(b); body.appendChild(p); return; // bina padhe sehmati nahi
+  }
+  body.scrollTop = 0;
+  const atEnd = () => body.scrollTop + body.clientHeight >= body.scrollHeight - 24;
+  const unlock = () => { if (chk.disabled && atEnd()) { chk.disabled = false; $("termsChkTxt").textContent = "Maine niyam aur shartein padh li hain aur main inse sehmat hoon"; } };
+  body.onscroll = unlock; setTimeout(unlock, 300); // chhoti screen par na bhi khiske to (poora dikh raha ho)
+  chk.onchange = () => { yes.disabled = !chk.checked; };
+}
+$("termsYes").onclick = () => {
+  if (!$("termsChk").checked) return;
+  const at = Date.now();
+  store.set("termsV", TERMS_V); store.set("termsAt", at); store.del("termsSent");
+  $("terms").hidden = true;
+  start();
+};
+$("termsNo").onclick = () => { const m = $("termsMsg"); m.hidden = false; m.textContent = "Niyam aur shartein se sehmat hue bina app istemaal nahi ho sakti. Sehmat hon to upar padh kar tick lagaiye."; };
+/** Sehmati ka record server par (saboot: kis version par, kab) — judaav milte hi, ek baar */
+function termsReport() {
+  if (!termsOk() || Number(store.get("termsSent", 0)) === TERMS_V) return;
+  if (sendWs({ t: "terms_ok", v: TERMS_V, at: Number(store.get("termsAt", 0)) || Date.now(), device: isAndroid ? "phone" : "windows" })) store.set("termsSent", TERMS_V);
+}
 function start() {
+  if (!termsOk()) { showTerms(); return; } // v50: pehle sehmati
   if (!S.tok) { showLogin(""); return; }
   $("setup").hidden = true; $("app").hidden = false;
   if (isAndroid) safe(() => bridge.setConfig(location.origin, S.tok)); // phone ka alert wala hissa bhi isi login se
   $("whoEmail").textContent = S.who;
   $("verInfo").textContent = `App version ${APP_VERSION}`;
+  { const at = Number(store.get("termsAt", 0)); $("termsInfo").textContent = at ? `(version ${TERMS_V} — sehmati ${new Date(at).toLocaleDateString("hi-IN")})` : ""; }
   $("footVer").textContent = `v${APP_VERSION}`;
   if (WIDE.matches && S.tab === "live") S.tab = "home"; // Windows: shuru mein gola + chat + report
   applyTabs();
@@ -111,7 +152,7 @@ function connect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(S.tok)}`);
   S.ws = ws; let opened = false;
-  ws.onopen = () => { opened = true; S.connected = true; S.wsTry = 0; setConn(); };
+  ws.onopen = () => { opened = true; S.connected = true; S.wsTry = 0; setConn(); setTimeout(termsReport, 500); };
   ws.onclose = async () => {
     if (S.ws !== ws) return;
     S.connected = false; setConn();
