@@ -1,3 +1,5 @@
 node_modules/
 .wrangler/
 .dev.vars
+tests/fixtures/ladder.json
+tests/fixtures/news.json

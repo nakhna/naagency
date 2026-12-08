@@ -11,6 +11,8 @@
 #     aur chart par chal rahe EA ki settings (MT5 ki chart files se)
 #   * Sab kuch Naina agent (Cloudflare) ko bhejti hai
 #
+#   * (v33) Test Naina: chaho to wahi data test Naina (naina-test) ko bhi (sirf apne VPS par; tray menu se chalu/band).
+#     Live Naina ka kuch nahi badalta — ye alag, purane raaste (/api/ingest/<code>) se, minute mein max ek baar.
 #   * (v32) Strategy Tester: Naina ki salah ko ALAG MT5 copy (portable) mein purane bhav par chala kar pakka karna.
 #     Live MT5 ko kabhi nahi chhoota. Alag copy "Strategy Tester ka alag MT5" se chuno (tray menu).
 #   * (v32) EA ki apni CSV files (MQL5\\Files, pichhle 7 din mein badli) — sirf nayi lines, columns ke naam ke saath
@@ -35,7 +37,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 32
+VERSION = 33
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -408,6 +410,27 @@ class Reporter:
             if m and m.group(1) < cutoff:
                 del self.state["offsets"][k]
         return out, new_offsets
+
+    # ---- v33: test Naina ko bhi wahi data (chalu ho tabhi; live par koi asar nahi)
+    TEST_SERVER_DEFAULT = "https://naina-test.nakhan1523.workers.dev"
+    def test_hub(self):
+        return "NAINATEST_" + self.reporter_id.upper()
+
+    def _mirror_test(self, body):
+        if not self.cfg.get("test_on"):
+            return
+        if time.time() - getattr(self, "_mirror_at", 0) < 60:
+            return
+        self._mirror_at = time.time()
+        url = (self.cfg.get("test_server") or self.TEST_SERVER_DEFAULT).rstrip("/") + "/api/ingest/" + self.test_hub()
+        b = dict(body); b["batch"] = uuid.uuid4().hex
+        def go():
+            try:
+                import requests
+                requests.post(url, json=b, timeout=15)
+            except Exception as e:
+                log.info("test Naina tak nahi gaya: %s", e)
+        threading.Thread(target=go, daemon=True).start()
 
     # ---- v32: Strategy Tester (ALAG MT5 copy — live ko kabhi nahi chhoona)
     def tester_dir_ok(self, tdir):
@@ -1358,6 +1381,8 @@ class Reporter:
             try:
                 self.send_job(job)
                 self.commit(job["commits"])
+                if not job.get("extra") and not job.get("prune"):
+                    self._mirror_test(job["body"])  # v33
                 if job.get("prune"):
                     self.pruned.add(job["token"])
                     self.prune_tokens.discard(job["token"])
@@ -1713,6 +1738,30 @@ def main():
 
     import pystray
 
+    def on_testnaina(icon, _):  # v33
+        def run():
+            import tkinter as tk
+            from tkinter import messagebox
+            root = tk.Tk(); root.withdraw()
+            on = not rep.cfg.get("test_on")
+            if on:
+                if messagebox.askyesno("Naina Reporter", "Is VPS ka data TEST Naina ko bhi bhejein?\n\n(Live Naina waisa hi chalta rahega.)\n\n"
+                                       "Test Naina ke admin panel mein pehli baar ye Hub Code daalna:\n\n" + rep.test_hub()):
+                    rep.cfg["test_on"] = True
+                    save_json(CONFIG_PATH, rep.cfg)
+                    rep.force_send = True
+                    try:
+                        root.clipboard_clear(); root.clipboard_append(rep.test_hub()); root.update()
+                    except Exception:
+                        pass
+                    messagebox.showinfo("Naina Reporter", "Chalu. Hub Code copy ho gaya:\n" + rep.test_hub())
+            else:
+                if messagebox.askyesno("Naina Reporter", "Test Naina ko bhejna band karein?"):
+                    rep.cfg["test_on"] = False
+                    save_json(CONFIG_PATH, rep.cfg)
+            root.destroy()
+        threading.Thread(target=run, daemon=True).start()
+
     def on_tester(icon, _):  # v32
         def run():
             import tkinter as tk
@@ -1754,6 +1803,7 @@ def main():
         pystray.MenuItem("App kholo", lambda i, _: open_app(rep.cfg), default=True),
         pystray.MenuItem("Accounts (login/account)", on_settings),
         pystray.MenuItem("Strategy Tester ka alag MT5…", on_tester),
+        pystray.MenuItem("Test Naina ko bhi bhejo (chalu/band)…", on_testnaina),
         pystray.MenuItem("Windows ke saath chalu ho", on_autostart, checked=lambda _: is_autostart()),
         pystray.MenuItem("Log file kholo", lambda i, _: os.startfile(LOG_PATH) if IS_WIN else None),
         pystray.Menu.SEPARATOR,

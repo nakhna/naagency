@@ -22,4 +22,23 @@
     "GEMINI_VOICE": "Kore"
   }
   // GEMINI_API_KEY ko secret rakho:  npx wrangler secret put GEMINI_API_KEY
+  ,
+  // v60: TEST NAINA (naina-test) — har naya version pehle yahan. Alag data, alag admin; live clients ko kuch nahi chhoota.
+  // Cloudflare mein naina-test ka deploy command:  npx wrangler deploy --env staging
+  "env": {
+    "staging": {
+      "name": "naina-test",
+      "ai": { "binding": "AI" },
+      "durable_objects": {
+        "bindings": [{ "name": "MonitorHub", "class_name": "MonitorHub" }, { "name": "Registry", "class_name": "Registry" }]
+      },
+      "vars": {
+        "GEMINI_MODEL": "gemini-3.6-flash",
+        "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+        "GEMINI_LIVE_MODEL": "gemini-3.8-live",
+        "GEMINI_VOICE": "Kore",
+        "NAINA_STAGE": "test"
+      }
+    }
+  }
 }

@@ -202,6 +202,11 @@ function setConn() { const d = $("conn"); d.className = "dot " + (S.connected ? 
 function onMsg(m) {
   switch (m.t) {
     case "snapshot":
+      if (m.stage === "test" && !$("testStrip")) { // v60: test Naina ki pehchaan
+        const d = document.createElement("div"); d.id = "testStrip"; d.textContent = "TEST NAINA — clients ka asli Naina nahi";
+        d.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:9999;background:#b91c1c;color:#fff;text-align:center;font:600 12px/20px sans-serif;letter-spacing:.5px;pointer-events:none";
+        document.body.appendChild(d);
+      }
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
       safe(() => S.ws.send(JSON.stringify({ t: "dev", av: isAndroid ? 0 : $("voiceSel").options.length }))); // v54
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";

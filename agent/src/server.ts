@@ -26,7 +26,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 59;
+const VERSION = 60;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -135,6 +135,8 @@ interface Env {
   GEMINI_LIVE_MODEL?: string; // saaf awaaz ke liye (Jarvis jaisa), jaise "gemini-3.8-live"
   GEMINI_VOICE?: string; // Gemini ki ladki ki awaaz, jaise "Kore"
   ASSETS?: Fetcher;
+  NAINA_STAGE?: string; // v60: "test" = test Naina (naina-test)
+  NAINA_TEST?: string; // v60: sirf jaanch mein "1" (wrangler dev --var NAINA_TEST:1) — live mein kabhi nahi
 }
 
 interface NewsItem {
@@ -561,6 +563,20 @@ export class MonitorHub extends Agent<Env> {
         return Response.json({ ok: true });
       }
       return Response.json({ ok: true, agreed: log.length > 0, at: log.length ? log[0].ts : 0 });
+    }
+    // v60: sirf jaanch ke raaste (live mein NAINA_TEST hota hi nahi — band)
+    if (this.env.NAINA_TEST === "1" && url.pathname.endsWith("/__t_daily")) {
+      await this.dailyCheck();
+      return Response.json({ ok: true, summaries: this.sql<Row>`SELECT day, account, data FROM summaries ORDER BY day`, trades: this.sql<Row>`SELECT COUNT(*) AS n FROM trades`[0],
+        alerts: this.sql<Row>`SELECT kind, akey, text FROM alerts ORDER BY id`, acc: this.sql<Row>`SELECT id, rver, last_seen, balance FROM accounts`,
+        floats: this.sql<Row>`SELECT * FROM floats`, logs: this.sql<Row>`SELECT line FROM logs`, schedules: await this.listSchedules(),
+        kv: this.sql<Row>`SELECT k, v FROM kv WHERE k IN ('sum_day','sum_redo') OR k LIKE 'rws:%'` });
+    }
+    if (this.env.NAINA_TEST === "1" && url.pathname.endsWith("/__t_age")) { // data ko N second purana dikhao
+      const sec = Number(url.searchParams.get("sec") || 0);
+      this.sql`UPDATE accounts SET last_seen = last_seen - ${sec}`;
+      for (const [k, v] of this.accMem) this.accMem.set(k, { ...v, last_seen: Number(v.last_seen || 0) - sec });
+      return Response.json({ ok: true });
     }
     if (request.method === "POST" && url.pathname.endsWith("/qa")) {
       const since = Date.now() - 30 * 86400 * 1000; // chat.ts milli-second mein
@@ -1147,7 +1163,7 @@ export class MonitorHub extends Agent<Env> {
     const chat = this.sql<Row>`SELECT ts, role, text, model, lang FROM chat ORDER BY id DESC LIMIT 40`;
     const f = (k: string) => this.feat(k);
     this.send(c, {
-      t: "snapshot",
+      t: "snapshot", stage: this.env.NAINA_STAGE || "", // v60: "test" = test Naina
       version: VERSION,
       features: this.plan().features, // admin ke tick — app sirf yahi dikhata hai
       client: this.plan().name,
@@ -3676,6 +3692,10 @@ export default {
       try { b = await request.json(); } catch { /* */ }
       const r = await reg.clientLogin(String(b.email || ""), String(b.password || ""), String(b.kind || "app"));
       return r.ok ? json(r) : json(r, r.status || 400);
+    }
+    if (env.NAINA_TEST === "1" && (url.pathname === "/api/__t_daily" || url.pathname === "/api/__t_age")) { // v60: sirf jaanch
+      const r = await reg.resolve(bearer(request), "app");
+      return (await toHub(env, request, r.ok ? r.hub : "", url.pathname.replace("/api", "") + url.search)) ?? new Response("x");
     }
     if (url.pathname === "/api/logout" && request.method === "POST") return json(await reg.logout(bearer(request)));
     // v50: Terms & Conditions — is account ne maana? (GET) / maan liya (POST) — ek account = ek baar, har device par nahi

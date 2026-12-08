@@ -1,0 +1,38 @@
+# Naina — har push par saari jaanch. Pass -> wahi version "naina-ready" (taiyaar) ban jaata hai.
+# Live (naina-live) par sirf naina-ready wala version jaata hai — fail wala kabhi nahi.
+name: Naina jaanch
+on:
+  push:
+    branches: [naina-build]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: naina-check
+  cancel-in-progress: true
+jobs:
+  jaanch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python cheezein
+        run: pip install requests websocket-client
+      - name: Node cheezein
+        working-directory: agent
+        run: npm ci
+      - name: Saari jaanch
+        working-directory: agent
+        run: bash tests/run.sh
+      - name: Pass — ye version taiyaar (naina-ready)
+        run: git push origin HEAD:refs/heads/naina-ready --force

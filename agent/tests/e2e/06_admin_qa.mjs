@@ -1,0 +1,26 @@
+const PORT = process.env.NAINA_PORT || "8799"; const B = "http://127.0.0.1:" + PORT, W = "ws://127.0.0.1:" + PORT, HUB = "TESTHUB_QA56R2";
+const post = async (p, b, t) => (await fetch(B + p, { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: "Bearer " + t } : {}) }, body: JSON.stringify(b) })).json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) process.exitCode = 1; };
+await post("/api/ingest/" + HUB, { v: 1, batch: "b1", reporter: { id: "v1", host: "V", version: 30 }, terminals: [{ account: { login: 1001, server: "S" }, terminal: { id: "t1", path: "p", running: true, connected: true, trade_allowed: true }, live: { balance: 100, equity: 100, profit: 0, margin: 0, margin_level: 0, positions: [], orders_count: 0 }, deals: [] }] });
+const a = await post("/api/admin", { op: "setup", hub: HUB, email: "q3@test.com", password: "password123" });
+const c = await post("/api/admin", { op: "create", name: "Q", email: "qq3@test.com", hub: HUB }, a.token);
+const l = await post("/api/login", { email: "qq3@test.com", password: c.password, kind: "app" });
+const ws = new WebSocket(`${W}/ws?token=${l.token}`); const am = []; ws.onmessage = (e) => am.push(JSON.parse(e.data)); await new Promise((r) => (ws.onopen = r)); await sleep(300);
+for (const t of ["meri settings kya hain", "floating ki had kitni hai", "kaun se alert chalu hain"]) { ws.send(JSON.stringify({ t: "chat", text: t })); await sleep(900); }
+const A = (op, d) => post("/api/admin", { op, ...d }, a.token);
+let r = await A("qa", {}); console.log("   sawal:", r.items.map((x) => x.q).join(" | "));
+ok(r.items.length === 3 && r.items.every((x) => x.refs && x.refs[0].id > 0), "3 sawal, har ek ke saath pehchaan");
+const one = r.items.find((x) => /floating/.test(x.q));
+ok((await A("qa_hide", { refs: one.refs })).ok, "ek sawal hataya");
+r = await A("qa", {}); ok(r.items.length === 2 && !r.items.some((x) => /floating/.test(x.q)), "list mein ab 2, hataya wala nahi");
+ok(r.stats.sawal === 2, "ginti bhi 2");
+ok((await A("qa_hide", { all: true, id: "" })).ok, "sab saaf");
+r = await A("qa", {}); ok(r.items.length === 0, "list khaali");
+await sleep(50); ws.send(JSON.stringify({ t: "chat", text: "aaj ka report batao" })); await sleep(900);
+console.log("   after:", JSON.stringify(r = await A("qa", {})).slice(0,300)); ok(r.items.length === 1 && /report/.test(r.items[0].q), "saaf karne ke baad naya sawal dikhta hai");
+const ws2 = new WebSocket(`${W}/ws?token=${l.token}`); const bm = []; ws2.onmessage = (e) => bm.push(JSON.parse(e.data)); await new Promise((r) => (ws2.onopen = r)); await sleep(500);
+const snap = bm.find((m) => m.t === "snapshot"); const userMsgs = (snap.chat || []).filter((m) => m.role === "user").length;
+ok(userMsgs === 4, `client ki apni baat-cheet salamat (${userMsgs} sawal)`);
+const bad = await post("/api/admin", { op: "qa_hide", all: true }, l.token); ok(!bad.ok, "client ka token admin kaam nahi kar sakta");
+ws.close(); ws2.close(); console.log(process.exitCode ? "\nKUCH FAIL" : "\nSAB PASS"); process.exit();

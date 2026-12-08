@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 60 — 2026-12-08 (Suraksha ka jaal: jaanch + test Naina + sirf jaanchi hui cheez live) + Reporter v33
+- **Saari jaanch repo mein** (`agent/tests/`): code ki banawat, chhote test (parser 33, setting doctor 7), Reporter (32, nakli MT5 se), 10 bade test asli local server par (alerts, der se trade, settings, account hatana, admin sawal, kahani/doctor/news/Tester, CSV diary, taaza data, raftaar) — lagbhag 190 jaanch. Chalao: `bash agent/tests/run.sh`
+- **GitHub par har push par apne aap jaanch** (`.github/workflows/naina-check.yml`). Pass -> wahi version `naina-ready`. Fail -> laal nishaan
+- **Live sirf `naina-live` branch se** (Cloudflare setting badalni hai — `TEST_NAINA_SETUP.md`); main `naina-live` par sirf `naina-ready` wala version bhejta hoon, aapke "live kar do" ke baad
+- **Test Naina** (`naina-test`, wrangler env staging): alag data, alag admin; screen par laal patti "TEST NAINA"
+- **Reporter v33:** tray menu "Test Naina ko bhi bhejo (chalu/band)…" — apne VPS ka data test Naina ko bhi (minute mein max ek baar, purane raaste se, live par koi asar nahi)
+- Jaanch ke liye chhupe raaste (`/__t_daily`, `/__t_age`) sirf test mein (`NAINA_TEST=1`) — live mein band
+- Purane 4 test naye bartaav ke hisaab se theek kiye (aaj ka hisaab band+khuli alag, taaza tool v59)
+- App asset v56
+
 ## Version 59 — 2026-12-08 (Naina phir se turant — v58 ki deri hatayi)
 - **Galti (v58):** data 90 sec se purana hone par Naina har sawal se pehle VPS se naya data maang kar 10 sec tak rukti thi, aur awaaz wali baat mein "aaj ka total" jaise aam sawal par bhi taaza data maangti thi (3–12 sec deri). Isse baat bahut dheemi ho gayi thi
 - **Ab:** jawab kabhi nahi rukta (jaanch mein ~0.1 sec). Data purana ho to Naina sirf peeche se VPS ko "abhi bhejo" kehti hai (minute mein ek baar) — agla sawal taaza data par
