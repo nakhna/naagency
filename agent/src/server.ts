@@ -321,7 +321,7 @@ interface Alert {
 type Row = Record<string, string | number | null>;
 
 // Likhit (text) Gemini models — ek ki muft had khatam ho to agla (har model ki had alag)
-const TEXT_LADDER = ["gemini-3.6-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite"];
+const TEXT_LADDER = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-3.5-flash", "gemini-3.5-flash-lite"]; // v62: 3.6-flash-lite hata (404)
 const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini-2.5-flash-native-audio-preview-12-2025"];
 
 // Naina ka apna "istemaal guide" — sirf client ke kaam ki baatein (andar ki banawat bilkul nahi)
