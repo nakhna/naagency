@@ -34,7 +34,7 @@
         "bindings": [{ "name": "MonitorHub", "class_name": "MonitorHub" }, { "name": "Registry", "class_name": "Registry" }]
       },
       "vars": {
-        "GEMINI_MODEL": "gemini-3.6-flash",
+        "GEMINI_MODEL": "gemini-3.6-flash-lite", // v62: sirf test — tez model ki jaanch (live: gemini-3.6-flash)
         "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
         "GEMINI_LIVE_MODEL": "gemini-3.8-live",
         "GEMINI_VOICE": "Kore",
