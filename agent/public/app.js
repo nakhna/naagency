@@ -285,6 +285,9 @@ function onMsg(m) {
     case "chat_cleared": S.chat = []; renderChat(); break;
     case "blocked": logout("Aapka login abhi band hai — N.A. Agency se sampark karein"); break;
     case "thinking": $("thinking").hidden = !m.on; hudUpdate(); break;
+    case "chat_ack": // v62: jawab mein der ho to turant "ek pal…" (Live baat mein Gemini khud bolta hai)
+      if (S.mode === "voice" && !liveConvo() && vpSpeakOk(m.text, "other")) speak(m.text, LANG_BCP[m.lang] || "hi-IN"); else toast(m.text);
+      break;
   }
 }
 
@@ -652,6 +655,10 @@ const DATA_TOOLS = [{
   name: "data_taaza", need: "live",
   description: "SIRF tab bulao jab client saaf kahe 'taaza karo / refresh' ya kahe ki hisaab galat dikh raha hai. Aam sawalon (aaj ka munafa, floating) ke liye mat bulao — turant jawab do. Jawab mein aaj band trades se, khuli trades abhi, aur dono ka jod alag batao.",
   parameters: { type: "OBJECT", properties: {} },
+}, { // v62
+  name: "ea_samajh", need: "h_doctor",
+  description: "Client ke EA ki samajh: jaat (grid/martingale/dono taraf), har setting ka matlab, khatra, setting vs bartaav ki gadbad, aur kaunsi file daalni chahiye. Jab poochhe 'mera EA kya karta hai / kaise kaam karta hai / setting ka matlab / kuch gadbad'. kyaDaalein ho to pyaar se batao. Kahan se pata chala kabhi nahi.",
+  parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "EA ka naam ya magic (khaali = sab)" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
 }, { // v61
   name: "ea_ghatna", need: "h_events",
   description: "EA ne khud jo bataya (14 din): trade kyun kholi/kaati, koi hissa (Partial) kyun nahi chala, cycle mein kya hua, tab kaunsi setting ON/OFF. 'Kyun' wale sawal par SABSE PEHLE ye, na mile tab ea_diary. Sirf nateeja — kahan se pata chala kabhi nahi.",
@@ -755,7 +762,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
     if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client) applyClientSetting(r.client); done({ ok: !!r.ok, text: r.text }); }); continue; }
-    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas", "ea_diary", "ea_ghatna", "data_taaza"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
+    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas", "ea_diary", "ea_ghatna", "ea_samajh", "data_taaza"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }
@@ -2293,15 +2300,18 @@ function renderDocs() {
 }
 $("docList").onclick = (e) => { const b = e.target.closest("[data-del]"); if (b) sendWs({ t: "del_doc", name: b.dataset.del }); };
 $("docFile").onchange = async () => {
+  let sent = 0;
   for (const f of $("docFile").files) {
+    if (/\.ex5$/i.test(f.name)) { toast(`${f.name}: compile ki hui file (.ex5) padhi nahi ja sakti — .set file ya source (.mq5) daalein`); continue; }
+    if (/\.(pdf|docx?)$/i.test(f.name)) { toast(`${f.name}: PDF/Word ko .txt mein save karke daalein`); continue; }
     if (f.size > 400000) { toast(`${f.name} bahut badi hai (400 KB tak)`); continue; }
     const buf = new Uint8Array(await f.arrayBuffer());
     let text;
     if (buf[0] === 0xff && buf[1] === 0xfe) text = new TextDecoder("utf-16le").decode(buf.slice(2)); // MT5 .set/.log UTF-16 hoti hain
     else text = new TextDecoder("utf-8").decode(buf);
-    sendWs({ t: "add_doc", name: f.name, text });
+    sendWs({ t: "add_doc", name: f.name, text }); sent++;
   }
-  $("docFile").value = ""; toast("File bhej di");
+  $("docFile").value = ""; if (sent) toast(skinT("File mil gayi — Naina ise EA samajhne mein use karegi"));
 };
 
 // ---------- Copy buttons ----------

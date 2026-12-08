@@ -1,5 +1,19 @@
 # Naina — Changelog
 
+## Version 62 — 2026-12-08 (EA Card — Naina EA ko bariki se samajhti hai; file daalne ka aasaan option; "ek pal" wala turant jawab)
+- **EA Card (naya `src/eacard.ts`, Naina ka apna dimaag — bina Gemini):** jo mile usi se samajh
+  - Chart ki setting (Reporter) ya daali hui **.set file** — har input ka matlab EA ki aam bhasha se (lot, multiplier, doori, max trades, TP/SL, trail, BE, samay, news, spread…). Naam shabdon mein tod kar milaya jaata hai (misal: "Trend" mein "end" samay nahi, "Capacity" mein "cap" lakshya nahi)
+  - **Source code** mila (Reporter ya client ne daala) to code ke comment = banane wale ka apna matlab (pakka)
+  - Trades ke bartaav se **EA ki jaat**: martingale grid / grid / dono taraf (ladder-hedge) / ek trade, aur uska khatra
+  - **Gadbad pakadna:** setting kya kehti hai vs EA ne asal mein kya kiya (misal: "MaxTrades = 2 hai, par ek cycle mein 14 trade tak khuli"; multiplier / doori ka farq). Kam data par ilzaam nahi
+  - **Code ke usool:** code milte hi Gemini se EA ke usool ek baar (har code-version par sirf ek baar, peeche se) — andar rehte hain, client ko file/code kabhi nahi dikhta
+  - Kuch kam ho to Naina khud kehti hai kaunsi file daalein ("source code ya guide daal dein to aur bariki se samjhungi")
+  - Naya tool `ea_samajh` (likh kar + awaaz dono); Naina ka turant jawab (~0.2 sec): "mera EA kya karta hai", "setting ka matlab samjhao", "kuch gadbad". "Setting kya hai" pehle jaisa list deta hai
+- **File daalna aasaan:** Settings mein "Apne EA ki files" — .set, .mq5/.mqh, .txt/.md. .ex5 daalne par saaf sandesh (compile ki hui file padhi nahi jaati), PDF/Word par ".txt mein save karke daalein". "File kahan daalun" poochhne par Naina khud batati hai; Naina ki app-jaankari mein bhi
+- **"Ek pal, dekh rahi hoon…":** jo sawal Gemini ko jaata hai aur 1.2 sec mein jawab na aaye, us par turant ye line (awaaz mode mein boli jaati hai). Turant wale jawab par nahi. Seedhi Live baat mein Gemini khud bolta hai
+- Nayi jaanch: unit eacard (21), e2e 15_eacard (16)
+- App asset v58
+
 ## Version 61 — 2026-12-08 (Plan ke kadam 2–6 ek saath) + Reporter v34
 - **2. Data khud aaye (Reporter v34):** app khuli ho aur floating had se zyada hile (balance ka 0.25% ya $2) to 15 sec mein taaza data — 5 min ka intezaar nahi. Trade/khatra pehle ki tarah turant. Baari aaye aur MT5 mein kuch na badla ho to poora data nahi, sirf chhota "sab waisa hi" sandesh — server use database mein likhe bina data ko taaza maanta hai (Cloudflare likhna bacha)
 - **3. EA khud bataye:** nayi MQL5 file `mql5/NainaEvents.mqh` (+ `NainaEvents_GUIDE.md`). EA mein 3 line jodne ke baad har faisla `NainaEvent("skip", "Partial nahi chala kyunki Cross OFF tha", 49, "Cross=OFF")` se `MQL5\Files\Naina\` mein likha jaata hai; Reporter v34 file badalte hi turant bhejta hai

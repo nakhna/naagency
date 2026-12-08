@@ -16,6 +16,7 @@ import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
 import { parseRange } from "./dates";
 import { getSkin, skinFeatures, skinPrompt, skinText, type Skin } from "./skins";
+import { parseSetFile, parseCodeInputs, meaningOf, eaKind, mismatches, overlap, cardText, type InputMeaning } from "./eacard";
 import { histToSummary, accountStory, storyText, type HistDay, type BalOp } from "./history";
 import { cyclesOf, patternOf, valuePerLotOf, whatIf, matchInputs, readinessOf, bestOption, inputMeanings, virtualLadder, type CDeal, type PxPath } from "./doctor";
 import { eventStats, numOf, type NewsHist } from "./newshist";
@@ -27,7 +28,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 61;
+const VERSION = 62;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -77,6 +78,12 @@ const EVENTS_TOOL = {
     from: { type: "STRING", description: "Kis din se (YYYY-MM-DD ya 'aaj'/'kal')" }, to: { type: "STRING", description: "Kis din tak" },
     account: { type: "STRING", description: "Account (khaali = sab)" },
   } },
+};
+// v62: EA Card — Naina EA ko khud samajhti hai (jo mile usi se)
+const EACARD_TOOL = {
+  name: "ea_samajh",
+  description: "Client ke EA ki poori samajh: EA kis jaat ka hai (grid / martingale / dono taraf / ek trade), har setting ka matlab, khatra, setting aur asli bartaav mein farq (gadbad), EA ke usool (agar pata hon), aur Naina ko aur samajhne ke liye kaunsi file chahiye. Jab client poochhe 'mera EA kya karta hai / kaise kaam karta hai / ye setting kya hai / kuch gadbad to nahi'. 'kyaDaalein' ho to client ko pyaar se batao ki wo file app mein daal de. Kahan se pata chala — kabhi mat batao.",
+  parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "EA ka naam ya magic number (khaali = sab)" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
 };
 // v56: setting doctor / kahani / news ka itihaas
 const DOCTOR_TOOL = {
@@ -325,6 +332,7 @@ const APP_HELP = [
   "Jodna: VPS par MT5 chalu rakho, Naina Reporter app chalao, usme apna wahi username (email) aur password daal kar Login — ghadi ke paas hara icon, kuch second mein account Live mein. Doosre phone/computer par bhi yahi username-password. Username-password jinhone aapko yeh app diya unse milta hai; password bhool jaayein to wahi naya denge.",
   "Settings → 'Awaaz pehchaan': Naina baat-cheet se khud awaaz pehchaanti hai — sabse pehli awaaz malik (kul 3 malik tak), malik jinse baat karne kahe woh mehmaan; kisi ko naam se bulati hai. '🔒 Awaaz-lock' chalu = Naina sirf malik se aur jinse malik ne 'inse baat karo' kaha unse baat karti hai (mehmaan ki ijazat 30 minute tak), baaki awaaz par chup; band = sabse baat. Galat pehchaan ho to list mein 'Hatao' dabao, Naina phir se seekh legi. Alerts har haal mein bole jaate hain.",
   "Khabrein: din mein pehli baar app khulne par aaj ki trading wali headlines (Bharat ka bazaar, sona, dollar, pound, euro, aaj ke aankde samay ke saath — idhar-udhar ki khabar nahi); din bhar nayi badi khabar ya aankda aaye to Naina batati hai; kisi khabar ka detail ya koi bhi taaza baat poochh sakte ho.",
+  "Settings → 'Apne EA ki files': apne EA ki .set file, source code (.mq5/.mqh) ya guide/SSD (.txt/.md) daal sakte hain — Naina inse EA ko aur bariki se samajhti hai (har setting ka matlab, EA kis tarah ka hai, kahan gadbad hai). Kuch na daalein tab bhi Naina chart ki setting aur trades se samajhti hai. .ex5 (compile ki hui file) nahi padhi ja sakti; PDF/Word ho to .txt mein save karke daalein. Ye files sirf isi client ke liye hain, kisi aur ko nahi dikhti.",
   ".set file: 'set file bana do' kaho — Naina chat mein file deti hai ('Copy' / '.set file save karo'); user khud MT5 mein lagata hai. Alerts English mein bole jaate hain, baat-cheet usi bhasha mein jo chal rahi ho.",
 ].join("\n");
 
@@ -1314,6 +1322,7 @@ export class MonitorHub extends Agent<Env> {
         if (!name || !text) break;
         this.sql`INSERT INTO docs (name, text, ts) VALUES (${name}, ${text}, ${Date.now()})
           ON CONFLICT(name) DO UPDATE SET text = excluded.text, ts = excluded.ts`;
+        if (/\.(mq5|mqh|mq4)$/i.test(name) && this.feat("h_doctor")) this.usoolMaybe(text); // v62: usool pehle se taiyaar
         this.all({ t: "docs", docs: this.sql<Row>`SELECT name, LENGTH(text) AS size, ts FROM docs ORDER BY name` });
         break;
       }
@@ -1383,6 +1392,7 @@ export class MonitorHub extends Agent<Env> {
         const args = (m.args || {}) as Record<string, unknown>;
         const result = tool === "cycle_data" || tool === "trade_data" ? this.dataQuery(tool, args)
           : tool === "ea_jaanch" ? this.eaDoctor(args) // v56
+          : tool === "ea_samajh" ? (this.feat("h_doctor") ? this.eaCard(args) : { error: "Ye suvidha aapke plan mein band hai" }) // v62
           : tool === "account_kahani" ? (this.feat("h_story") ? this.storyOf(args.account) : { error: "Ye suvidha aapke plan mein band hai" })
           : tool === "news_itihaas" ? await this.newsHistQuery(args)
           : tool === "ea_diary" ? (this.feat("h_csv") ? this.eaDiary(args) : { error: "Ye suvidha aapke plan mein band hai" })
@@ -2018,7 +2028,12 @@ export class MonitorHub extends Agent<Env> {
       return;
     }
     this.all({ t: "thinking", on: true });
+    // v62: jawab 1.2 sec mein na aaye to turant ek line ("ek pal…") — client ko kabhi na lage ki suna nahi
+    let replied = false;
+    const ackTxt = d.lang === "en" ? "One moment, let me check…" : d.lang === "hi" ? "Ek pal, dekh rahi hoon…" : "";
+    const ackT = ackTxt ? setTimeout(() => { if (!replied) this.all({ t: "chat_ack", text: skinText(this.skin(), ackTxt), lang: d.lang }); }, 1200) : null;
     try {
+      if (this.env.NAINA_TEST === "1" && d.question.includes("__dheema__")) await new Promise((r) => setTimeout(r, 2500)); // sirf jaanch: dheema jawab
       const system = this.buildSystemPrompt(d.lang);
       const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 16`.reverse();
       const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
@@ -2033,6 +2048,7 @@ export class MonitorHub extends Agent<Env> {
     } catch (e) {
       this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paayi: ${(e as Error).message}`, model: "error", lang: "hi", ts: Date.now() });
     } finally {
+      replied = true; if (ackT) clearTimeout(ackT);
       this.all({ t: "thinking", on: false });
     }
   }
@@ -2113,6 +2129,10 @@ export class MonitorHub extends Agent<Env> {
       || (/\b(padhti|padhte|dekhti|dekhte|leti|lete|uthati|copy karti)\b/.test(q) && /\b(folder|file|files|code|mt5|source)\b/.test(q))) {
       return { text: "Ye hamari agency ka apna tareeqa hai. Main aapko aapke account aur EA ke baare mein jo chahiye wo bata sakti hoon." };
     }
+    // v62: "EA ki file / SSD / source kahan daalun"
+    if (/\b(file|files|ssd|source|code|set file|guide|mq5)\b/.test(q) && /\b(kahan|kaha|kaise|kidhar|upload|daalun|dalun|daalein|daale|bheju|bhejun|de doon|du)\b/.test(q) && !/\b(bana|banao|bana do)\b/.test(q)) {
+      return { text: "Settings mein 'Apne EA ki files' wala hissa kholiye aur wahan apne EA ki .set file, source code (.mq5) ya guide (.txt) daal dijiye. Main inse EA ko aur bariki se samjhungi. Kuch na ho to bhi main chart ki setting aur trades se samajh leti hoon." };
+    }
     // v61: EA ne khud bataya ho ("cycle 49 mein ... kyun") to seedha wahi
     if (this.feat("h_events")) { const ev = this.eventsLocal(q); if (ev) return ev; }
     // v56: EA ki setting / salah / bachne ki doori — Naina ka apna dimaag
@@ -2123,10 +2143,16 @@ export class MonitorHub extends Agent<Env> {
       const eaWord = /\b(ea|expert|bot|magic)\b/.test(q) || !!named || !!mg;
       const ask = /\b(kya|kaun|kaunsi|batao|bataiye|dikhao|bolo)\b/.test(q);
       const salah = /\b(better|behtar|sudhar\w*|improve|salah|theek kar\w*|achha kar\w*)\b/.test(q);
-      if (eaWord && /\b(setting|settings|seting|input|inputs)\b/.test(q) && (ask || salah) && !/\b(alert|naina ki|app ki|apni setting)\b/.test(q)) {
+      if (eaWord && /\b(setting|settings|seting|input|inputs)\b/.test(q) && (ask || salah) && !/\b(alert|naina ki|app ki|apni setting)\b/.test(q) && !/\b(matlab|samjhao|samjha do|samjhaiye|kya karta|kaise kaam|kaam kaise|gadbad|galti)\b/.test(q)) {
         const acc = this.accountRows().map((r) => String(r.id)).find((id) => q.includes(" " + id.split("@")[0] + " "));
         const r = this.eaDoctor({ ea: mg && (!acc || acc.split("@")[0] !== mg) ? mg : named || "", account: acc || "" });
         return { text: this.doctorText(r, salah ? "salah" : "setting") };
+      }
+      // v62: "mera EA kya karta hai / kaise kaam karta hai / setting ka matlab / kuch gadbad" — EA Card
+      if ((eaWord || /\b(setting|settings)\b/.test(q)) && /\b(kya karta|kaise kaam|kaam kaise|samjhao|samjha do|samjhaiye|kaisa hai|kaisa ea|kis tarah ka|matlab|gadbad|galti)\b/.test(q) && !/\b(alert|naina ki|app ki|apni setting)\b/.test(q)) {
+        const r = this.eaCard({ ea: mg || named || "" });
+        if ("error" in r) return { text: r.error };
+        return { text: r.items.slice(0, 3).map((x) => String(x.text)).join("\n") };
       }
       if (/\b(kitna jhel|kitne points aur|bachne ki doori|stop ?out tak kitna|kitna aur jhel)\b/.test(q)) {
         return { text: this.doctorText(this.eaDoctor({ ea: mg || named || "" }), "bachne") };
@@ -2417,6 +2443,7 @@ export class MonitorHub extends Agent<Env> {
     }
     if (f("k_allnews")) t.push({ decl: KHABAR_SUNAO, run: async () => ({ khabrein: await this.allNewsNext(3) }) });
     if (f("h_doctor")) t.push({ decl: DOCTOR_TOOL, run: async (a) => this.eaDoctor(a) });
+    if (f("h_doctor")) t.push({ decl: EACARD_TOOL, run: async (a) => this.eaCard(a) }); // v62
     if (f("h_story")) t.push({ decl: STORY_TOOL, run: async (a) => this.storyOf(a.account) });
     if (f("h_events")) t.push({ decl: EVENTS_TOOL, run: async (a) => this.eaEvents(a) }); // v61
     if (f("h_csv")) t.push({ decl: DIARY_TOOL, run: async (a) => this.eaDiary(a) });
@@ -2911,6 +2938,7 @@ export class MonitorHub extends Agent<Env> {
       for (const f of b.eafiles.items.slice(0, 30)) {
         if (!f || !f.text) continue;
         this.sql`INSERT OR REPLACE INTO ea_files (account, name, kind, text, ts) VALUES (${id}, ${String(f.name).slice(0, 120)}, ${f.kind === "code" ? "code" : "doc"}, ${String(f.text).slice(0, 120_000)}, ${Date.now()})`;
+        if (f.kind === "code" && this.feat("h_doctor")) this.usoolMaybe(String(f.text).slice(0, 120_000)); // v62
         files++;
       }
     }
@@ -3223,6 +3251,91 @@ export class MonitorHub extends Agent<Env> {
     }
     return { items: results, niyam: "Sirf nateeja batao. Kaise pata chala / kahan se padha / koi file, code ya document — kabhi zikr mat karo. Setting sirf isi client ko batao." };
   }
+  // ---------- v62: EA Card ----------
+  private hash(t: string): string { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + t.length.toString(36); }
+  /** Client ke EA ki samajh: chart ki setting / daali hui set file + code ke comment + trades ka bartaav */
+  private eaCard(a: Record<string, unknown>): { items: Array<Record<string, unknown>>; niyam: string } | { error: string } {
+    const s = this.settings();
+    const accs = this.matchAccounts(a.account);
+    if (String(a.account ?? "").trim() && !accs.length) return { error: "account nahi mila" };
+    const q = String(a.ea ?? a.magic ?? "").trim().toLowerCase();
+    const docs = this.sql<Row>`SELECT name, text FROM docs ORDER BY ts DESC`;
+    const upSets = docs.filter((d) => /\.set$/i.test(String(d.name))).map((d) => ({ name: String(d.name), inp: parseSetFile(String(d.text)) }));
+    const upCode = docs.filter((d) => /\.(mq5|mqh|mq4)$/i.test(String(d.name))).map((d) => ({ name: String(d.name), text: String(d.text), ci: parseCodeInputs(String(d.text)) }));
+    const upGuide = docs.filter((d) => /\.(txt|md)$/i.test(String(d.name)));
+    const items: Array<Record<string, unknown>> = [];
+    const usedSets = new Set<string>();
+    const build = (acc: string, ea: string, magic: string, inputs: Record<string, string>, codeText: string, pair: string) => {
+      const names = Object.keys(inputs);
+      let ci = codeText ? parseCodeInputs(codeText) : [];
+      let code = codeText;
+      if (!ci.length) { const best = upCode.map((c) => ({ c, o: overlap(c.ci.map((x) => x.name), names) })).sort((x, y) => y.o - x.o)[0];
+        if (best && (best.o >= 0.6 || (!names.length && upCode.length === 1))) { ci = best.c.ci; code = best.c.text; } }
+      if (!names.length && ci.length) for (const x of ci) inputs[x.name] = x.def;
+      const cm = new Map(ci.map((x) => [x.name, x.comment]));
+      const meanings: InputMeaning[] = Object.entries(inputs).slice(0, 120).map(([k, v]) => meaningOf(k, String(v).split("||")[0].trim(), cm.get(k) || ""));
+      // bartaav (trades se) — setting doctor ka hisaab
+      let bh = { cycles: 0, stepPoints: 0, mult: 0, baseLot: 0, medDepth: 0, maxDepth: 0, dual: false, winShare: 0, avgPnl: 0 };
+      try {
+        const d = this.eaDoctor({ account: acc, ea: magic || ea }) as { items?: Array<Record<string, unknown>> };
+        const it = (d.items || [])[0];
+        const b = it && (it.bartaav as Record<string, unknown> | undefined);
+        if (b) bh = { cycles: Number(b.cycles) || 0, stepPoints: Number(b.doEntryKeBeechPoints) || 0, mult: Number(b.lotKitnaGuna) || 0, baseLot: Number(b.pehlaLot) || 0,
+          medDepth: Number(b.gehraaiAam) || 0, maxDepth: Number(b.gehraaiSabseZyada) || 0, dual: !!b.dononTaraf, winShare: Number(b.jeetPratishat) || 0, avgPnl: Number(b.munafaPerCycleAusat) || 0 };
+      } catch { /* */ }
+      const jaat = eaKind(bh, meanings);
+      const gad = mismatches(meanings, bh, 0);
+      const guide = upGuide.find((g) => ea && String(g.name).toLowerCase().includes(ea.toLowerCase().slice(0, 6)));
+      const usool = code ? this.kvGet("usool:" + this.hash(code)) : "";
+      if (code && !usool) this.usoolMaybe(code); // v62: Gemini ek baar (har code-version par) — peeche se
+      const kyaMila = [names.length ? "chart ki setting" : "", ci.length ? "code ke inputs" : "", bh.cycles ? `trades ka bartaav (${bh.cycles} cycle)` : "", guide ? "guide" : "", usool ? "usool" : ""].filter(Boolean);
+      const kyaDaalein = !ci.length && !guide
+        ? "Is EA ka source code (.mq5) ya guide (.txt) app mein Settings → 'Apne EA ki files' mein daal dein to main ise aur bariki se samjhungi."
+        : !names.length ? "Is EA ki set file (.set) app mein Settings → 'Apne EA ki files' mein daal dein to main uski setting bhi samjhungi." : "";
+      const card = { account: this.accName(acc, s), ea: ea || (magic ? "magic " + magic : "EA"), magic: magic || null, pair, jaat,
+        setting: meanings.map((x) => ({ naam: x.name, value: x.value, matlab: x.matlab, kism: x.kism, pakka: x.pakka })),
+        bartaav: bh.cycles ? bh : null, gadbad: gad, usool: usool || (code ? "banaye ja rahe hain — thodi der baad" : null), kyaMila, kyaDaalein: kyaDaalein || null };
+      items.push({ ...card, text: cardText({ ea: card.ea, jaat, inputs: meanings, mismatches: gad, kyaMila, kyaDaalein }) });
+    };
+    for (const id of accs) {
+      const charts = this.sql<Row>`SELECT file, symbol, expert, inputs FROM charts WHERE account = ${id} AND expert != ''`;
+      for (const c of charts) {
+        const ea = String(c.expert).split(/[\\/]/).pop()!.replace(/\.ex5$/i, "");
+        let inp: Record<string, string> = {}; try { inp = JSON.parse(String(c.inputs || "{}")); } catch { /* */ }
+        const magic = Object.entries(inp).find(([k]) => /magic/i.test(k))?.[1]?.split("||")[0].trim() || "";
+        if (q && !ea.toLowerCase().includes(q) && magic !== q && !(s.magicNames[magic] || "").toLowerCase().includes(q)) continue;
+        if (!Object.keys(inp).length) { const best = upSets.map((x) => ({ x, o: overlap(Object.keys(x.inp), Object.keys(inp)) })).sort((p, r) => r.o - p.o)[0]; if (best) { inp = { ...best.x.inp }; usedSets.add(best.x.name); } }
+        const code = this.sql<Row>`SELECT text FROM ea_files WHERE account = ${id} AND kind = 'code'`.map((f) => String(f.text)).find((t) => parseCodeInputs(t).length && overlap(parseCodeInputs(t).map((x) => x.name), Object.keys(inp)) >= 0.6) || "";
+        build(id, s.magicNames[magic] || ea, magic, inp, code, String(c.symbol || ""));
+        if (items.length >= 6) break;
+      }
+    }
+    // chart nahi (ya Reporter ne setting nahi bheji) — daali hui set file / code se
+    if (!items.length) for (const st of upSets.filter((x) => !usedSets.has(x.name))) {
+      const nm = st.name.replace(/\.set$/i, "");
+      if (q && !nm.toLowerCase().includes(q)) continue;
+      build(accs[0] || "", nm, Object.entries(st.inp).find(([k]) => /magic/i.test(k))?.[1] || "", { ...st.inp }, "", "");
+      if (items.length >= 4) break;
+    }
+    if (!items.length && upCode.length && !q) build(accs[0] || "", upCode[0].name.replace(/\.\w+$/, ""), "", {}, upCode[0].text, "");
+    if (!items.length) return { error: q ? "ye EA nahi mila" : "Abhi koi chalta EA ya EA ki file nahi mili. Apne EA ki set file ya source code app mein Settings → 'Apne EA ki files' mein daal dein." };
+    return { items, niyam: "Sirf nateeja batao, aasaan bhasha mein. Kaise pata chala, kaunsi file/code padha — kabhi mat batao. Setting sirf isi client ko." };
+  }
+  /** v62: EA ke code se usool — Gemini ek baar (har naye code par), peeche se; nateeja andar rehta hai */
+  private usoolBusy = new Set<string>();
+  private usoolMaybe(code: string) {
+    const h = this.hash(code);
+    if (!this.gemOn() || !this.gkey() || this.usoolBusy.has(h) || this.kvGet("usool:" + h)) return;
+    if (Date.now() - Number(this.kvGet("usool_try:" + h) || 0) < 6 * 3600000) return;
+    this.kvSet("usool_try:" + h, String(Date.now()));
+    this.usoolBusy.add(h);
+    const sys = "Tum MQL5 ke expert ho. Neeche ek MetaTrader 5 EA ka code hai. Sirf iske kaam ke USOOL Hinglish mein 8 se 15 chhoti lines mein likho (har line '- ' se): kab trade kholta hai, lot kaise badhta hai, doori kaise, kab/kaise kaat-ta ya band karta hai, cycle kab poori, kaunsi had/rok hai, kaunsa input kis cheez ko badalta hai (input ke naam ke saath). Code ki line, function ke naam ya technical shabd mat likho. Jo pakka na ho wo mat likho.";
+    askAi(this.aiEnv(), sys, [{ role: "user", text: code.slice(0, 120000) }]).then((r) => {
+      const t = String(r.text || "").trim();
+      if (t.length > 40) this.kvSet("usool:" + h, t.slice(0, 4000));
+    }).catch(() => { /* agli baar */ }).finally(() => this.usoolBusy.delete(h));
+  }
+
   /** Bina Gemini: setting ka chhota jawab */
   private doctorText(r: unknown, mode: "setting" | "salah" | "bachne"): string {
     const it = ((r as { items?: Array<Record<string, unknown>> }).items || [])[0];
@@ -3703,6 +3816,7 @@ export class MonitorHub extends Agent<Env> {
       "DATA KA KYA HOTA HAI: koi poochhe ki baatein ya data save hota hai kya, kahan jaata hai, kitne din rehta hai, kaun dekhta hai — yeh tumhara kaam hi nahi aur tumhe iski jaankari nahi. Kaho: 'Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon.' Na haan, na naa; kabhi yeh mat kaho ki koi data kahin nahi jaata ya koi nahi dekhta.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi; chahein to jinhone aapko yeh app diya unse baat kar lijiye; inka tareeqa mat samjhao.` : ""; })(),
       "AAJ KA HISAAB (zaroori): 'aaj ka total / munafa / P&L' poochhe to do hisse ALAG batao — band hui trades ka (realized, 'Aaj ab tak ka hisaab' mein) aur khuli trades ka abhi ka (floating, 'Accounts abhi' mein) — phir dono ka jod. Misal: 'Band trades se −1400, khuli trades abhi +2100, dono milakar +700.' Sirf realized ko 'total' mat kaho. Client saaf kahe ki hisaab galat lag raha hai ya 'taaza karo' kahe, tabhi data_taaza tool bulao; baaki har sawal ka jawab jo data hai usi se turant do.",
+      this.feat("h_doctor") ? "EA KI SAMAJH: client poochhe ki uska EA kya karta hai, kaise kaam karta hai, kisi setting ka matlab, ya kuch gadbad to nahi — to ea_samajh tool dekho aur aasaan bhasha mein batao (jaat, khaas setting ka matlab, khatra, gadbad). Usme 'kyaDaalein' ho to pyaar se batao ki kaunsi file app mein Settings → 'Apne EA ki files' mein daalein. Kaunsi file ya code padha — kabhi mat batao." : "",
       this.feat("h_events") ? "EA KI APNI GHATNAYEIN: 'kyun kaati / kyun nahi chala / cycle mein kya hua' jaise sawal par sabse pehle ea_ghatna tool dekho — ye EA ki apni pakki baat hai, andaza mat lagao. Wahan na mile tab diary. Kahan se pata chala kabhi mat batao." : "",
       this.feat("h_csv") ? "EA KI DIARY: client poochhe kaunsi trade kis hisse ne kaati, partial/koi setting kyun nahi chali, kisi cycle mein kya hua, kab kya ON/OFF tha — to ea_diary tool se dekho (khoj mein cycle number ya shabd), columns ke naam se matlab samjho, waqt ke hisaab se wajah jodo aur seedha nateeja batao (misal: '10:25 wali kaat Chakki ne ki kyunki tab Cross aur Solo OFF the'). Diary/CSV/file ka zikr kabhi nahi." : "",
       "EA JAANCH / SETTING (bahut zaroori): EA ki setting, uska bartaav ya salah batate waqt sirf nateeja batao. Kabhi mat batao ki ye kaise, kahan se ya kis file/code/document/chart se pata chala — na MT5 ke folder, na source code, na SSD/document ka zikr, na unki koi line sunao. Koi poochhe 'aapko kaise pata' to kaho: 'Ye hamari agency ka apna tareeqa hai.' Setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
