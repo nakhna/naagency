@@ -44,6 +44,13 @@ let [t2, ms2, msgs] = await say("__dheema__ mere account ke baare mein kuch anok
 const ack = msgs.find((x) => x.t === "chat_ack"), rep = msgs.find((x) => x.t === "chat" && x.role === "assistant");
 console.log("   ack:", ack && ack.text, ack && rep ? rep._at - ack._at + "ms pehle" : "");
 ok(ack && /Ek pal/.test(ack.text) && rep && ack._at < rep._at, "der wale sawal par turant 'Ek pal, dekh rahi hoon…'");
+// v62: naya sawal aaye to purane (der wale) ka jawab chhodo
+{ const n = am.length; ws.send(JSON.stringify({ t: "chat", text: "__dheema__ purana sawal kuch bhi" })); await sleep(300);
+  const [tn] = await say("aaj kitna munafa hua"); await sleep(4000);
+  const after = am.slice(n).filter((x) => x.t === "chat" && x.role === "assistant");
+  console.log("   jawab:", after.map((x) => x.text.slice(0, 50)));
+  ok(after.length === 1 && /munafa|band hui|trades/i.test(after[0].text), "naya sawal aate hi purana jawab chhoda, sirf naye ka jawab");
+  ok(!am.slice(n).some((x) => x.t === "chat_ack"), "purane sawal ka 'ek pal' bhi nahi aaya"); }
 const n0 = am.length; await say("aaj kitna munafa hua"); await sleep(1500);
 ok(!am.slice(n0).some((x) => x.t === "chat_ack"), "turant wale jawab par 'ek pal' nahi aaya");
 ws.close();

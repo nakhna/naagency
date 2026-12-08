@@ -13,6 +13,8 @@
 - **"Ek pal, dekh rahi hoon…":** jo sawal Gemini ko jaata hai aur 1.2 sec mein jawab na aaye, us par turant ye line (awaaz mode mein boli jaati hai). Turant wale jawab par nahi. Seedhi Live baat mein Gemini khud bolta hai
 - Nayi jaanch: unit eacard (21), e2e 15_eacard (16)
 - App asset v58
+- **Gemini ke jawab tez:** Gemini 3 bina kahe "medium" star par sochta tha — test mein har jawab 20–30 sec. Ab aam baat-cheet mein `thinkingLevel: "low"` (Google ki apni setting, kam sochna = tez jawab). Gemini ye setting na maane to apne aap bina setting dobara (jawab kabhi nahi rukta). EA code ke usool jaisa gehra kaam (peeche se, ek baar) poore sochne ke saath
+- **Naya sawal = naya jawab:** jawab aane se pehle naya sawal aa gaya to purana (der se aaya) jawab chhod diya jaata hai, sirf naye ka jawab; purane sawal ka "ek pal" bhi nahi. App mein naya sawal bhejte hi (likh kar ya bol kar) Naina ka chalta / line mein laga bolna ruk jaata hai
 - **Baar-baar "Naina" bolna (sudhaar):** Naina ke jawab ke baad bina naam ke baat ab pehle se **20 second** (pehle 10 — sochne/screen dekhne mein nikal jaata tha). Settings → "Naam ke bina baat kitni der": 10 / 20 / 30 / 60 second (har device par ek jaisa). Naina jawab bana rahi ho tab ghadi nahi chalti. Phone ke purane saadhe raaste (Gemini band) mein abhi 10 sec hi — naye APK par. App asset v59. Jaanch: e2e 16_convo (4)
 - **Sudhaar (sirf TEST Naina):** test Naina mein Gemini "User location is not supported" de raha tha (Naina ka dimaag/DO aisi jagah bana jahan Gemini band hai; Workers AI se jawab aa raha tha). Test mein hub ka DO ab naye naam (`eu-…`) se Europe mein banta hai (Cloudflare location hint); Registry bhi wahi naam use karta hai. Live par koi badlaav nahi. Test snapshot mein DO ka data-center (colo) bhi
 

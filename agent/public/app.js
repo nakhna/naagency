@@ -382,7 +382,9 @@ if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged
 // ---------- Saaf awaaz: Gemini Live (Jarvis wala tareeqa) ----------
 // Text Gemini ko jaata hai, Gemini insaan jaisi ladki ki awaaz mein bolkar audio bhejta hai, app chalati hai.
 // Gemini na chale (key nahi / roz ki had khatam / net) to apne aap device ki awaaz.
-const GEM = { failUntil: 0, ctx: null, queue: Promise.resolve(), pending: new Map(), seq: 0, current: null, busy: 0 };
+const GEM = { failUntil: 0, ctx: null, queue: Promise.resolve(), pending: new Map(), seq: 0, current: null, busy: 0, gen: 0 };
+/** v62: naya sawal — purana jawab (bol rahi ho ya bolne ki line mein ho) wahin chhodo */
+function newQuestion() { GEM.gen++; stopSpeaking(); }
 const LANG_NAME = { "hi-IN": "Hindi", "pa-IN": "Punjabi", "kn-IN": "Kannada", "ta-IN": "Tamil", "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "ml-IN": "Malayalam", "or-IN": "Odia", "en-IN": "Indian English" };
 function gemAudioCtx() {
   if (!GEM.ctx) { try { GEM.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
@@ -999,6 +1001,7 @@ async function autoVoiceWho(b64, wake) {
 /** Purane raaste (Whisper) se awaaz bhejna. Auto voice mein pehle pehchaan + lock; mana ho to onDeny */
 function sendVoice(b64, wake, onDeny) {
   if (window.VoicePath) window.VoicePath.touch(); // v61: saadhe raaste ki baat chal rahi
+  newQuestion(); // v62: naya sawal — purana jawab chhodo
   if (!Fon("n_autovoice") && S.ai && S.ai.gemini) return sendWs({ t: "voice", audio: b64, wake: !!wake }); // v49: Gemini band ho tab bhi pehchaan + awaaz-lock
   autoVoiceWho(b64, wake).then((r) => {
     if (!r.allow) { if (onDeny) onDeny(); return; } // awaaz-lock: anjaan / bina ijazat -> chup
@@ -1541,7 +1544,9 @@ function speak(text, bcp47 = "en-IN", force = false) {
   if (!clean || (S.mode !== "voice" && !force)) return;
   if (!Fon("n_autovoice") && S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) { // Auto voice: bolna bhi phone ki apni awaaz se (Gemini TTS nahi)
     GEM.busy++;
+    const gen = GEM.gen; // v62: beech mein naya sawal aaya to ye purani baat nahi bolni
     GEM.queue = GEM.queue.then(async () => {
+      if (gen !== GEM.gen) return;
       await liveQuiet(); // seedhi baat mein Naina bol rahi ho to uske baad
       setSpeaking(true);
       try { await geminiSay(clean, LANG_NAME[bcp47]); setSpeaking(false); }
@@ -1898,6 +1903,7 @@ function saveFile(name, text) {
 $("chatForm").onsubmit = (e) => {
   e.preventDefault();
   const t = $("chatIn").value.trim(); if (!t) return;
+  newQuestion(); // v62: purana jawab chhodo, naye ka jawab
   if (sendWs({ t: "chat", text: t })) $("chatIn").value = "";
 };
 $("chatIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); $("chatForm").requestSubmit(); } });

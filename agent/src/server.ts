@@ -1993,8 +1993,10 @@ export class MonitorHub extends Agent<Env> {
   private vocabHint(): string { const v = this.vocab(); return whisperHint(v.syms, v.eas); }
 
   /** detected: awaaz se pehchaani bhasha (likhe text mein null — tab lipi/shabdon se pehchaan) */
+  private chatSeq = 0; // v62: naya sawal aaye to purane ka (der se aaya) jawab chhodo
   private async chat(text: string, detectedFromSpeech: string | null, spoken: boolean, confirm = "") {
     if (!text.trim()) return;
+    const mySeq = ++this.chatSeq;
     const now = Date.now();
     const detected = spoken ? detectedFromSpeech : detectTextLang(text).lang;
     this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${now}, 'user', ${text}, ${spoken ? "voice" : ""}, ${detected ?? ""})`;
@@ -2041,7 +2043,7 @@ export class MonitorHub extends Agent<Env> {
     // v62: jawab 1.2 sec mein na aaye to turant ek line ("ek pal…") — client ko kabhi na lage ki suna nahi
     let replied = false;
     const ackTxt = d.lang === "en" ? "One moment, let me check…" : d.lang === "hi" ? "Ek pal, dekh rahi hoon…" : "";
-    const ackT = ackTxt ? setTimeout(() => { if (!replied) this.all({ t: "chat_ack", text: skinText(this.skin(), ackTxt), lang: d.lang }); }, 1200) : null;
+    const ackT = ackTxt ? setTimeout(() => { if (!replied && mySeq === this.chatSeq) this.all({ t: "chat_ack", text: skinText(this.skin(), ackTxt), lang: d.lang }); }, 1200) : null;
     try {
       if (this.env.NAINA_TEST === "1" && d.question.includes("__dheema__")) await new Promise((r) => setTimeout(r, 2500)); // sirf jaanch: dheema jawab
       const system = this.buildSystemPrompt(d.lang);
@@ -2050,16 +2052,17 @@ export class MonitorHub extends Agent<Env> {
       // Switch ke jawab ("haan"/"nahi") ke baad asli sawal ka jawab dena hai
       if (d.question !== text) history.push({ role: "user", text: d.question });
       const ans = await askAi(this.aiEnv(), system, history, this.chatTools());
+      if (mySeq !== this.chatSeq) { replied = true; return; } // v62: beech mein naya sawal aa gaya — purana jawab chhodo (naye ka jawab aayega)
       const ts = Date.now();
       const shown = confirm + ans.text; // v48: awaaz mein pair sudhra ho to "Maine GBPUSD samjha." pehle
       this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${shown}, ${ans.model}, ${d.lang})`;
       this.all({ t: "chat", role: "assistant", text: shown, model: ans.model, note: ans.note, lang: d.lang, speak: true, ts });
       this.learnMaybe(d.question, ans.text); // Gemini se sthir jawab seekh lo — agli baar khud
     } catch (e) {
-      this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paayi: ${(e as Error).message}`, model: "error", lang: "hi", ts: Date.now() });
+      if (mySeq === this.chatSeq) this.all({ t: "chat", role: "assistant", text: `Maaf kijiye, abhi jawab nahi de paayi: ${(e as Error).message}`, model: "error", lang: "hi", ts: Date.now() });
     } finally {
       replied = true; if (ackT) clearTimeout(ackT);
-      this.all({ t: "thinking", on: false });
+      if (mySeq === this.chatSeq) this.all({ t: "thinking", on: false }); // naya sawal chal raha ho to "soch rahi hoon" rehne do
     }
   }
 
@@ -3340,7 +3343,7 @@ export class MonitorHub extends Agent<Env> {
     this.kvSet("usool_try:" + h, String(Date.now()));
     this.usoolBusy.add(h);
     const sys = "Tum MQL5 ke expert ho. Neeche ek MetaTrader 5 EA ka code hai. Sirf iske kaam ke USOOL Hinglish mein 8 se 15 chhoti lines mein likho (har line '- ' se): kab trade kholta hai, lot kaise badhta hai, doori kaise, kab/kaise kaat-ta ya band karta hai, cycle kab poori, kaunsi had/rok hai, kaunsa input kis cheez ko badalta hai (input ke naam ke saath). Code ki line, function ke naam ya technical shabd mat likho. Jo pakka na ho wo mat likho.";
-    askAi(this.aiEnv(), sys, [{ role: "user", text: code.slice(0, 120000) }]).then((r) => {
+    askAi(this.aiEnv(), sys, [{ role: "user", text: code.slice(0, 120000) }], [], "default").then((r) => { // gehra kaam — poora sochne do (peeche se, ek baar)
       const t = String(r.text || "").trim();
       if (t.length > 40) this.kvSet("usool:" + h, t.slice(0, 4000));
     }).catch(() => { /* agli baar */ }).finally(() => this.usoolBusy.delete(h));

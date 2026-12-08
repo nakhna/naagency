@@ -32,7 +32,10 @@ export interface ToolSpec {
 }
 
 // Google Search (grounding) is key par muft mein nahi milta (429) — isliye khabrein apne tool (Google News) se
-async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = []): Promise<AiAnswer> {
+/** v62: Gemini 3 bina kahe "medium/high" sochta hai (20–30 sec). Aam baat-cheet ke liye "low" — jawab kuch second mein */
+export type Thinking = "low" | "default";
+let thinkingOk = true; // Gemini ne ye setting mana ki to aage bina setting (jawab kabhi na ruke)
+async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low"): Promise<AiAnswer> {
   const model = env.GEMINI_MODEL || "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const contents: unknown[] = history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] }));
@@ -46,10 +49,11 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
         systemInstruction: { parts: [{ text: system }] },
         contents,
         ...(decls && round < 3 ? { tools: decls } : {}),
-        generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096, ...(thinking === "low" && thinkingOk ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
       }),
     });
     const body = await res.text();
+    if (!res.ok && res.status === 400 && thinking === "low" && thinkingOk && /thinking/i.test(body)) { thinkingOk = false; round--; continue; } // setting nahi maani — bina setting dobara
     if (!res.ok) {
       const err = new Error(`gemini ${res.status}: ${body.slice(0, 300)}`) as Error & { fallback?: boolean };
       err.fallback = isQuotaOrUnavailable(res.status, body);
@@ -109,10 +113,10 @@ async function askWorkersAi(env: AiEnv, system: string, history: ChatTurn[]): Pr
  * Gemini ki koi doosri galti (jaise galat key) par bhi Workers AI se jawab diya jaata hai,
  * taake sawal bina jawab ke na rahe — aur note mein wajah batayi jaati hai.
  */
-export async function askAi(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = []): Promise<AiAnswer> {
+export async function askAi(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low"): Promise<AiAnswer> {
   if (env.GEMINI_API_KEY) {
     try {
-      return await askGemini(env, system, history, tools);
+      return await askGemini(env, system, history, tools, thinking);
     } catch (e) {
       const err = e as Error & { fallback?: boolean };
       const ans = await askWorkersAi(env, system, history);
