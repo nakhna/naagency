@@ -642,7 +642,7 @@ const DATA_TOOLS = [{
   parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
 }, { // v58
   name: "data_taaza", need: "live",
-  description: "Accounts ka abhi ka taaza data maango (~10 second). Jab client kahe 'taaza karo / refresh', numbers purane/galat lagein, ya 'aaj ka total' poochhe. Jawab mein aaj band trades se, khuli trades abhi, aur dono ka jod alag batao.",
+  description: "SIRF tab bulao jab client saaf kahe 'taaza karo / refresh' ya kahe ki hisaab galat dikh raha hai. Aam sawalon (aaj ka munafa, floating) ke liye mat bulao — turant jawab do. Jawab mein aaj band trades se, khuli trades abhi, aur dono ka jod alag batao.",
   parameters: { type: "OBJECT", properties: {} },
 }, { // v57
   name: "ea_diary", need: "h_csv",

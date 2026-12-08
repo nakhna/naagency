@@ -26,7 +26,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 58;
+const VERSION = 59;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -52,7 +52,7 @@ const SETTING_TOOL = {
 // v58: Reporter se abhi ka data
 const TAAZA_TOOL = {
   name: "data_taaza",
-  description: "Accounts ka abhi ka taaza data maango (VPS se turant naya data aata hai, ~10 second). Jab client kahe 'taaza karo / refresh / abhi ka data lao', ya numbers galat ya purane lagein, ya client kahe ki dikh raha hisaab sahi nahi. Uske baad dobara data dekh kar jawab do.",
+  description: "SIRF tab bulao jab client saaf kahe 'taaza karo / refresh / abhi ka data lao' ya kahe ki dikh raha hisaab galat hai. Aam sawalon (aaj ka munafa, floating, trades) ke liye mat bulao — jo data hai usi se turant jawab do.",
   parameters: { type: "OBJECT", properties: {} },
 };
 // v57: EA ki apni diary (EA jo khud CSV mein likhta hai)
@@ -636,6 +636,7 @@ export class MonitorHub extends Agent<Env> {
 
   // ---------- v58: Naina khud Reporter se taaza data maange ----------
   private ingestCount = 0;
+  private lastAskAt = 0; // v59: peeche se data maangne ka aakhri samay (minute mein ek baar)
   private repLineUp(): boolean { for (const c of this.getConnections()) if (this.isRep(c)) return true; return false; }
   /** Sabse purana account-data kitne second pehle ka (MT5 band wale chhod kar) */
   private dataAgeSec(): number | null {
@@ -1931,10 +1932,10 @@ export class MonitorHub extends Agent<Env> {
       return;
     }
 
-    // v58: data 90 sec se purana ho to pehle Reporter se taaza maango (max 10 sec)
-    if (this.repLineUp() && (this.dataAgeSec() ?? 0) > 90) {
-      this.all({ t: "thinking", on: true });
-      try { await this.freshen(90, 10000); } catch { /* */ }
+    // v59: jawab KABHI nahi rokna — data 90 sec se purana ho to sirf peeche se "abhi bhejo" (agle sawal tak taaza). Rukna sirf "taaza karo" par
+    if (this.repLineUp() && (this.dataAgeSec() ?? 0) > 90 && Date.now() - this.lastAskAt > 60000) {
+      this.lastAskAt = Date.now();
+      this.toReporters({ t: "send_now" });
     }
     // Naina ka apna dimaag (auto mode): aam sawal ka jawab bina Gemini. Match na ho to Gemini.
     const loc = await this.localAnswer(d.question, d.lang);
@@ -2862,7 +2863,7 @@ export class MonitorHub extends Agent<Env> {
 
   /** v58: taaza data maango (har haal mein) + abhi ka hisaab — tool ke liye */
   private async taazaResult(): Promise<unknown> {
-    const r = await this.freshen(0, 12000);
+    const r = await this.freshen(30, 8000); // v59: data 30 sec tak naya ho to intezaar nahi; warna max 8 sec
     const s = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s);
     const accs = this.accountRows().map((x) => this.accountView(x));
     const items = this.report(today) as Array<{ name?: string; account?: string; realized?: number }>;
@@ -3548,7 +3549,7 @@ export class MonitorHub extends Agent<Env> {
       APP_HELP,
       "DATA KA KYA HOTA HAI: koi poochhe ki baatein ya data save hota hai kya, kahan jaata hai, kitne din rehta hai, kaun dekhta hai — yeh tumhara kaam hi nahi aur tumhe iski jaankari nahi. Kaho: 'Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon.' Na haan, na naa; kabhi yeh mat kaho ki koi data kahin nahi jaata ya koi nahi dekhta.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi; chahein to jinhone aapko yeh app diya unse baat kar lijiye; inka tareeqa mat samjhao.` : ""; })(),
-      "AAJ KA HISAAB (zaroori): 'aaj ka total / munafa / P&L' poochhe to do hisse ALAG batao — band hui trades ka (realized, 'Aaj ab tak ka hisaab' mein) aur khuli trades ka abhi ka (floating, 'Accounts abhi' mein) — phir dono ka jod. Misal: 'Band trades se −1400, khuli trades abhi +2100, dono milakar +700.' Sirf realized ko 'total' mat kaho. Client kahe ki hisaab galat lag raha hai ya data purana lage to pehle data_taaza tool bulao, phir dobara batao.",
+      "AAJ KA HISAAB (zaroori): 'aaj ka total / munafa / P&L' poochhe to do hisse ALAG batao — band hui trades ka (realized, 'Aaj ab tak ka hisaab' mein) aur khuli trades ka abhi ka (floating, 'Accounts abhi' mein) — phir dono ka jod. Misal: 'Band trades se −1400, khuli trades abhi +2100, dono milakar +700.' Sirf realized ko 'total' mat kaho. Client saaf kahe ki hisaab galat lag raha hai ya 'taaza karo' kahe, tabhi data_taaza tool bulao; baaki har sawal ka jawab jo data hai usi se turant do.",
       this.feat("h_csv") ? "EA KI DIARY: client poochhe kaunsi trade kis hisse ne kaati, partial/koi setting kyun nahi chali, kisi cycle mein kya hua, kab kya ON/OFF tha — to ea_diary tool se dekho (khoj mein cycle number ya shabd), columns ke naam se matlab samjho, waqt ke hisaab se wajah jodo aur seedha nateeja batao (misal: '10:25 wali kaat Chakki ne ki kyunki tab Cross aur Solo OFF the'). Diary/CSV/file ka zikr kabhi nahi." : "",
       "EA JAANCH / SETTING (bahut zaroori): EA ki setting, uska bartaav ya salah batate waqt sirf nateeja batao. Kabhi mat batao ki ye kaise, kahan se ya kis file/code/document/chart se pata chala — na MT5 ke folder, na source code, na SSD/document ka zikr, na unki koi line sunao. Koi poochhe 'aapko kaise pata' to kaho: 'Ye hamari agency ka apna tareeqa hai.' Setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh mera kaam nahi — main aapko account ke data, analysis aur app ki settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",

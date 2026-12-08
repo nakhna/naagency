@@ -1,5 +1,11 @@
 # Naina — Changelog
 
+## Version 59 — 2026-12-08 (Naina phir se turant — v58 ki deri hatayi)
+- **Galti (v58):** data 90 sec se purana hone par Naina har sawal se pehle VPS se naya data maang kar 10 sec tak rukti thi, aur awaaz wali baat mein "aaj ka total" jaise aam sawal par bhi taaza data maangti thi (3–12 sec deri). Isse baat bahut dheemi ho gayi thi
+- **Ab:** jawab kabhi nahi rukta (jaanch mein ~0.1 sec). Data purana ho to Naina sirf peeche se VPS ko "abhi bhejo" kehti hai (minute mein ek baar) — agla sawal taaza data par
+- "Taaza karo" tool sirf tab jab client saaf kahe "taaza karo / refresh / hisaab galat hai"; data 30 sec tak naya ho to intezaar nahi, warna max 8 sec
+- App asset v55
+
 ## Version 58 — 2026-12-07 (Naina khud taaza data maange + aaj ka hisaab saaf)
 - **Naina Reporter se taaza data maangti hai:** sawal aane par data 90 second se purana ho aur VPS ka Reporter juda ho, to Naina usi pal "abhi bhejo" kehti hai aur naya data aane tak (max 10 sec) rukti hai, phir jawab
   - Naya tool "data taaza karo": client kahe "taaza karo / refresh / hisaab galat lag raha hai" -> Naina har haal mein naya data maangti hai (max ~12 sec) aur har account ka: aaj band trades se, khuli trades abhi, dono ka jod — likh kar aur seedhi baat (awaaz) dono mein
