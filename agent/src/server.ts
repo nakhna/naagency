@@ -2051,7 +2051,9 @@ export class MonitorHub extends Agent<Env> {
       const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
       // Switch ke jawab ("haan"/"nahi") ke baad asli sawal ka jawab dena hai
       if (d.question !== text) history.push({ role: "user", text: d.question });
+      const t0 = Date.now();
       const ans = await askAi(this.aiEnv(), system, history, this.chatTools());
+      if (this.env.NAINA_STAGE === "test") ans.note = [ans.note, `jaanch: ${Date.now() - t0} ms, ${ans.rounds ?? "?"} chakkar${ans.tools && ans.tools.length ? " (" + ans.tools.join(", ") + ")" : ""}, hidayat ${Math.round(system.length / 1000)}k akshar`].filter(Boolean).join(" · "); // v62: sirf test — deri naapna
       if (mySeq !== this.chatSeq) { replied = true; return; } // v62: beech mein naya sawal aa gaya — purana jawab chhodo (naye ka jawab aayega)
       const ts = Date.now();
       const shown = confirm + ans.text; // v48: awaaz mein pair sudhra ho to "Maine GBPUSD samjha." pehle

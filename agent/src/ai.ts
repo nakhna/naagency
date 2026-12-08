@@ -17,6 +17,8 @@ export interface AiAnswer {
   text: string;
   model: string; // kis model ne jawab diya
   note?: string; // agar Gemini se Workers AI par shift hua to wajah
+  rounds?: number; // v62: Gemini ke kitne chakkar (tool bulane par zyada)
+  tools?: string[]; // v62: kaunse tool bulaye
 }
 
 /** Gemini ka "free khatam" ya band hona — tab Workers AI par shift */
@@ -40,6 +42,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const contents: unknown[] = history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] }));
   let searched = false;
+  const used: string[] = [];
   const decls = tools.length ? [{ functionDeclarations: tools.map((t) => t.decl) }] : null;
   for (let round = 0; round < 4; round++) {
     const res = await fetch(url, {
@@ -74,6 +77,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
         let result: unknown;
         try { result = t ? await t.run(p.functionCall?.args || {}) : { error: "unknown tool" }; } catch (e) { result = { error: String(e).slice(0, 100) }; }
         if (p.functionCall?.name === "khabar_dhundo") searched = true;
+        used.push(String(p.functionCall?.name));
         responses.push({ functionResponse: { name: p.functionCall!.name, response: { result } } });
       }
       contents.push({ role: "user", parts: responses });
@@ -85,7 +89,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
       err.fallback = true;
       throw err;
     }
-    return { text, model: `Gemini (${model})`, note: searched ? "Google News se dhoondh kar" : undefined };
+    return { text, model: `Gemini (${model})`, note: searched ? "Google News se dhoondh kar" : undefined, rounds: round + 1, tools: used };
   }
   const err = new Error("gemini: tool loop") as Error & { fallback?: boolean };
   err.fallback = true;
