@@ -233,6 +233,9 @@
           <label for="voiceSel">Alert ki awaaz</label><select id="voiceSel"></select>
           <label for="rate">Naina ke bolne ki raftaar (har device par): <b id="rateV">0.85</b></label><input type="range" id="rate" min="0.6" max="1.4" step="0.05" value="0.85">
           <p class="muted small">Naina se bol kar bhi badal sakte ho: "Naina dheere bolo" / "thoda tez bolo" / "normal bolo".</p>
+          <label for="convoSec">Naam ke bina baat kitni der (Naina ke jawab ke baad)</label>
+          <select id="convoSec"><option value="10">10 second</option><option value="20" selected>20 second</option><option value="30">30 second</option><option value="60">60 second</option></select>
+          <p class="muted small">Itni der chup rahe to phir "Naina" bolna hoga. Zyada rakhne par aas-paas ki baat bhi sun sakti hai.</p>
           <button id="testVoice">▶ Awaaz suno</button>
           <p id="noHindi" class="warn" hidden>Is computer par Hindi mein ladki ki awaaz nahi mili. Edge browser mein kholo (usme "Swara" awaaz hoti hai), ya Windows Settings → Time &amp; Language → Speech → Hindi add karo.</p>
         </div>
@@ -336,6 +339,6 @@
 </div>
 <div id="toast" class="toast" hidden></div>
 <script src="/voicepath.js?v=1"></script>
-<script src="/app.js?v=58"></script>
+<script src="/app.js?v=59"></script>
 </body>
 </html>

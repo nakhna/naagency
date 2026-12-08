@@ -210,6 +210,7 @@ interface Settings {
   alertHealth: boolean; // account ki sehat laal
   alertCycle: boolean; // v52: cycle band hone ka alert
   voiceRate: number; // v52: Naina ke bolne ki raftaar (0.6 dheere – 1.4 tez; har device + Live awaaz)
+  convoSec: number; // v62: Naina ke jawab ke baad itne second tak bina "Naina" bole baat (10 / 20 / 30 / 60)
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -239,6 +240,7 @@ const DEFAULT_SETTINGS: Settings = {
   alertHealth: true,
   alertCycle: true,
   voiceRate: 0.85,
+  convoSec: 20,
 };
 
 // ---------- Reporter se aane wala data ----------
@@ -326,7 +328,7 @@ const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini
 const APP_HELP = [
   "## APNE APP KI JAANKARI (client ko istemaal aur settings samjhane ke liye — sirf yahi batao)",
   "Tabs: Live (har account ki floating, equity, balance, khuli trades, MT5/Broker/AutoTrading ka haal), Alerts (saare alert aur khabrein; upar filter), Report (din chun kar saar; 'Trades ki list'), Baat-cheet (likh kar ya 🎤 se baat), Settings, Jodna (naya VPS/account jodna). Windows par baayein Naina ka gola, daayein upar baat-cheet aur neeche report (Live accounts, Aaj ka saar, Alerts) — baaki tabs neeche ki patti se, '✕ Wapas' se band.",
-  "Baat karna: 'Naina' bol kar sawal poochho; baat chalti rahe to naam ki zaroorat nahi; Naina ke jawab ke baad 10 second chup = phir 'Naina' bolna hoga. 🎤 dabakar bhi seedhi baat. Naina bol rahi ho aur aap bol do to woh chup hokar sunti hai. '✋ Chup karo' (Esc) se rok sakte ho. Browser mein pehli baar page par ek click se awaaz chalu hoti hai.",
+  "Baat karna: 'Naina' bol kar sawal poochho; baat chalti rahe to naam ki zaroorat nahi; Naina ke jawab ke baad kuch der (Settings → 'Naam ke bina baat kitni der': 10/20/30/60 second, pehle se 20) chup rahe to phir 'Naina' bolna hoga. 🎤 dabakar bhi seedhi baat. Naina bol rahi ho aur aap bol do to woh chup hokar sunti hai. '✋ Chup karo' (Esc) se rok sakte ho. Browser mein pehli baar page par ek click se awaaz chalu hoti hai.",
   "Upar ke button: 👂 = 'Naina' naam se sunna chalu / 🔇 Mute = mic band, sirf alert (F4 bhi). 🔊 Awaaz / 🔕 Meeting = alert bol kar ya sirf notification.",
   "Settings → 'Is device par alert': Awaaz + notification ya Sirf notification (meeting); alert ki awaaz chunna, raftaar, '▶ Awaaz suno'. 'Floating ki had': sab accounts ki had (minus mein, jaise -200) aur har account ka naam aur alag had. 'Kis par alert aaye': trade lagi, trade kati, error, floating had paar, MT5 band/data ruka/connection/AutoTrading, log mein khaas shabd (jaise NEW CYCLE); ek hi error kitne second mein ek baar, ek saath kitni trades = ek alert, kitne minute data na aaye to alert, log khamosh. 'Strategy ke naam': magic=naam (jaise 778101=PPLE). 'Data': kachcha data kitne din rakhna (saar aur trades hamesha rehte hain). Badalne ke baad 'Settings save karo'. 'Strategy ki jaankari': EA ki SSD/guide/.set file daalo — Naina padh kar jawab deti hai.",
   "Jodna: VPS par MT5 chalu rakho, Naina Reporter app chalao, usme apna wahi username (email) aur password daal kar Login — ghadi ke paas hara icon, kuch second mein account Live mein. Doosre phone/computer par bhi yahi username-password. Username-password jinhone aapko yeh app diya unse milta hai; password bhool jaayein to wahi naya denge.",
@@ -3912,6 +3914,7 @@ function sanitizeSettings(x: Settings): Settings {
     alertHealth: x.alertHealth !== false,
     alertCycle: x.alertCycle !== false,
     voiceRate: num(x.voiceRate, d.voiceRate, 0.6, 1.4),
+    convoSec: num(x.convoSec, d.convoSec, 5, 120),
   };
 }
 

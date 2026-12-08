@@ -524,7 +524,8 @@ function stopSpeaking() {
 // Gemini Live na chale to apne aap purana tareeqa (awaaz -> likhna -> jawab -> bolna).
 const GEM_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
 const LIVE = { s: null, failUntil: 0, draft: null, timer: null, raf: 0, lastOpen: 0 };
-const LIVE_IDLE_MS = 10000;
+// v62: kitni der bina naam ke baat khuli rahe — client ki setting (pehle se 20 sec; pehle 10 tha, chhota padta tha)
+function convoMs() { const v = Number(S.settings && S.settings.convoSec); return (Number.isFinite(v) && v >= 5 ? v : 20) * 1000; }
 // v61: awaaz ka raasta sirf ek jagah tay hota hai (voicepath.js) — Auto voice / Gemini band / had khatam / purana APK = saadha raasta
 function voiceCtx() {
   return { voiceFeat: F("n_voice"), autovoice: Fon("n_autovoice"), gemini: !!(S.ai && S.ai.gemini), voiceMode: S.mode === "voice", now: Date.now(),
@@ -924,7 +925,8 @@ function liveTick() {
   if (!s.ready) return; // judaav ban raha hai — setup ki apni ghadi (15 sec) sambhalti hai
   if (s.convo) {
     // Naina ke jawab ke baad 10 sec khamoshi = baat khatam (judaav khula rehta hai, agli baar turant)
-    if (!s.speaking && !s.searching && now - s.lastActivity > LIVE_IDLE_MS) liveEndConvo(s);
+    if (s.generating) { s.lastActivity = now; return; } // v62: Naina jawab bana rahi hai — ghadi nahi chalti
+    if (!s.speaking && !s.searching && now - s.lastActivity > convoMs()) liveEndConvo(s);
     return;
   }
   if (!liveWarmOk()) { liveClose(s, "idle"); return; }
@@ -1610,6 +1612,7 @@ document.addEventListener("click", () => { if (!isAndroid && S.tok && !S.voiceUn
 $("voiceSel").onchange = () => store.set("alertVoice", $("voiceSel").value);
 $("rate").value = String(voiceRate()); $("rateV").textContent = voiceRate().toFixed(2);
 $("rate").oninput = () => { $("rateV").textContent = Number($("rate").value).toFixed(2); };
+$("convoSec").onchange = () => { sendWs({ t: "set_settings", settings: { convoSec: Number($("convoSec").value) } }); }; // v62
 $("rate").onchange = () => { sendWs({ t: "set_settings", settings: { voiceRate: Number($("rate").value) } }); }; // v52: har device par yaad
 $("testVoice").onclick = () => {
   if (!isAndroid) { S.voiceUnlocked = true; $("unlock").hidden = true; }
@@ -1976,7 +1979,7 @@ function setListenUi(state, info) {
   $("listenBtn").textContent = label;
   const txt = !LS.on ? "Mute: Naina sun nahi rahi, sirf alert aayenge." :
     state === "idle" ? 'Naina sun rahi hai — "Naina" bol kar baat shuru karo.' :
-    state === "convo" ? "Baat chal rahi hai — bina naam bolo. 10 second chup rahe to phir naam bolna hoga." :
+    state === "convo" ? `Baat chal rahi hai — bina naam bolo. ${Math.round(convoMs() / 1000)} second chup rahe to phir naam bolna hoga.` :
     LS.info || "";
   if ($("listenInfo")) $("listenInfo").textContent = txt;
   hudUpdate();
@@ -1999,11 +2002,11 @@ window.onAndroidUtterance = (b64, wake) => {
 };
 function listenReplyDone() {
   if (isAndroid) { safe(() => bridge.replyDone()); return; }
-  if (LS.convo) { LS.awaiting = false; LS.convoUntil = Date.now() + 10000; setListenUi("convo"); }
+  if (LS.convo) { LS.awaiting = false; LS.convoUntil = Date.now() + convoMs(); setListenUi("convo"); }
 }
 function listenForceConvo() {
   if (!LS.running) return false;
-  LS.convo = true; LS.awaiting = false; LS.convoUntil = Date.now() + 10000; setListenUi("convo");
+  LS.convo = true; LS.awaiting = false; LS.convoUntil = Date.now() + convoMs(); setListenUi("convo");
   return true;
 }
 $("listenBtn").onclick = () => {
@@ -2088,7 +2091,7 @@ function onFrame(f) {
   }
   LS.recent.push({ t: now, f }); if (LS.recent.length > 50) LS.recent.shift();
   if (LS.convo && !LS.awaiting && now > LS.convoUntil) { LS.convo = false; setListenUi("idle"); }
-  if (LS.convo && LS.awaiting && now - LS.awaitingSince > 30000) { LS.awaiting = false; LS.convoUntil = now + 10000; }
+  if (LS.convo && LS.awaiting && now - LS.awaitingSince > 30000) { LS.awaiting = false; LS.convoUntil = now + convoMs(); }
   // Naina khud bol rahi ho ya jawab ka intezaar ho — mat suno
   if (LS.speaking || now < LS.speakTail || LS.awaiting || ("speechSynthesis" in window && speechSynthesis.speaking) || recState) {
     LS.inSpeech = false; LS.utt = []; LS.preroll = []; LS.loudRun = 0;
@@ -2258,6 +2261,7 @@ function rateChanged(old) {
 function renderSettings() {
   const s = S.settings; if (!s) return;
   $("rate").value = String(voiceRate()); $("rateV").textContent = voiceRate().toFixed(2);
+  { const cs = String(Math.round(convoMs() / 1000)); const sel = $("convoSec"); if (![...sel.options].some((o) => o.value === cs)) sel.add(new Option(cs + " second", cs)); sel.value = cs; } // v62
   if ($("aCy")) $("aCy").checked = s.alertCycle !== false;
   $("sFloat").value = s.floatLimit;
   $("aOpen").checked = s.alertTradeOpen; $("aClose").checked = s.alertTradeClose; $("aError").checked = s.alertError;
