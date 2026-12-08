@@ -52,6 +52,10 @@ ok(ack && /Ek pal/.test(ack.text) && rep && ack._at < rep._at, "der wale sawal p
   ok(after.length === 1 && /munafa|band hui|trades/i.test(after[0].text), "naya sawal aate hi purana jawab chhoda, sirf naye ka jawab");
   ok(!am.slice(n).some((x) => x.t === "chat_ack"), "purane sawal ka 'ek pal' bhi nahi aaya"); }
 const n0 = am.length; await say("aaj kitna munafa hua"); await sleep(1500);
+{ const [tc] = await say("stop loss aur take profit mein kya farq hai"); console.log("   >", tc.slice(0, 80));
+  ok(!/band hui trades/.test(tc), "samajhne wala sawal ('kya farq') hisaab wala jawab nahi deta"); }
+{ const [tk] = await say("gold mein grid EA chalane ka sabse bada khatra kya hai"); ok(!/band trade nahi|sabse achha|sabse kam/.test(tk), "'sabse bada khatra' par EA ranking wala galat jawab nahi"); }
+{ const [tp] = await say("aaj ka profit kya hai"); ok(/band hui trades/.test(tp), "'aaj ka profit kya hai' pehle jaisa hisaab"); }
 ok(!am.slice(n0).some((x) => x.t === "chat_ack"), "turant wale jawab par 'ek pal' nahi aaya");
 ws.close();
 // --- client 2: koi chart setting nahi — sirf daali hui .set file

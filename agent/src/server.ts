@@ -2222,8 +2222,11 @@ export class MonitorHub extends Agent<Env> {
     const tag = [pair ? (pair === "gold" ? "Gold" : pair === "silver" ? "Silver" : pair) : "", eaName ? eaName + " EA" : ""].filter(Boolean).join(", ");
     const tagS = tag ? ` (${tag})` : "";
 
+    // v62: samajhne wala sawal ("stop loss aur take profit mein kya farq", "drawdown ka matlab") — hisaab wale jawab mein nahi, Gemini samjhaye
+    if (/\b(farq|fark|difference|matlab|meaning|kya hota|kise kehte|kisko kehte|kya kehte|samjhao|samjha do|definition)\b/.test(q)
+      || /\b(take profit|stop loss|takeprofit|stoploss)\b/.test(q)) return null;
     // Sabse achha / bura EA (aaj / kal)
-    if (has("ea", "strategy") && has("achha", "accha", "best", "badhiya", "top", "sabse", "bura", "kharab", "worst", "ghatiya")) {
+    if (has("ea", "strategy") && has("achha", "accha", "best", "badhiya", "top", "bura", "kharab", "worst", "ghatiya") && !/\b(khatra|risk|kaise|kyun|kya hota)\b/.test(q)) { // v62: sirf "sabse" se nahi ("sabse bada khatra" galat milta tha)
       if (wide) return null;
       const r = this.rangeStats(rg.from, rg.to, pair, "");
       if (!r) return null;
