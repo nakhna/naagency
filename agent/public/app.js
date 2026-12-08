@@ -650,6 +650,10 @@ const DATA_TOOLS = [{
   name: "trade_data", need: ["report", "trades"],
   description: "Kisi bhi din-daayre ki trades ka hisaab: kitni khuli/band, lot, munafa — din-wise, EA-wise, pair-wise; sabse badi jeet/haar; aakhri trades. Trades, lot, munafa ya pair/account ke hisaab ka koi bhi sawal ho to bulao; filter lagao.",
   parameters: { type: "OBJECT", properties: DATA_FILTERS },
+}, { // v63: Live ko bhi purane din ka hisaab (pehle sirf likhit baat ke paas tha)
+  name: "din_saar", need: ["report", "trades"],
+  description: "Purane dino (7 din se pehle bhi) ka hisaab roz ke saar se: kul munafa/nuksaan, kitni trade khuli/band, EA-wise aur pair-wise munafa, jeet/haar. Hafte/mahine/kisi tareekh ka profit ya trades poochhe aur din 7 din se purana ho to yeh bulao (trade_data sirf pichhle 7 din jaanta hai).",
+  parameters: { type: "OBJECT", properties: { from: DATA_FILTERS.from, to: DATA_FILTERS.to, pair: DATA_FILTERS.pair, ea: DATA_FILTERS.ea } },
 }, { // v56
   name: "ea_jaanch", need: "h_doctor",
   description: "Kisi EA (magic ya naam) ki setting, bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar) aur setting behtar karne ki salah. salahTayyar false ho to salah mat do — salahNahiTo wala jawab bolo. Kabhi mat batao ki kaise ya kahan se pata chala.",
@@ -765,7 +769,7 @@ function liveToolCall(s, tc) {
     if (fc.name === "baat_bhula_do") { done(noteForget()); continue; }
     if (fc.name === "khabar_sunao") { allNewsReq().then((items) => done(items.length ? { khabrein: items } : { note: "abhi koi nai khabar nahi" })); continue; }
     if (fc.name === "setting_badlo") { settingReq(fc.args || {}).then((r) => { if (r.client) applyClientSetting(r.client); done({ ok: !!r.ok, text: r.text }); }); continue; }
-    if (["cycle_data", "trade_data", "ea_jaanch", "account_kahani", "news_itihaas", "ea_diary", "ea_ghatna", "ea_samajh", "data_taaza"].includes(fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; }
+    if (DATA_TOOLS.some((d) => d.name === fc.name)) { dataQueryReq(fc.name, fc.args || {}).then(done); continue; } // v63: suchi DATA_TOOLS se — naya tool joda to yahan bhool nahi sakte
     if (fc.name !== "khabar_dhundo") { done({ error: "unknown tool" }); continue; }
     newsSearchReq(String((fc.args && fc.args.query) || "")).then((items) => done(items.length ? items : { note: "koi khabar nahi mili" }));
   }

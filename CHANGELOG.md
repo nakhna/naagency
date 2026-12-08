@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 63 — 2026-12-08 (Naina ki hidayat 58% chhoti — har sawal halka, Live ko purane din ka hisaab)
+- **Asli naap (nakli data, 1 account, 150 din ka hisaab):** har sawal ke saath Gemini ko jaane wali hidayat **49,509 → 20,728 akshar (58% kam)**. Sabse bada bojh tha **60 din ka roz ka saar — poori hidayat ka ~65%** (32,018 akshar), jo har sawal ke saath jaata tha
+  - Ab hidayat mein saar **sirf pichhle 7 din** ka. Usse purane din (hafta / mahina / koi tareekh) ka hisaab `din_saar` tool se — tool pehle se tha (v51), sirf ab hidayat se dohraav hata. Asar: har aam sawal halka (tez + kam kharch); 7 din se purane din ka sawal ek tool-chakkar leta hai
+  - Live awaaz ki shuruaat (session) ki hidayat bhi utni hi chhoti (Live wahi hidayat use karti hai)
+- **Live ko `din_saar` (purani kami theek):** pehle sirf likh kar baat mein tha — Live awaaz mein Naina 60 din se purana hisaab bata hi nahi sakti thi. Ab Live bhi kisi bhi purane din/hafte/mahine ka hisaab laati hai. Dono raaste ek hi `dinSaar()` se
+- **Live tool bhejne ki suchi:** app mein Live ke data-tools server tak bhejne wali haath se likhi alag suchi thi (naya tool jodo aur suchi mein bhool jao = Naina tool bulaye, jawab kabhi na aaye). Ab suchi seedhe `DATA_TOOLS` se — bhoolna mumkin nahi
+- **Gopniyata ka niyam ek jagah:** "kahan se / kis file se pata chala mat batao" pehle 5 jagah dohraya tha — ab sirf GOPNIYATA mein ek baar, sab par laagu (EA samajh / ghatna / diary / salah ki lines chhoti). **Koi niyam nahi hata** — har niyam ka nishaan test mein (dohraav kam = Gemini ka dhyaan na bate)
+- Nayi jaanch: unit prompt (36 — har zaroori niyam bacha, saar 7 din), unit livetools (16 — app ka har Live data-tool server jaanta hai), e2e 17_dinsaar_live (7 — Live se 30–60 din purana hisaab asli numbers ke saath)
+- App asset v61. Reporter / APK / MQL5 mein koi badlaav nahi
+
 ## Version 62 — 2026-12-08 (EA Card — Naina EA ko bariki se samajhti hai; file daalne ka aasaan option; "ek pal" wala turant jawab)
 - **EA Card (naya `src/eacard.ts`, Naina ka apna dimaag — bina Gemini):** jo mile usi se samajh
   - Chart ki setting (Reporter) ya daali hui **.set file** — har input ka matlab EA ki aam bhasha se (lot, multiplier, doori, max trades, TP/SL, trail, BE, samay, news, spread…). Naam shabdon mein tod kar milaya jaata hai (misal: "Trend" mein "end" samay nahi, "Capacity" mein "cap" lakshya nahi)

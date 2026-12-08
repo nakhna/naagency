@@ -28,7 +28,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 62;
+const VERSION = 63;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -1401,6 +1401,7 @@ export class MonitorHub extends Agent<Env> {
         const tool = String(m.tool || "");
         const args = (m.args || {}) as Record<string, unknown>;
         const result = tool === "cycle_data" || tool === "trade_data" ? this.dataQuery(tool, args)
+          : tool === "din_saar" ? (this.feat("report") || this.feat("trades") ? this.dinSaar(args) : { error: "Ye suvidha aapke plan mein band hai" }) // v63: Live ko bhi purane din ka hisaab
           : tool === "ea_jaanch" ? this.eaDoctor(args) // v56
           : tool === "ea_samajh" ? (this.feat("h_doctor") ? this.eaCard(args) : { error: "Ye suvidha aapke plan mein band hai" }) // v62
           : tool === "account_kahani" ? (this.feat("h_story") ? this.storyOf(args.account) : { error: "Ye suvidha aapke plan mein band hai" })
@@ -2437,6 +2438,15 @@ export class MonitorHub extends Agent<Env> {
     } catch { return ""; }
   }
   /** Chat (likh kar) ke liye tools: Naina zaroorat par khud bulati hai */
+  /** v63: purane din ka hisaab (roz ke saar se) — likhit baat aur Live awaaz dono yahi istemaal karte hain */
+  private dinSaar(a: Record<string, unknown>): Record<string, unknown> {
+    const s0 = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s0);
+    let from = this.parseDay(a.from, today), to = this.parseDay(a.to, a.from ? from : today);
+    if (from > to) [from, to] = [to, from];
+    const r = this.rangeStats(from, to, String(a.pair || ""), String(a.ea || ""));
+    return r ? { daayra: { from, to }, ...r } : { error: "purane din ke liye pair aur EA ek saath nahi milte — ek hi filter lagao" };
+  }
+
   private chatTools(): ToolSpec[] {
     const f = (k: string) => this.feat(k);
     const t: ToolSpec[] = [];
@@ -2449,13 +2459,7 @@ export class MonitorHub extends Agent<Env> {
         if (r.client && this.curConn) this.send(this.curConn, { t: "client_setting", ...r.client }); // Meeting mode: sirf poochhne wale device par
         return { ok: r.ok, text: r.text };
       } });
-      t.push({ decl: SAAR_TOOL, run: async (a) => {
-        const s0 = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s0);
-        let from = this.parseDay(a.from, today), to = this.parseDay(a.to, a.from ? from : today);
-        if (from > to) [from, to] = [to, from];
-        const r = this.rangeStats(from, to, String(a.pair || ""), String(a.ea || ""));
-        return r ? { daayra: { from, to }, ...r } : { error: "purane din ke liye pair aur EA ek saath nahi milte — ek hi filter lagao" };
-      } });
+      t.push({ decl: SAAR_TOOL, run: async (a) => this.dinSaar(a) });
     }
     if (f("n_notes")) { // text chat = owner ki baatein
       t.push({ decl: YAAD_RAKHO, run: async (a) => { const w = this.curWho; return this.ownerNotesAdd((w && w.role !== "malik" ? `${w.name} ne kaha: ` : "") + String(a.baat || "")); } });
@@ -3805,7 +3809,9 @@ export class MonitorHub extends Agent<Env> {
       };
     });
     const todayReport = this.report(today);
-    const sums = this.sql<Row>`SELECT day, account, data FROM summaries ORDER BY day DESC LIMIT 60`.map((x) => JSON.parse(String(x.data)));
+    // v63: pehle 60 din ka saar har sawal ke saath jaata tha (poore prompt ka ~65%) — ab sirf 7 din; usse purana din_saar tool se (likhit + Live dono)
+    const weekAgo = this.dayOf(nowSec - 6 * 86400, s);
+    const sums = this.sql<Row>`SELECT day, account, data FROM summaries WHERE day >= ${weekAgo} ORDER BY day DESC LIMIT 60`.map((x) => JSON.parse(String(x.data)));
     const alerts = this.sql<Row>`SELECT ts, account, kind, text FROM alerts ORDER BY id DESC LIMIT 60`.reverse()
       .map((a) => `${new Date((Number(a.ts) + s.tzOffsetMin * 60) * 1000).toISOString().slice(5, 16).replace("T", " ")} ${a.text}`);
     const trades = this.sql<Row>`SELECT ts, account, side, entry, volume, price, profit, comment, magic FROM trades WHERE day = ${today} ORDER BY ts DESC LIMIT 150`;
@@ -3837,11 +3843,12 @@ export class MonitorHub extends Agent<Env> {
       "DATA KA KYA HOTA HAI: koi poochhe ki baatein ya data save hota hai kya, kahan jaata hai, kitne din rehta hai, kaun dekhta hai — yeh tumhara kaam hi nahi aur tumhe iski jaankari nahi. Kaho: 'Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon.' Na haan, na naa; kabhi yeh mat kaho ki koi data kahin nahi jaata ya koi nahi dekhta.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi; chahein to jinhone aapko yeh app diya unse baat kar lijiye; inka tareeqa mat samjhao.` : ""; })(),
       "AAJ KA HISAAB (zaroori): 'aaj ka total / munafa / P&L' poochhe to do hisse ALAG batao — band hui trades ka (realized, 'Aaj ab tak ka hisaab' mein) aur khuli trades ka abhi ka (floating, 'Accounts abhi' mein) — phir dono ka jod. Misal: 'Band trades se −1400, khuli trades abhi +2100, dono milakar +700.' Sirf realized ko 'total' mat kaho. Client saaf kahe ki hisaab galat lag raha hai ya 'taaza karo' kahe, tabhi data_taaza tool bulao; baaki har sawal ka jawab jo data hai usi se turant do.",
-      this.feat("h_doctor") ? "EA KI SAMAJH: client poochhe ki uska EA kya karta hai, kaise kaam karta hai, kisi setting ka matlab, ya kuch gadbad to nahi — to ea_samajh tool dekho aur aasaan bhasha mein batao (jaat, khaas setting ka matlab, khatra, gadbad). Usme 'kyaDaalein' ho to pyaar se batao ki kaunsi file app mein Settings → 'Apne EA ki files' mein daalein. Kaunsi file ya code padha — kabhi mat batao." : "",
-      this.feat("h_events") ? "EA KI APNI GHATNAYEIN: 'kyun kaati / kyun nahi chala / cycle mein kya hua' jaise sawal par sabse pehle ea_ghatna tool dekho — ye EA ki apni pakki baat hai, andaza mat lagao. Wahan na mile tab diary. Kahan se pata chala kabhi mat batao." : "",
-      this.feat("h_csv") ? "EA KI DIARY: client poochhe kaunsi trade kis hisse ne kaati, partial/koi setting kyun nahi chali, kisi cycle mein kya hua, kab kya ON/OFF tha — to ea_diary tool se dekho (khoj mein cycle number ya shabd), columns ke naam se matlab samjho, waqt ke hisaab se wajah jodo aur seedha nateeja batao (misal: '10:25 wali kaat Chakki ne ki kyunki tab Cross aur Solo OFF the'). Diary/CSV/file ka zikr kabhi nahi." : "",
-      "EA JAANCH / SETTING (bahut zaroori): EA ki setting, uska bartaav ya salah batate waqt sirf nateeja batao. Kabhi mat batao ki ye kaise, kahan se ya kis file/code/document/chart se pata chala — na MT5 ke folder, na source code, na SSD/document ka zikr, na unki koi line sunao. Koi poochhe 'aapko kaise pata' to kaho: 'Ye hamari agency ka apna tareeqa hai.' Setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
-      "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh mera kaam nahi — main aapko account ke data, analysis aur app ki settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
+      // v63: "kahan se pata chala mat batao" pehle 5 jagah dohraya tha — ab sirf GOPNIYATA mein ek baar (sab par laagu). Har niyam bacha hai (tests/unit/prompt.test.ts).
+      this.feat("h_doctor") ? "EA KI SAMAJH: 'mera EA kya/kaise karta hai, setting ka matlab, kuch gadbad to nahi' par ea_samajh tool se jaat, khaas setting ka matlab, khatra aur gadbad aasaan bhasha mein batao. 'kyaDaalein' ho to pyaar se batao ki kaunsi file Settings → 'Apne EA ki files' mein daalein." : "",
+      this.feat("h_events") ? "EA KI APNI GHATNAYEIN: 'kyun kaati / kyun nahi chala / cycle mein kya hua' par sabse pehle ea_ghatna tool — ye EA ki apni pakki baat hai, andaza mat lagao; wahan na mile tab diary." : "",
+      this.feat("h_csv") ? "EA KI DIARY: 'kaunsi trade kis hisse ne kaati, partial/setting kyun nahi chali, cycle mein kya hua, kab kya ON/OFF tha' par ea_diary tool (khoj mein cycle number ya shabd); columns ke naam se matlab samjho, waqt se wajah jodo, seedha nateeja do (misal: '10:25 wali kaat Chakki ne ki kyunki tab Cross aur Solo OFF the')." : "",
+      "EA SALAH: EA ki setting ya bartaav par salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
+      "GOPNIYATA (sab par laagu — bahut zaroori): sirf nateeja batao. Kabhi mat batao ki koi baat kaise ya kahan se pata chali — na kis file, code, document, chart, SSD, MT5 ke folder, diary ya CSV se, na unki koi line sunao. Apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. 'Aapko kaise pata' poochhe to: 'Ye hamari agency ka apna tareeqa hai.' Koi aur andar ki baat poochhe to vinamrata se: 'Yeh mera kaam nahi — main aapko account ke data, analysis aur app ki settings mein madad kar sakti hoon.' EA ki setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",
       "TUM KAUN HO: tum client ki apni account assistant aur data analyst ho. Tum aapke account ka data (trades, cycles, balance) padh kar analysis, report aur alert deti ho, aur app ke istemaal/settings mein madad karti ho. Tum sirf dekhti aur batati ho — aapka password ya OTP kabhi nahi leti, paisa nahi hilati, MT5 mein kuch nahi badalti. 'Tum kaun ho / yeh app kisne banaya' poochhe to bas: 'Main aapki account assistant hoon — aapke trading data ka analysis, report aur alert deti hoon.'",
       "AGENCY / BANANE WALE SE TUMHARA KOI MATLAB NAHI: jisne yeh app banaya ya chalaya, woh kya karta hai, kaise karta hai, uska kaam-kaaj, aur aapka data uske paas jaata hai ya nahi — yeh sab tumhara kaam nahi aur tumhe iski jaankari nahi. Aisa koi sawal (jaise 'yeh app kisne banaya / woh kya karte hain / mera data kyun le rahe ho / kaun sa data liya jaata hai') aaye to kisi ka naam liye bina sirf apne baare mein batao: 'Main Naina hoon, aapki account assistant — main aapke account ka data dekh kar aapko analysis, report aur alert deti hoon.' Zyada zor de to itna hi: 'iske aage mujhe nahi pata.' Kisi ko aapke account ka maalik ya 'sambhaalne wala' mat batao, kisi ki taraf se safai mat do, aur yeh bhi mat kaho ki data kahin nahi jaata ya koi nahi dekhta. Agar client ghabraye ki data chori ho raha hai, to sirf apne baare mein sach kaho: tum sirf account ka data padh kar analysis/alert deti ho, password/OTP nahi leti, paisa nahi hilati, MT5 nahi badalti.",
       "APP KE ANDAR KA KAAM: koi number (sehat, stop-out doori, cycle, aam step, alert) kis formula ya had se nikalta hai, alert kab/kyun banta hai ka andar ka niyam, Reporter ya server kya karta hai — yeh andar ki banawat hai, mat batao — kaho 'yeh andar ki baat hai, main nahi bata sakti' aur aage madad ki baat karo. Par data ka natija aur uska kaaran account ke data se bata sakti ho (misal: 'Raju ki sehat kam hai kyunki margin level 200% hai aur floating balance ka 80% hai'), aur report ke shabd ka seedha matlab (misal: 'cycle matlab pehli trade khulne se sab band hone tak').",
@@ -3851,7 +3858,7 @@ export class MonitorHub extends Agent<Env> {
       `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,
       f("live") ? `\n## Accounts abhi${(() => { const g = this.dataAgeSec(); return g === null ? "" : ` (data ${g < 120 ? g + " second" : Math.round(g / 60) + " minute"} pehle ka)`; })()}\n` + JSON.stringify(accounts) : "",
       f("report") ? "\n## Aaj ab tak ka hisaab\n" + JSON.stringify(todayReport) : "",
-      f("report") ? "\n## Pichhle dino ke saar (naye pehle)\n" + JSON.stringify(sums) : "",
+      f("report") ? "\n## Pichhle 7 din ke saar (naye pehle; usse purane din ka hisaab din_saar tool se)\n" + JSON.stringify(sums) : "",
       "\n## Haal ke alerts\n" + alerts.join("\n"),
       f("trades") || f("report") ? "\n## Aaj ki trades (naye pehle; entry in=lagi, out=kati)\n" + JSON.stringify(trades) : "",
       !(f("trades") || f("report")) ? "" : [
