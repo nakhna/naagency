@@ -15,6 +15,7 @@ import { Registry, FEATURES, fullFeatures } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
 import { parseRange } from "./dates";
+import { getSkin, skinFeatures, skinPrompt, skinText, type Skin } from "./skins";
 import { histToSummary, accountStory, storyText, type HistDay, type BalOp } from "./history";
 import { cyclesOf, patternOf, valuePerLotOf, whatIf, matchInputs, readinessOf, bestOption, inputMeanings, virtualLadder, type CDeal, type PxPath } from "./doctor";
 import { eventStats, numOf, type NewsHist } from "./newshist";
@@ -26,7 +27,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 60;
+const VERSION = 61;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -61,6 +62,18 @@ const DIARY_TOOL = {
   description: "EA ki apni diary (pichhle 7 din): EA khud jo likhta hai — kaunsi trade kis hisse (module) ne kaati, kab kaunsi setting ON/OFF thi, build, cycle number, munafa waghera. Pehli line mein columns ke naam hote hain, unse matlab samjho. Jab client poochhe 'ye trade kisne kaati', 'partial kyun nahi chala', 'cycle 49 mein kya hua', 'kab kya ON tha'. Jawab sirf nateeja — diary/file/CSV ka zikr kabhi nahi.",
   parameters: { type: "OBJECT", properties: {
     khoj: { type: "STRING", description: "Jo shabd/number line mein hone chahiye (sab ek saath), jaise '49' ya 'Partial' ya '49 Chakki'. Khaali = aakhri lines" },
+    from: { type: "STRING", description: "Kis din se (YYYY-MM-DD ya 'aaj'/'kal')" }, to: { type: "STRING", description: "Kis din tak" },
+    account: { type: "STRING", description: "Account (khaali = sab)" },
+  } },
+};
+// v61: EA ki apni ghatnayein (EA khud batata hai — andaza nahi, pakki baat)
+const EVENTS_TOOL = {
+  name: "ea_ghatna",
+  description: "EA ne khud jo bataya (pichhle 14 din): kaunsi trade kyun kholi/kaati, koi hissa (jaise Partial) kyun nahi chala, kis cycle mein kya hua, us waqt kaunsi setting ON/OFF thi. Ye EA ki apni pakki baat hai — 'kyun' wale sawal par SABSE PEHLE yahi dekho, na mile tab ea_diary. Jawab sirf nateeja, kahan se pata chala ye kabhi nahi.",
+  parameters: { type: "OBJECT", properties: {
+    cycle: { type: "NUMBER", description: "Cycle number (jaise 49)" },
+    khoj: { type: "STRING", description: "Shabd jo ghatna mein hon (sab ek saath), jaise 'Partial' ya 'Chakki'" },
+    kind: { type: "STRING", description: "open / close / skip / decision / warn (khaali = sab)" },
     from: { type: "STRING", description: "Kis din se (YYYY-MM-DD ya 'aaj'/'kal')" }, to: { type: "STRING", description: "Kis din tak" },
     account: { type: "STRING", description: "Account (khaali = sab)" },
   } },
@@ -136,6 +149,7 @@ interface Env {
   GEMINI_VOICE?: string; // Gemini ki ladki ki awaaz, jaise "Kore"
   ASSETS?: Fetcher;
   NAINA_STAGE?: string; // v60: "test" = test Naina (naina-test)
+  NAINA_SKIN?: string; // v61: roop — naina (khaali) / jarvis / dukaan
   NAINA_TEST?: string; // v60: sirf jaanch mein "1" (wrangler dev --var NAINA_TEST:1) — live mein kabhi nahi
 }
 
@@ -273,6 +287,7 @@ interface InTerminal {
   };
   charts?: { profile?: string; list: InChart[] };
   csv?: Array<{ file: string; header: string; lines: string[] }>; // v57 (Reporter 32): EA ki apni CSV ki nayi lines
+  events?: Array<{ ts: number; ea?: string; magic?: number; sym?: string; kind?: string; cycle?: number; text: string; f?: string }>; // v61 (Reporter 34): EA ki ghatnayein (NainaEvents.mqh)
   deals?: InDeal[];
   logs?: Array<{ src: "experts" | "journal"; ts: number; line: string }>;
   presets?: Array<{ name: string; content: string }>;
@@ -375,6 +390,10 @@ export class MonitorHub extends Agent<Env> {
     this.sql`CREATE TABLE IF NOT EXISTS econ_moves (title TEXT, ts INTEGER, sym TEXT, points REAL, PRIMARY KEY (title, ts, sym))`;
     this.sql`CREATE TABLE IF NOT EXISTS csv_chunks (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, file TEXT, ts INTEGER, header TEXT, lines TEXT)`; // v57: ek bhejne ki saari lines ek row mein (Cloudflare bachat)
     this.sql`CREATE INDEX IF NOT EXISTS csv_ts ON csv_chunks(ts)`;
+    // v61: EA ki apni ghatnayein (EA khud batata hai kya kiya aur kyun) — dobara aaye to ek hi baar
+    this.sql`CREATE TABLE IF NOT EXISTS ea_events (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, ts INTEGER, ea TEXT, magic INTEGER, sym TEXT, kind TEXT, cycle INTEGER, text TEXT, f TEXT, UNIQUE (account, ts, magic, kind, text))`;
+    this.sql`CREATE INDEX IF NOT EXISTS ea_events_ts ON ea_events(ts)`;
+    this.sql`CREATE INDEX IF NOT EXISTS ea_events_cyc ON ea_events(cycle)`;
     this.sql`CREATE TABLE IF NOT EXISTS ea_files (account TEXT, name TEXT, kind TEXT, text TEXT, ts INTEGER, PRIMARY KEY (account, name))`; // v56: sirf andar ke kaam ke liye — kabhi dikhaya nahi jaata
 
     // v51: timer kam (har timer bhi Cloudflare request ginta hai). Trade/khatra ke alert Reporter se turant aate hain.
@@ -419,19 +438,21 @@ export class MonitorHub extends Agent<Env> {
   }
   // ---------- Admin ke tick (features) — is hub (client) ke liye ----------
   private planCache: { features: Record<string, boolean>; active: boolean; name: string; gkey: string } | null = null;
+  /** v61: kaunsa roop (Naina / Jarvis / Dukaan) */
+  private skin(): Skin { return getSkin(this.env.NAINA_SKIN); }
   private plan() {
     if (!this.planCache) {
       let p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string } | null = null;
       try { p = JSON.parse(this.kvGet("plan") || "null"); } catch { /* */ }
-      this.planCache = { features: fullFeatures(p?.features), active: p?.active !== false, name: String(p?.name || ""), gkey: String(p?.gkey || "") };
+      this.planCache = { features: skinFeatures(this.skin(), fullFeatures(p?.features)), active: p?.active !== false, name: String(p?.name || ""), gkey: String(p?.gkey || "") }; // v61: roop ke hisaab se
     }
     return this.planCache;
   }
   private setPlan(p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string }) {
     const next = { features: fullFeatures(p.features), active: p.active !== false, name: String(p.name || ""), gkey: String(p.gkey || "") };
     this.kvSet("plan", JSON.stringify(next));
-    this.planCache = next;
-    return next;
+    this.planCache = { ...next, features: skinFeatures(this.skin(), next.features) }; // v61
+    return this.planCache;
   }
   /** Feature chalu hai? (tick laga ho; purane / bina admin wale hub mein sab chalu) */
   private feat(k: string): boolean { return this.plan().features[k] !== false; }
@@ -468,7 +489,24 @@ export class MonitorHub extends Agent<Env> {
     const fl: Record<string, number> = {};
     for (const r of this.accountRows()) fl[String(r.id)] = Number(s.floatLimits[String(r.id)] ?? s.floatLimit) || 0;
     return { liveSec: 300, floatLimit: Number(s.floatLimit) || 0, floatLimits: fl, keywords: s.logKeywords, logSilenceMin: s.logSilenceMin,
-      marginBands: [1000, 500, 300, 200, 150, 120, 100, 80, 60, 50], floatStepPct: 5, tzMin: Number(s.tzOffsetMin) || 330 };
+      marginBands: [1000, 500, 300, 200, 150, 120, 100, 80, 60, 50], floatStepPct: 5, tzMin: Number(s.tzOffsetMin) || 330,
+      moveSec: 15, movePct: 0.25, moveMin: 2 }; // v61: app khuli ho to floating itni hile (balance ka 0.25% ya $2) to 15 sec mein taaza
+  }
+  /** v61: Reporter: "kuch nahi badla" — sirf memory mein samay aage (database mein kuch nahi likha) */
+  private still(accs: unknown): number {
+    if (!Array.isArray(accs)) return 0;
+    const now = Math.floor(Date.now() / 1000);
+    let n = 0;
+    for (const a of accs.slice(0, 50)) {
+      const id = String(a || "");
+      const mem = this.accMem.get(id);
+      const r = mem ? null : this.sql<Row>`SELECT * FROM accounts WHERE id = ${id}`[0];
+      if (!mem && !r) continue;
+      this.accMem.set(id, { ...(mem || r), last_seen: now });
+      n++;
+    }
+    if (n) this.ingestCount++;
+    return n;
   }
   private repState(rid: string): { up: boolean; ts: number } {
     try { return JSON.parse(this.kvGet("rws:" + rid) || "null") || { up: false, ts: 0 }; } catch { return { up: false, ts: 0 }; }
@@ -742,6 +780,8 @@ export class MonitorHub extends Agent<Env> {
         if (!c || !Array.isArray(c.lines) || !c.lines.length) continue;
         this.sql`INSERT INTO csv_chunks (account, file, ts, header, lines) VALUES (${id}, ${String(c.file || "").slice(0, 120)}, ${now}, ${String(c.header || "").slice(0, 2000)}, ${c.lines.slice(-4000).map((x) => String(x).slice(0, 800)).join("\n")})`;
       }
+
+      if (Array.isArray(t.events) && t.events.length && this.feat("h_events")) this.eventsSave(id, t.events, now); // v61
 
       // Data wapas aaya to "data ruka" waala nishaan hatao
       if (prev && Number(prev.down_alerted)) {
@@ -1055,6 +1095,8 @@ export class MonitorHub extends Agent<Env> {
     this.sql`DELETE FROM broker_events`;
     this.sql`DELETE FROM csv_chunks WHERE ts < ${nowS - KEEP_DAYS * 86400}`; // v57
     this.sql`DELETE FROM csv_chunks WHERE id NOT IN (SELECT id FROM csv_chunks ORDER BY id DESC LIMIT 3000)`;
+    this.sql`DELETE FROM ea_events WHERE ts < ${nowS - 14 * 86400}`; // v61: 14 din
+    this.sql`DELETE FROM ea_events WHERE id NOT IN (SELECT id FROM ea_events ORDER BY id DESC LIMIT 30000)`;
     this.sql`DELETE FROM prices WHERE minute < ${nowS - 2 * 86400}`;
     this.sql`DELETE FROM econ_moves WHERE ts < ${nowS - 400 * 86400}`;
   }
@@ -1164,6 +1206,7 @@ export class MonitorHub extends Agent<Env> {
     const f = (k: string) => this.feat(k);
     this.send(c, {
       t: "snapshot", stage: this.env.NAINA_STAGE || "", // v60: "test" = test Naina
+      skin: (() => { const k = this.skin(); return { key: k.key, name: k.name, nameHi: k.nameHi, wake: k.wake, greeting: k.greeting }; })(), // v61: roop
       version: VERSION,
       features: this.plan().features, // admin ke tick — app sirf yahi dikhata hai
       client: this.plan().name,
@@ -1189,6 +1232,7 @@ export class MonitorHub extends Agent<Env> {
         const res = this.acceptIngest(rm.body);
         this.send(c, { t: "ack", batch: rm.body.batch || "", ...res });
       } else if (rm.t === "hello") this.send(c, { t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() });
+      else if (rm.t === "still") this.still((rm as { accs?: unknown }).accs); // v61: data khud aaye — kuch nahi badla
       return;
     }
     let m: Record<string, unknown>;
@@ -1208,7 +1252,7 @@ export class MonitorHub extends Agent<Env> {
       live_token: () => f("n_voice"), live_turn: () => f("n_voice"),
       calendar: () => f("k_calendar"), voices_save: () => f("n_voiceid"),
       news_search: () => f("k_search"), news_brief: () => f("k_brief"), allnews: () => f("k_allnews"),
-      data_query: () => f("report") || f("trades") || f("h_doctor") || f("h_story") || f("k_newshist") || f("h_csv") || f("live"),
+      data_query: () => f("report") || f("trades") || f("h_doctor") || f("h_story") || f("k_newshist") || f("h_csv") || f("h_events") || f("live"),
       broker_report: () => f("r_broker"), setdiff: () => f("r_setdiff"), morning: () => f("n_morning"),
       cc: () => f("live"),
     };
@@ -1343,6 +1387,7 @@ export class MonitorHub extends Agent<Env> {
           : tool === "news_itihaas" ? await this.newsHistQuery(args)
           : tool === "ea_diary" ? (this.feat("h_csv") ? this.eaDiary(args) : { error: "Ye suvidha aapke plan mein band hai" })
           : tool === "data_taaza" ? await this.taazaResult()
+          : tool === "ea_ghatna" ? (this.feat("h_events") ? this.eaEvents(args) : { error: "Ye suvidha aapke plan mein band hai" }) // v61
           : { error: "unknown" };
         this.send(c, { t: "data_query", id: m.id, result });
         break;
@@ -1428,7 +1473,7 @@ export class MonitorHub extends Agent<Env> {
           detail,
         };
       }
-      const out: Record<string, unknown> = { token: d.name, model, voice: this.env.GEMINI_VOICE || "Kore" };
+      const out: Record<string, unknown> = { token: d.name, model, voice: this.skin().key !== "naina" ? this.skin().voice : this.env.GEMINI_VOICE || "Kore" }; // v61: roop ki awaaz
       // Seedhi awaaz wali baat-cheet: Naina ki poori jaankari (trade data, bhasha ke qaide, pichhli baat)
       if (conversation) {
         out.system = this.buildLivePrompt();
@@ -2049,7 +2094,7 @@ export class MonitorHub extends Agent<Env> {
   }
 
   private async localAnswer(text: string, _lang: string): Promise<{ text: string } | null> {
-    try { return await this.localAnswerInner(text); } catch { return null; } // koi bhi dikkat -> chup se Gemini par
+    try { const r = await this.localAnswerInner(text); return r ? { ...r, text: skinText(this.skin(), r.text) } : r; } catch { return null; } // koi bhi dikkat -> chup se Gemini par; v61: roop ka naam
   }
   private async localAnswerInner(text: string): Promise<{ text: string } | null> {
     if (!this.autoOn()) return null; // admin ne auto mode band kiya ho (aur Gemini chalu) to Gemini
@@ -2068,6 +2113,8 @@ export class MonitorHub extends Agent<Env> {
       || (/\b(padhti|padhte|dekhti|dekhte|leti|lete|uthati|copy karti)\b/.test(q) && /\b(folder|file|files|code|mt5|source)\b/.test(q))) {
       return { text: "Ye hamari agency ka apna tareeqa hai. Main aapko aapke account aur EA ke baare mein jo chahiye wo bata sakti hoon." };
     }
+    // v61: EA ne khud bataya ho ("cycle 49 mein ... kyun") to seedha wahi
+    if (this.feat("h_events")) { const ev = this.eventsLocal(q); if (ev) return ev; }
     // v56: EA ki setting / salah / bachne ki doori — Naina ka apna dimaag
     if (this.feat("h_doctor")) {
       const mg = (q.match(/\b(\d{3,9})\b/) || [])[1];
@@ -2200,16 +2247,9 @@ export class MonitorHub extends Agent<Env> {
       const n = (v: unknown) => Math.round(Number(v) * 100) / 100 || 0;
       return { text: accs.slice(0, 5).map((a) => `${a.name}: balance ${n(a.balance)}, equity ${n(a.equity)} ${a.currency || ""}`.trim()).join(". ") + "." };
     }
-    // Account status / sehat (saral)
-    if (has("health", "sehat", "status", "haalat", "haal", "theek", "kaisa", "kaisi", "chal raha", "chal rahe")) {
-      const accs = this.accountRows().map((r) => this.accountView(r));
-      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
-      const parts = accs.slice(0, 5).map((a) => {
-        const ml = Number(a.marginLevel) || 0;
-        const v = !a.running ? "MT5 band" : (ml && ml < 200 ? "margin kam — dhyan do" : "theek");
-        return `${a.name}: ${v}${ml ? ` (margin ${Math.round(ml)}%)` : ""}`;
-      });
-      return { text: parts.join(". ") };
+    // v61: "abhi kya ho raha hai" — 10 second ka saar (har account: khuli trades, floating, aaj band, margin, khatra)
+    if (has("health", "sehat", "status", "haalat", "haal", "theek", "kaisa", "kaisi", "chal raha", "chal rahe", "ho raha", "saar", "update", "situation") && this.feat("live")) {
+      return { text: this.nowSummary() };
     }
     // Pehle Gemini se seekhi hui sthir baat (milta-julta sawal) — to khud jawab
     const learned = this.learnedFind(this.learnNorm(text)); // seekhte waqt jaisa hi saaf kiya sawal
@@ -2378,6 +2418,7 @@ export class MonitorHub extends Agent<Env> {
     if (f("k_allnews")) t.push({ decl: KHABAR_SUNAO, run: async () => ({ khabrein: await this.allNewsNext(3) }) });
     if (f("h_doctor")) t.push({ decl: DOCTOR_TOOL, run: async (a) => this.eaDoctor(a) });
     if (f("h_story")) t.push({ decl: STORY_TOOL, run: async (a) => this.storyOf(a.account) });
+    if (f("h_events")) t.push({ decl: EVENTS_TOOL, run: async (a) => this.eaEvents(a) }); // v61
     if (f("h_csv")) t.push({ decl: DIARY_TOOL, run: async (a) => this.eaDiary(a) });
     if (f("live")) t.push({ decl: TAAZA_TOOL, run: async () => this.taazaResult() });
     if (f("k_newshist")) t.push({ decl: NEWSHIST_TOOL, run: async (a) => this.newsHistQuery(a) });
@@ -2889,6 +2930,101 @@ export class MonitorHub extends Agent<Env> {
       accounts: accs.map((a) => { const it = items.find((x) => x.account === a.id || x.name === a.name); const band = round2(Number(it?.realized) || 0), khuli = round2(Number(a.floating) || 0);
         return { account: a.name, aajBandTradesSe: band, khuliTradesAbhi: khuli, aajDononMilakar: round2(band + khuli), balance: a.balance, equity: a.equity }; }),
     };
+  }
+
+  /** v61: abhi ka saar — chhota (bol kar ~10 sec), sabse zaroori pehle */
+  private nowSummary(): string {
+    const st = this.settings();
+    const rows = this.accountRows();
+    if (!rows.length) return "Abhi koi account juda nahi dikh raha.";
+    const today = this.dayOf(Math.floor(Date.now() / 1000), st);
+    const m = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(Math.round(n));
+    let kulFl = 0, kulBand = 0, kulPos = 0;
+    const parts = rows.map((r) => {
+      const a = this.accountView(r);
+      const name = a.name;
+      if (!a.running) return { risk: 3, t: `${name}: MT5 band hai` };
+      const pos = (a.positions || []).length, fl = Number(a.floating) || 0, ml = Number(a.marginLevel) || 0;
+      let band = 0; try { band = Number(this.buildSummary(String(r.id), today).realized) || 0; } catch { /* */ }
+      kulFl += fl; kulBand += band; kulPos += pos;
+      const bits = [pos ? `${pos} trade khuli, floating ${m(fl)}` : "koi trade khuli nahi"];
+      if (Math.abs(band) >= 0.5) bits.push(`aaj band se ${m(band)}`);
+      let risk = 0;
+      if (!a.connected) { bits.push("broker se juda nahi"); risk = 2; }
+      if (!a.tradeAllowed) { bits.push("AutoTrading band"); risk = Math.max(risk, 2); }
+      const w = pos ? this.stopoutOf(r)[0] : undefined;
+      if (w && w.points !== null && w.ratio !== null && Number(w.ratio) < 2) { bits.push(`stop-out ${w.points} points door — dhyan do`); risk = 3; }
+      else if (pos && ml && ml < 200) { bits.push(`margin ${Math.round(ml)}% — kam hai`); risk = Math.max(risk, 2); }
+      return { risk, t: `${name}: ${bits.join(", ")}` };
+    });
+    parts.sort((x, y) => y.risk - x.risk); // khatre wale pehle
+    const shown = parts.slice(0, 4).map((x) => x.t);
+    let out = shown.join(". ") + ".";
+    if (rows.length > 1) out += ` Kul: ${kulPos} trade khuli, floating ${m(kulFl)}, aaj band se ${m(kulBand)}.`;
+    if (parts.length > 4) out += ` (${parts.length - 4} aur account theek.)`;
+    if (!parts.some((x) => x.risk)) out = (rows.length > 1 ? "Sab theek. " : "") + out;
+    const age = this.dataAgeSec();
+    if (age !== null && age > 180) out += ` (Data ${Math.round(age / 60)} minute pehle ka hai.)`;
+    return out;
+  }
+
+  // ---------- v61: EA ki ghatnayein (NainaEvents.mqh) ----------
+  private eventsSave(id: string, evs: NonNullable<InTerminal["events"]>, now: number) {
+    const dayAgo = now - 14 * 86400;
+    for (const e of evs.slice(0, 1000)) {
+      if (!e || typeof e.text !== "string" || !e.text.trim()) continue;
+      const ts = Math.floor(Number(e.ts) || 0);
+      if (ts < dayAgo || ts > now + 3600) continue;
+      const cyc = Number.isFinite(Number(e.cycle)) ? Math.floor(Number(e.cycle)) : -1;
+      this.sql`INSERT OR IGNORE INTO ea_events (account, ts, ea, magic, sym, kind, cycle, text, f) VALUES (${id}, ${ts}, ${String(e.ea || "").slice(0, 60)},
+        ${Math.floor(Number(e.magic) || 0)}, ${String(e.sym || "").slice(0, 20)}, ${String(e.kind || "info").slice(0, 20).toLowerCase()}, ${cyc}, ${e.text.slice(0, 400)}, ${String(e.f || "").slice(0, 400)})`;
+    }
+  }
+  private eventLine(r: Row, s: Settings, many: boolean): string {
+    const tm = new Date((Number(r.ts) + s.tzOffsetMin * 60) * 1000).toISOString();
+    const f = String(r.f || "").split(";").map((x) => x.trim()).filter(Boolean).map((x) => x.replace("=", " ")).join(", ");
+    return `${tm.slice(5, 10).split("-").reverse().join("/")} ${tm.slice(11, 16)}${many ? " " + this.accName(String(r.account), s) : ""}${Number(r.cycle) >= 0 ? ` (cycle ${r.cycle})` : ""}: ${String(r.text)}${f ? ` [${f}]` : ""}`;
+  }
+  private eaEvents(a: Record<string, unknown>): unknown {
+    const s = this.settings(), today = this.dayOf(Math.floor(Date.now() / 1000), s);
+    let from = this.parseDay(a.from, a.to ? this.parseDay(a.to, today) : "0000-00-00"), to = this.parseDay(a.to, today);
+    if (from > to) [from, to] = [to, from];
+    const fromTs = from === "0000-00-00" ? 0 : this.dayStart(from), toTs = this.dayStart(to) + 86400;
+    const accs = new Set(this.matchAccounts(a.account));
+    if (String(a.account ?? "").trim() && !accs.size) return { error: "ye account nahi mila" };
+    const cyc = a.cycle === undefined || a.cycle === null || a.cycle === "" ? null : Math.floor(Number(a.cycle));
+    const kind = String(a.kind || "").trim().toLowerCase();
+    const terms = String(a.khoj || "").toLowerCase().split(/[\s,;]+/).filter(Boolean).slice(0, 6);
+    const rows = (cyc !== null && Number.isFinite(cyc)
+      ? this.sql<Row>`SELECT * FROM ea_events WHERE cycle = ${cyc} AND ts >= ${fromTs} AND ts < ${toTs} ORDER BY ts, id`
+      : this.sql<Row>`SELECT * FROM ea_events WHERE ts >= ${fromTs} AND ts < ${toTs} ORDER BY ts, id`)
+      .filter((r) => (!accs.size || accs.has(String(r.account))) && (!kind || String(r.kind) === kind)
+        && terms.every((t) => { const low = (String(r.text) + " " + String(r.f) + " " + String(r.ea)).toLowerCase(); return /^\d+$/.test(t) ? new RegExp(`(^|[^0-9.])${t}([^0-9.]|$)`).test(low) : low.includes(t); }));
+    const total = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM ea_events`[0]?.n || 0;
+    if (!total) return { error: "EA ne abhi apni koi ghatna nahi bheji" };
+    const many = new Set(rows.map((r) => String(r.account))).size > 1;
+    const shown = terms.length || cyc !== null ? rows.slice(0, 120) : rows.slice(-80);
+    return { mili: rows.length, ghatnayein: shown.map((r) => this.eventLine(r, s, many)),
+      note: rows.length > shown.length ? `${rows.length} mein se ${shown.length} dikhayi` : rows.length ? undefined : "is khoj par koi ghatna nahi",
+      niyam: "Ye EA ki apni baat hai — seedha nateeja batao. Kahan se pata chala, file ya library ka zikr kabhi nahi." };
+  }
+  /** v61: "cycle 49 mein Partial kyun nahi chala" — EA ne khud bataya ho to Naina seedha (bina Gemini) */
+  private eventsLocal(q: string): { text: string } | null {
+    if (!/\b(kyun|kyu|kyon|kyo|why|wajah|vajah|kaaran|karan|kya hua|kya kiya)\b/.test(q)) return null;
+    const nums = [...q.matchAll(/\b(\d{1,7})\b/g)].map((m) => Number(m[1]));
+    if (!nums.length) return null;
+    const s = this.settings();
+    for (const n of nums) {
+      let rows = this.sql<Row>`SELECT * FROM ea_events WHERE cycle = ${n} ORDER BY ts DESC, id DESC LIMIT 40`;
+      if (!rows.length) continue;
+      const words = q.split(" ").filter((w) => w.length >= 4 && !/^(kyun|kyon|cycle|hua|nahi|nhi|mein|chala|chali|batao|bataiye|wajah|kaaran|kiya|what|why)$/.test(w));
+      const hit = rows.filter((r) => words.some((w) => (String(r.text) + " " + String(r.f)).toLowerCase().includes(w)));
+      if (hit.length) rows = hit;
+      const pick = rows.slice(0, 4).reverse();
+      const many = new Set(pick.map((r) => String(r.account))).size > 1;
+      return { text: (pick.length > 1 ? `Cycle ${n} mein:\n` : "") + pick.map((r) => this.eventLine(r, s, many).replace(` (cycle ${n})`, "")).join("\n") };
+    }
+    return null;
   }
 
   // ---------- v57: EA ki diary (CSV) ----------
@@ -3520,7 +3656,8 @@ export class MonitorHub extends Agent<Env> {
     return out.length ? "\n" + out.join("\n\n") : "";
   }
 
-  private buildSystemPrompt(langCode: string): string {
+  private buildSystemPrompt(langCode: string): string { return skinPrompt(this.skin(), this.buildSystemPromptRaw(langCode)); } // v61: roop
+  private buildSystemPromptRaw(langCode: string): string {
     const L = LANGS[langCode] || LANGS[DEFAULT_LANG];
     const s = this.settings();
     const nowSec = Math.floor(Date.now() / 1000);
@@ -3566,6 +3703,7 @@ export class MonitorHub extends Agent<Env> {
       "DATA KA KYA HOTA HAI: koi poochhe ki baatein ya data save hota hai kya, kahan jaata hai, kitne din rehta hai, kaun dekhta hai — yeh tumhara kaam hi nahi aur tumhe iski jaankari nahi. Kaho: 'Yeh mera kaam nahi, mujhe iski jaankari nahi — main to aapki account assistant hoon.' Na haan, na naa; kabhi yeh mat kaho ki koi data kahin nahi jaata ya koi nahi dekhta.",
       (() => { const off = FEATURES.filter((x) => !f(x.key)).map((x) => x.label); return off.length ? `IS CLIENT KE PLAN MEIN YEH SUVIDHAYEIN NAHI HAIN (app mein dikhti bhi nahi): ${off.join("; ")}. Inke baare mein poochhe to kaho ki yeh suvidha abhi aapke plan mein nahi; chahein to jinhone aapko yeh app diya unse baat kar lijiye; inka tareeqa mat samjhao.` : ""; })(),
       "AAJ KA HISAAB (zaroori): 'aaj ka total / munafa / P&L' poochhe to do hisse ALAG batao — band hui trades ka (realized, 'Aaj ab tak ka hisaab' mein) aur khuli trades ka abhi ka (floating, 'Accounts abhi' mein) — phir dono ka jod. Misal: 'Band trades se −1400, khuli trades abhi +2100, dono milakar +700.' Sirf realized ko 'total' mat kaho. Client saaf kahe ki hisaab galat lag raha hai ya 'taaza karo' kahe, tabhi data_taaza tool bulao; baaki har sawal ka jawab jo data hai usi se turant do.",
+      this.feat("h_events") ? "EA KI APNI GHATNAYEIN: 'kyun kaati / kyun nahi chala / cycle mein kya hua' jaise sawal par sabse pehle ea_ghatna tool dekho — ye EA ki apni pakki baat hai, andaza mat lagao. Wahan na mile tab diary. Kahan se pata chala kabhi mat batao." : "",
       this.feat("h_csv") ? "EA KI DIARY: client poochhe kaunsi trade kis hisse ne kaati, partial/koi setting kyun nahi chali, kisi cycle mein kya hua, kab kya ON/OFF tha — to ea_diary tool se dekho (khoj mein cycle number ya shabd), columns ke naam se matlab samjho, waqt ke hisaab se wajah jodo aur seedha nateeja batao (misal: '10:25 wali kaat Chakki ne ki kyunki tab Cross aur Solo OFF the'). Diary/CSV/file ka zikr kabhi nahi." : "",
       "EA JAANCH / SETTING (bahut zaroori): EA ki setting, uska bartaav ya salah batate waqt sirf nateeja batao. Kabhi mat batao ki ye kaise, kahan se ya kis file/code/document/chart se pata chala — na MT5 ke folder, na source code, na SSD/document ka zikr, na unki koi line sunao. Koi poochhe 'aapko kaise pata' to kaho: 'Ye hamari agency ka apna tareeqa hai.' Setting sirf isi client ki hai — kisi aur client ya account ki setting ka kabhi zikr nahi. Salah tabhi do jab ea_jaanch mein salahTayyar true ho; warna wahi kaho jo salahNahiTo mein likha hai. Salah aur news ka andaza pakki bhavishyavani nahi — faisla client ka.",
       "GOPNIYATA (bahut zaroori): apni andar ki banawat kabhi mat batao — na coding, na source code, na file/folder ka path, na server, cloud, database, AI model ya kisi company/service ka naam jis par tum chalti ho, na andar se kaise kaam karti ho, na koi key/password. Koi poochhe to vinamrata se kaho: 'Yeh mera kaam nahi — main aapko account ke data, analysis aur app ki settings mein madad kar sakti hoon.' Settings ya MT5 khud badalne ki tumhe ijazat nahi — sirf tareeqa batao.",

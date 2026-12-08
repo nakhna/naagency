@@ -1,0 +1,33 @@
+// v61: Data khud aaye — Reporter "sab waisa hi" bheje to data taaza maana jaaye, database mein kuch na likha jaaye
+const PORT = process.env.NAINA_PORT || "8799"; const B = "http://127.0.0.1:" + PORT, W = "ws://127.0.0.1:" + PORT, HUB = "TESTHUB_PUSH61";
+const post = async (p, b, t) => (await fetch(B + p, { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: "Bearer " + t } : {}) }, body: JSON.stringify(b) })).json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ok = (c, m) => { console.log((c ? "PASS " : "FAIL ") + m); if (!c) process.exitCode = 1; };
+const term = () => ({ account: { login: 1004, server: "S" }, terminal: { id: "t1", path: "p", running: true, connected: true, trade_allowed: true },
+  live: { balance: 10000, equity: 10000, profit: 0, margin: 0, margin_level: 0, orders_count: 0, positions: [] }, deals: [] });
+await post("/api/ingest/" + HUB, { v: 1, batch: "b1", reporter: { id: "v1", host: "V", version: 34 }, terminals: [term()] });
+const a = await post("/api/admin", { op: "setup", hub: HUB, email: "p@test.com", password: "password123" });
+const c = await post("/api/admin", { op: "create", name: "P", email: "pp@test.com", hub: HUB }, a.token);
+const l = await post("/api/login", { email: "pp@test.com", password: c.password, kind: "app" });
+const rl = await post("/api/login", { email: "pp@test.com", password: c.password, kind: "reporter" });
+await post("/api/ingest", { v: 1, batch: "b2", reporter: { id: "v1", host: "V", version: 34 }, bound: [1004], terminals: [term()] }, rl.token);
+const rws = new WebSocket(`${W}/rws?token=${rl.token}&rid=v1`); const rm = []; rws.onmessage = (e) => rm.push(JSON.parse(e.data));
+await new Promise((r) => (rws.onopen = r)); await sleep(800);
+const cfg = rm.find((m) => m.t === "cfg");
+ok(cfg && cfg.cfg.moveSec === 15 && cfg.cfg.movePct === 0.25 && cfg.cfg.moveMin === 2, "Reporter ko nayi hadein mili (15 sec, 0.25%, $2)");
+const H = { headers: { authorization: "Bearer " + l.token } };
+await fetch(B + "/api/__t_age?sec=600", H);
+const snap = async () => { const ws = new WebSocket(`${W}/ws?token=${l.token}`); let s; ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.t === "snapshot") s = m; }; await new Promise((r) => (ws.onopen = r)); for (let i = 0; i < 30 && !s; i++) await sleep(100); ws.close(); return s; };
+const now = () => Math.floor(Date.now() / 1000);
+let s1 = await snap(); const age1 = now() - Number(s1.accounts[0].lastSeen);
+ok(age1 >= 590, `pehle data purana dikh raha (${age1} sec)`);
+const db1 = (await (await fetch(B + "/api/__t_daily", H)).json()).acc[0].last_seen;
+rws.send(JSON.stringify({ t: "still", accs: ["1004@S", "9999@X"] })); await sleep(600);
+let s2 = await snap(); const age2 = now() - Number(s2.accounts[0].lastSeen);
+ok(age2 <= 5, `"sab waisa hi" ke baad data taaza (${age2} sec)`);
+const d2 = await (await fetch(B + "/api/__t_daily", H)).json();
+ok(d2.acc[0].last_seen === db1, "database mein kuch nahi likha (row write bachi)");
+ok(d2.acc.length === 1, "anjaan account (9999@X) nahi jud gaya");
+rws.send(JSON.stringify({ t: "still", accs: "galat" })); await sleep(300);
+ok(rws.readyState === 1, "galat sandesh se line nahi tooti");
+rws.close(); console.log(process.exitCode ? "\nKUCH FAIL" : "\nSAB PASS"); process.exit();

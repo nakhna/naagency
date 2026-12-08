@@ -8,7 +8,7 @@ note() { SUMMARY="$SUMMARY\n$1"; echo "$1"; }
 stop_srv() { pkill -f "wrangler dev" >/dev/null 2>&1; pkill -f workerd >/dev/null 2>&1; sleep 1; }
 
 echo "== 1. Code ki banawat (TypeScript + JS)"
-if npx tsc --noEmit -p . && node --check public/app.js && node --check public/admin/admin.js; then note "OK   code ki banawat"; else note "FAIL code ki banawat"; FAIL=1; fi
+if npx tsc --noEmit -p . && node --check public/app.js && node --check public/voicepath.js && node --check public/admin/admin.js; then note "OK   code ki banawat"; else note "FAIL code ki banawat"; FAIL=1; fi
 
 echo "== 2. Nakli data"
 node tests/fixtures/gen_ladder.mjs > tests/fixtures/ladder.json 2>/dev/null && node tests/fixtures/gen_news.mjs > tests/fixtures/news.json || { note "FAIL nakli data"; FAIL=1; }
@@ -27,7 +27,8 @@ PORT=${NAINA_PORT:-8799}
 for f in tests/e2e/*.mjs; do
   stop_srv
   P=$(mktemp -d)
-  npx wrangler dev --local --port "$PORT" --ip 127.0.0.1 --persist-to "$P" --var NAINA_TEST:1 > "$P/wd.log" 2>&1 &
+  EXTRA=""; case "$f" in *skin_jarvis*) EXTRA="--var NAINA_SKIN:jarvis";; esac  # v61: roop wala test
+  npx wrangler dev --local --port "$PORT" --ip 127.0.0.1 --persist-to "$P" --var NAINA_TEST:1 $EXTRA > "$P/wd.log" 2>&1 &
   up=0; for i in $(seq 1 90); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && { up=1; break; }; sleep 1; done
   if [ $up -eq 0 ]; then note "FAIL $(basename "$f") (server nahi chala)"; tail -20 "$P/wd.log"; FAIL=1; rm -rf "$P"; continue; fi
   sleep 2

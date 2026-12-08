@@ -37,7 +37,7 @@ import uuid
 import webbrowser
 from datetime import datetime, timedelta, timezone
 
-VERSION = 33
+VERSION = 34
 IS_WIN = sys.platform.startswith("win")
 
 APP_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Naina_Reporter")
@@ -341,6 +341,11 @@ class Reporter:
         self.ok = False
         self.stop = threading.Event()
         self.last_send = 0
+        self.fl_base, self.probe_fl = {}, {}  # v34: aakhri bheji floating / abhi ki floating (account -> $)
+        self.moved, self.changed = False, False  # v34: floating had se zyada hili? / kuch bhi badla?
+        self.still_sent = 0
+        self.ev_size = {}  # v34: ghatna files ka kul size (data folder -> bytes)
+        self.ev_more = False
         self.terminals_seen = 0
         self.unpicked = 0  # kitne login mein account chuna nahi
         self.mt5_lock = threading.Lock()  # MT5 ek hi global judaav rakhta hai — loop aur GUI-scan takraye nahi
@@ -648,6 +653,92 @@ class Reporter:
                 log.info("csv nahi padh paya %s: %s", pth, e)
         self.csv_more = getattr(self, "csv_more", False) or more
         return out, offs
+
+    # ---- v34: EA ki ghatnayein (NainaEvents.mqh — MQL5\Files\Naina\ev_*.jsonl)
+    EV_ROUND = 1000  # ek baar mein zyada se zyada itni ghatnayein
+
+    @staticmethod
+    def ev_files(data_dir):
+        base = os.path.join(data_dir, "MQL5", "Files", "Naina")
+        if not os.path.isdir(base):
+            return []
+        out = []
+        try:
+            for f in os.listdir(base):
+                if f.lower().startswith("ev_") and f.lower().endswith(".jsonl"):
+                    p = os.path.join(base, f)
+                    try:
+                        st = os.stat(p)
+                    except OSError:
+                        continue
+                    if time.time() - st.st_mtime < 2 * 86400:
+                        out.append((p, st.st_size))
+        except OSError:
+            return []
+        return sorted(out)
+
+    def collect_events(self, data_dir):
+        """Nayi poori lines -> ghatnayein. (events, offsets)"""
+        files = self.ev_files(data_dir)
+        live = {"ev|" + p.lower() for p, _ in files}
+        for k in [k for k in self.state["offsets"] if k.startswith("ev|") and k not in live]:
+            del self.state["offsets"][k]
+        out, offs, more = [], {}, False
+        for pth, size in files:
+            if len(out) >= self.EV_ROUND:
+                more = True
+                break
+            key = "ev|" + pth.lower()
+            off = self.state["offsets"].get(key)
+            if off is None or off > size:
+                off = max(0, size - 300_000)  # pehli baar: aakhri ~300KB
+            if off >= size:
+                continue
+            try:
+                with open(pth, "rb") as fh:
+                    fh.seek(off)
+                    raw = fh.read(min(size - off, 600_000))
+            except OSError as e:
+                log.info("ghatna file %s: %s", pth, e)
+                continue
+            cut = raw.rfind(b"\n")
+            if cut < 0:
+                continue  # adhoori line — agli baar
+            raw = raw[:cut + 1]
+            first_mid = off > 0 and self.state["offsets"].get(key) is None
+            lines = raw.decode("utf-8", errors="replace").split("\n")
+            if first_mid and lines:
+                lines = lines[1:]
+            used = 0
+            for ln in lines:
+                used += len(ln.encode("utf-8", errors="replace")) + 1
+                ln = ln.strip().lstrip("\ufeff")
+                if not ln:
+                    continue
+                try:
+                    e = json.loads(ln)
+                except Exception:
+                    continue
+                if not isinstance(e, dict) or not str(e.get("text") or "").strip():
+                    continue
+                out.append({"ts": int(e.get("ts") or 0), "ea": str(e.get("ea") or "")[:60], "magic": int(e.get("magic") or 0),
+                            "sym": str(e.get("sym") or "")[:20], "kind": str(e.get("kind") or "info")[:20],
+                            "cycle": int(e.get("cycle") if e.get("cycle") is not None else -1),
+                            "text": str(e.get("text"))[:400], "f": str(e.get("f") or "")[:400]})
+                if len(out) >= self.EV_ROUND:
+                    more = True
+                    break
+            offs[key] = off + (used if more else len(raw))
+        self.ev_more = getattr(self, "ev_more", False) or more
+        return out, offs
+
+    def _probe_events(self, d):
+        """Nayi ghatna likhi gayi? (file ka size badla) -> turant bhejo"""
+        tot = sum(sz for _, sz in self.ev_files(d))
+        key = d.lower()
+        was = self.ev_size.get(key)
+        self.ev_size[key] = tot
+        return was is not None and tot != was
 
     # ---- presets
     def collect_presets(self, data_dir):
@@ -1111,6 +1202,7 @@ class Reporter:
 
     def scan_terminals(self):
         self.csv_more = False  # v32: is chakkar mein CSV ka bacha hissa?
+        self.ev_more = False  # v34: ghatnayein baaki?
         self._bound_now = {a for b in self.bindings() for a in (b.get("accounts") or [])}
         dirs = find_data_dirs(self.cfg)
         running = running_exes()
@@ -1141,6 +1233,13 @@ class Reporter:
                     presets, marks = self.collect_presets(d)
                     t["presets"] = presets
                     frag["presets"].update(marks)
+                    try:  # v34: EA ki ghatnayein (NainaEvents)
+                        evs, eoffs = self.collect_events(d)
+                        if evs:
+                            t["events"] = evs
+                        frag["offsets"].update(eoffs)
+                    except Exception as e:
+                        log.info("ghatna: %s", e)
                     try:  # v32: EA ki CSV
                         csvs, coffs = self.collect_csv(d)
                         if csvs:
@@ -1328,6 +1427,9 @@ class Reporter:
         running = running_exes()
         now = time.time()
         core, logt = False, False
+        mv_min = float(cfg.get("moveMin", 2) or 0)
+        mv_pct = float(cfg.get("movePct", 0.25) or 0)
+        moved, changed, seen = False, False, {}
         for d, exe, _login in list(self.probe_dirs):
             st = self.probe_st.setdefault(exe, {})
             is_run = True if running is None else os.path.normcase(os.path.abspath(exe)) in running
@@ -1355,12 +1457,47 @@ class Reporter:
                 if st.get("step") is not None and step > st["step"]:
                     core = True  # floating balance ka 5% aur gehra
                 st["step"] = step
+                # v34: data khud aaye — floating kitni hili (pichhli bheji halat se)
+                seen[acc] = fl
+                base = self.fl_base.get(acc)
+                if base is None:
+                    changed = True
+                else:
+                    diff = abs(fl - base)
+                    if diff > 0.009:
+                        changed = True
+                    if diff >= max(mv_min, bal * mv_pct / 100.0 if bal > 0 else 0):
+                        moved = True
+            try:
+                if self._probe_events(d):
+                    core = True  # v34: EA ne nayi ghatna likhi — turant
+            except Exception as e:
+                log.info("ghatna jaanch: %s", e)
             try:
                 if self._probe_logs(d, is_run, cfg, now):
                     logt = True
             except Exception as e:
                 log.info("log jaanch: %s", e)
+        self.probe_fl, self.moved, self.changed = seen, moved, changed
         return core, logt
+
+    def send_still(self):
+        """v34: kuch nahi badla — server ko bas itna batao ki data abhi bhi sahi hai (database mein kuch nahi likha jaata)"""
+        accs = sorted(self.probe_fl.keys())
+        if not accs:
+            return False
+        sent = False
+        for ln in list(self.lines.values()):
+            if ln.ok and ln.ws is not None:
+                try:
+                    ln.ws.send(json.dumps({"t": "still", "accs": accs}))
+                    sent = True
+                except Exception as e:
+                    log.info("still: %s", e)
+        if sent:
+            self.still_sent += 1
+            self.status = f"Chal raha hai · kuch nahi badla · {datetime.now():%H:%M:%S}"
+        return sent
 
     def _ensure_lines(self):
         toks = {b.get("token") for b in self.bindings() if b.get("token") and b.get("accounts")}
@@ -1415,6 +1552,8 @@ class Reporter:
         else:
             self.pending_jobs = None
             self.last_send = time.time()
+            self.fl_base = dict(self.probe_fl)  # v34: is halat se aage ki hil-dul ginenge
+            self.moved = self.changed = False
             self.ok = True
             bits = [f"{okc} login"]
             if want - found > 0:
@@ -1422,6 +1561,24 @@ class Reporter:
             if self.unpicked:
                 bits.append(f"{self.unpicked} mein account chuna nahi")
             self.status = "Chal raha hai · " + ", ".join(bits) + f" · {datetime.now():%H:%M:%S}"
+
+    def _decide(self, t0, line_ok, live, core, logt, next_full, last_try):
+        """v34: bhejna hai? -> (due, next_full). Badlaav/khatra = turant; app khuli + floating hili = 15 sec; baari aane par kuch na badla = sirf 'sab waisa hi'"""
+        if self.pending_jobs:  # pichhli baar nahi gaya — 10 sec baad dobara
+            due = t0 - last_try >= 10
+        else:
+            cfg = self.srv_cfg or {}
+            due = self.force_send or core or (logt and t0 - self.last_send >= 30) or (self.csv_more and t0 - self.last_send >= 10) or (getattr(self, "ev_more", False) and t0 - self.last_send >= 5)
+            # v34: app khuli ho aur floating had se zyada hile to turant (kam se kam moveSec ke faasle par)
+            if not due and live and line_ok and self.moved and t0 - self.last_send >= float(cfg.get("moveSec", 15) or 15):
+                due = True
+            if not due:
+                due = (live and t0 >= next_full) if line_ok else t0 >= next_full
+                # v34: baari aayi par MT5 mein kuch nahi badla -> poora data nahi, sirf "sab waisa hi" (chhota sandesh)
+                if due and line_ok and self.probe_fl and not self.changed and self.send_still():
+                    due = False
+                    next_full = time.time() + float(cfg.get("liveSec", 300))
+        return due, next_full
 
     def loop(self):
         next_full = 0.0
@@ -1440,12 +1597,7 @@ class Reporter:
                 core, logt = self.probe_all()
             except Exception as e:
                 log.info("jaanch mein dikkat: %s", e)
-            if self.pending_jobs:  # pichhli baar nahi gaya — 10 sec baad dobara
-                due = t0 - last_try >= 10
-            else:
-                due = self.force_send or core or (logt and t0 - self.last_send >= 30) or (self.csv_more and t0 - self.last_send >= 10)
-                if not due:
-                    due = (live and t0 >= next_full) if line_ok else t0 >= next_full
+            due, next_full = self._decide(t0, line_ok, live, core, logt, next_full, last_try)
             if due:
                 self.force_send = False
                 last_try = t0
@@ -1453,7 +1605,7 @@ class Reporter:
                 period = float((self.srv_cfg or {}).get("liveSec", 300)) if line_ok else max(60.0, float(self.cfg.get("interval_sec", 300)))
                 next_full = time.time() + period
             elif self.ok and line_ok:
-                self.status = ("Chal raha hai · app khuli — har 5 min" if live else "Chal raha hai · app band — sirf trade/khatre par") + f" · {datetime.now():%H:%M:%S}"
+                self.status = ("Chal raha hai · app khuli — badlaav par turant" if live else "Chal raha hai · app band — sirf trade/khatre par") + f" · {datetime.now():%H:%M:%S}"
             self.stop.wait(2)
 
 

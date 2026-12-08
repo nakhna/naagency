@@ -145,7 +145,78 @@ def t_mirror():
         if real is not None: sys.modules["requests"] = real
         else: del sys.modules["requests"]
 
-for fn in (t_prune, t_history, t_csv, t_tester, t_mirror):
+# --- 6. Data khud aaye (v34): badlaav par turant, kuch na badle to sirf "sab waisa hi"
+def t_push():
+    class Ln:
+        def __init__(s): s.ok, s.live, s.sent = True, True, []
+        ws = None
+    ln = Ln(); ln.ws = types.SimpleNamespace(send=lambda m: ln.sent.append(m))
+    R = nr.Reporter.__new__(nr.Reporter)
+    R.mt5 = object(); R.probe_dirs = [("d", "e.exe", 1)]; R.probe_st = {}; R.fmin = {}; R.lines = {"A": ln}
+    R.srv_cfg = {"moveSec": 15, "movePct": 0.25, "moveMin": 2, "liveSec": 300}
+    R.pending_jobs = None; R.force_send = False; R.csv_more = False; R.last_send = 0; R.status = ""
+    R.fl_base, R.probe_fl, R.moved, R.changed, R.still_sent, R.ev_size = {}, {}, False, False, 0, {}
+    cur = {"fl": -10.0}
+    R._probe_mt5 = lambda exe: {"sig": (1, 2, 0.02, 5, True, True), "acc": "1004@S", "profit": cur["fl"], "balance": 1000.0, "ml": 5000.0, "npos": 2}
+    R._probe_logs = lambda *a: False
+    real = nr.running_exes; nr.running_exes = lambda: None
+    try:
+        R.probe_all(); ok(R.changed, "pehli baar: abhi kuch bheja nahi -> badla maana")
+        R.fl_base = dict(R.probe_fl); R.last_send = 1000.0
+        cur["fl"] = -11.0; R.probe_all()
+        ok(R.changed and not R.moved, "$1 hili (had $2.5) -> chhota badlaav, turant nahi")
+        d, _ = R._decide(1020.0, True, True, False, False, 2000.0, 0)
+        ok(not d, "chhota badlaav: 5 min ki baari tak ruko")
+        cur["fl"] = -14.0; R.probe_all()
+        ok(R.moved, "$4 hili -> had paar")
+        d, _ = R._decide(1010.0, True, True, False, False, 2000.0, 0)
+        ok(not d, "had paar par 15 sec se pehle nahi (1010-1000=10s)")
+        d, _ = R._decide(1016.0, True, True, False, False, 2000.0, 0)
+        ok(d, "had paar + 16 sec -> turant bhejo")
+        d, _ = R._decide(1016.0, True, False, False, False, 2000.0, 0)
+        ok(not d, "app band ho to floating hilne par nahi bhejta")
+        R.fl_base = dict(R.probe_fl); R.probe_all()
+        ok(not R.changed, "kuch nahi badla")
+        d, nf = R._decide(2001.0, True, True, False, False, 2000.0, 0)
+        ok(not d and len(ln.sent) == 1 and '"still"' in ln.sent[0] and "1004@S" in ln.sent[0] and nf > 2001, "baari aayi, kuch nahi badla -> sirf 'sab waisa hi' (poora data nahi)")
+        cur["fl"] = -14.5; R.probe_all()
+        d, _ = R._decide(2400.0, True, True, False, False, 2300.0, 0)
+        ok(d, "baari aayi aur kuch badla -> poora data")
+        d, _ = R._decide(2400.0, True, True, True, False, 9999.0, 0)
+        ok(d, "trade/khatra -> hamesha turant")
+        ln.ok = False
+        cur["fl"] = -14.5; R.fl_base = dict(R.probe_fl); R.probe_all()
+        d, _ = R._decide(3000.0, False, False, False, False, 2900.0, 0)
+        ok(d, "line na ho to purana tareeqa (baari par poora data)")
+    finally:
+        nr.running_exes = real
+
+# --- 7. EA ki ghatnayein (v34, NainaEvents.mqh)
+def t_events():
+    import json as _j
+    d = os.path.join(T, "rt34"); nd = os.path.join(d, "MQL5", "Files", "Naina"); os.makedirs(nd, exist_ok=True)
+    f = os.path.join(nd, "ev_20261208_2258.jsonl")
+    ev = lambda i, txt: _j.dumps({"ts": 1765180000 + i, "acc": 1004, "ea": "Ladder", "magic": 2258, "sym": "XAUUSD", "kind": "skip", "cycle": 49, "text": txt, "f": "Partial=OFF;Cross=OFF"}, ensure_ascii=False)
+    open(f, "w", encoding="utf-8").write(ev(1, "Partial nahi chala kyunki Cross aur Solo OFF the") + "\n" + ev(2, "Chakki ne Buy 30 kaati — target") + "\n")
+    R = nr.Reporter.__new__(nr.Reporter); R.state = {"offsets": {}}; R.ev_size = {}
+    out, offs = R.collect_events(d)
+    ok(len(out) == 2 and out[0]["cycle"] == 49 and out[0]["kind"] == "skip" and "Cross" in out[0]["f"] and "—" in out[1]["text"], f"2 ghatnayein, Hindi/— sahi ({len(out)})")
+    R.state["offsets"].update(offs)
+    out, offs = R.collect_events(d); ok(out == [], "dobara kuch nahi (sirf nayi)")
+    with open(f, "a", encoding="utf-8") as fh: fh.write(ev(3, "Teesri") + "\n" + '{"ts":1,"text":"adhoori')
+    out, offs = R.collect_events(d); R.state["offsets"].update(offs)
+    ok(len(out) == 1 and out[0]["text"] == "Teesri", "sirf nayi poori line; adhoori agli baar")
+    with open(f, "a", encoding="utf-8") as fh: fh.write('"}\n' + "kachra line\n")
+    out, offs = R.collect_events(d); R.state["offsets"].update(offs)
+    ok(len(out) == 1 and out[0]["text"] == "adhoori" and out[0]["cycle"] == -1, "adhoori line poori hui to aayi; kachra chhoda")
+    ok(not R._probe_events(d), "pehli jaanch: sirf yaad")
+    with open(f, "a", encoding="utf-8") as fh: fh.write(ev(4, "Nayi") + "\n")
+    ok(R._probe_events(d), "nayi ghatna likhi -> turant bhejo")
+    ok(not R._probe_events(d), "kuch naya nahi -> nahi")
+    old = os.path.join(nd, "ev_20200101_1.jsonl"); open(old, "w").write(ev(9, "purani") + "\n"); os.utime(old, (time.time() - 5 * 86400,) * 2)
+    out, _ = R.collect_events(d); ok(all(e["text"] != "purani" for e in out), "2 din se purani file nahi padhi")
+
+for fn in (t_prune, t_history, t_csv, t_tester, t_mirror, t_push, t_events):
     try:
         fn()
     except Exception as e:

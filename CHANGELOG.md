@@ -1,5 +1,17 @@
 # Naina — Changelog
 
+## Version 61 — 2026-12-08 (Plan ke kadam 2–6 ek saath) + Reporter v34
+- **2. Data khud aaye (Reporter v34):** app khuli ho aur floating had se zyada hile (balance ka 0.25% ya $2) to 15 sec mein taaza data — 5 min ka intezaar nahi. Trade/khatra pehle ki tarah turant. Baari aaye aur MT5 mein kuch na badla ho to poora data nahi, sirf chhota "sab waisa hi" sandesh — server use database mein likhe bina data ko taaza maanta hai (Cloudflare likhna bacha)
+- **3. EA khud bataye:** nayi MQL5 file `mql5/NainaEvents.mqh` (+ `NainaEvents_GUIDE.md`). EA mein 3 line jodne ke baad har faisla `NainaEvent("skip", "Partial nahi chala kyunki Cross OFF tha", 49, "Cross=OFF")` se `MQL5\Files\Naina\` mein likha jaata hai; Reporter v34 file badalte hi turant bhejta hai
+  - Server: ghatnayein 14 din (max 30,000), dobara aayi ghatna ek hi baar; naya tool `ea_ghatna` (text + awaaz dono mein) — "kyun" wale sawal par diary se pehle
+  - Naina ka apna turant jawab (bina Gemini): "cycle 49 mein partial kyun nahi chala" -> EA ki apni wajah + us waqt ki setting (~0.1 sec). Jis cycle ki ghatna na ho uska andaza nahi
+  - Naya admin tick "EA khud bataye" (h_events, default chalu)
+- **4. Awaaz ka ek raasta:** naya `public/voicepath.js` — Live ya saadha raasta, faisla sirf ek jagah. Ek baat jis raaste shuru hui usi par khatam (Live beech mein toote to baaki baat saadhe raaste par, dono saath nahi). Live baat ke dauraan server ka likha jawab dobara nahi bola jaata; 8 sec mein wahi baat dobara nahi (dohri awaaz band). Alerts pehle ki tarah bole jaate hain. Upar "Awaaz" patti mein abhi ka raasta (LIVE BAAT / SAADHI AWAAZ)
+- **5. Paanch mukhya cheezein pakki:** naya "abhi kya ho raha hai" saar — har account: khuli trades, floating, aaj band hisaab, broker/AutoTrading, kam margin ya stop-out paas; khatre wale account pehle; bolne mein ~10 sec. Jaanch (13_core5): trade alert 8 ms, saar 50 ms, EA kyun 52 ms, floating chetavni 6 ms, aaj ki report 5 ms — sab 1.5 sec ki had mein
+- **6. Ek engine, kai roop:** naya `src/skins.ts` — Naina / Jarvis / Dukaan Sahayak. Worker setting `NAINA_SKIN` (khaali = Naina, live par kuch nahi badla). Roop badalta hai naam, awaaz, jagane ka shabd (Windows/browser), swagat, pehchaan; aam roop (Jarvis/Dukaan) mein trading ke screens/alerts/tools band. Phone APK abhi "Naina" hi sunta hai. Dukaan ke bikri/stock tools abhi nahi bane
+- Nayi jaanch: Reporter (+18), unit voicepath (19), unit skins (14), e2e 11_push, 12_events, 13_core5, 14_skin_jarvis
+- App asset v57
+
 ## Version 60 — 2026-12-08 (Suraksha ka jaal: jaanch + test Naina + sirf jaanchi hui cheez live) + Reporter v33
 - **Saari jaanch repo mein** (`agent/tests/`): code ki banawat, chhote test (parser 33, setting doctor 7), Reporter (32, nakli MT5 se), 10 bade test asli local server par (alerts, der se trade, settings, account hatana, admin sawal, kahani/doctor/news/Tester, CSV diary, taaza data, raftaar) — lagbhag 190 jaanch. Chalao: `bash agent/tests/run.sh`
 - **GitHub par har push par apne aap jaanch** (`.github/workflows/naina-check.yml`). Pass -> wahi version `naina-ready`. Fail -> laal nishaan
