@@ -28,6 +28,7 @@
   "env": {
     "staging": {
       "name": "naina-test",
+      "observability": { "enabled": true }, // v62: sirf test Naina ke logs (deri / galti ki asli wajah dekhne ke liye)
       "ai": { "binding": "AI" },
       "durable_objects": {
         "bindings": [{ "name": "MonitorHub", "class_name": "MonitorHub" }, { "name": "Registry", "class_name": "Registry" }]

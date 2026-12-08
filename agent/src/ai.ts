@@ -34,6 +34,8 @@ export interface ToolSpec {
 }
 
 // Google Search (grounding) is key par muft mein nahi milta (429) — isliye khabrein apne tool (Google News) se
+/** v62: Gemini ko itna hi samay — atak jaaye to Naina "soch rahi hoon" mein na phansi rahe (Workers AI se jawab) */
+export const GEMINI_MAX_MS = 12000;
 /** v62: Gemini 3 bina kahe "medium/high" sochta hai (20–30 sec). Aam baat-cheet ke liye "low" — jawab kuch second mein */
 export type Thinking = "low" | "default";
 let thinkingOk = true; // Gemini ne ye setting mana ki to aage bina setting (jawab kabhi na ruke)
@@ -44,8 +46,14 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
   let searched = false;
   const used: string[] = [];
   const decls = tools.length ? [{ functionDeclarations: tools.map((t) => t.decl) }] : null;
+  const deadline = Date.now() + GEMINI_MAX_MS; // v62: poore jawab ki had (tool ke chakkar mila kar)
   for (let round = 0; round < 4; round++) {
-    const res = await fetch(url, {
+    const left = deadline - Date.now();
+    if (left < 1500) { const e = new Error(`gemini: ${GEMINI_MAX_MS / 1000} sec mein jawab nahi`) as Error & { fallback?: boolean }; e.fallback = true; throw e; }
+    let res: Response;
+    try {
+      res = await fetch(url, {
+      signal: AbortSignal.timeout(left),
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
       body: JSON.stringify({
@@ -55,6 +63,10 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
         generationConfig: { temperature: 0.4, maxOutputTokens: 4096, ...(thinking === "low" && thinkingOk ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
       }),
     });
+    } catch (e) { // samay khatam / judaav toota — Workers AI se turant jawab
+      const err = new Error(`gemini: ${/abort|timeout/i.test(String(e)) ? `${GEMINI_MAX_MS / 1000} sec mein jawab nahi` : String(e).slice(0, 80)}`) as Error & { fallback?: boolean };
+      err.fallback = true; throw err;
+    }
     const body = await res.text();
     if (!res.ok && res.status === 400 && thinking === "low" && thinkingOk && /thinking/i.test(body)) { thinkingOk = false; round--; continue; } // setting nahi maani — bina setting dobara
     if (!res.ok) {
@@ -124,7 +136,9 @@ export async function askAi(env: AiEnv, system: string, history: ChatTurn[], too
     } catch (e) {
       const err = e as Error & { fallback?: boolean };
       const ans = await askWorkersAi(env, system, history);
-      ans.note = err.fallback
+      ans.note = /sec mein jawab nahi/.test(err.message)
+        ? "Gemini ne der ki, isliye Workers AI se jawab aaya."
+        : err.fallback
         ? "Gemini ka free khatam/limit par tha, isliye Workers AI se jawab aaya."
         : `Gemini mein dikkat (${err.message.slice(0, 120)}), isliye Workers AI se jawab aaya.`;
       return ans;

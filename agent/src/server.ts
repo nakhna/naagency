@@ -240,7 +240,7 @@ const DEFAULT_SETTINGS: Settings = {
   alertHealth: true,
   alertCycle: true,
   voiceRate: 0.85,
-  convoSec: 20,
+  convoSec: 30,
 };
 
 // ---------- Reporter se aane wala data ----------
@@ -328,7 +328,7 @@ const LIVE_MODELS = ["gemini-3.8-live", "gemini-3.1-flash-live-preview", "gemini
 const APP_HELP = [
   "## APNE APP KI JAANKARI (client ko istemaal aur settings samjhane ke liye — sirf yahi batao)",
   "Tabs: Live (har account ki floating, equity, balance, khuli trades, MT5/Broker/AutoTrading ka haal), Alerts (saare alert aur khabrein; upar filter), Report (din chun kar saar; 'Trades ki list'), Baat-cheet (likh kar ya 🎤 se baat), Settings, Jodna (naya VPS/account jodna). Windows par baayein Naina ka gola, daayein upar baat-cheet aur neeche report (Live accounts, Aaj ka saar, Alerts) — baaki tabs neeche ki patti se, '✕ Wapas' se band.",
-  "Baat karna: 'Naina' bol kar sawal poochho; baat chalti rahe to naam ki zaroorat nahi; Naina ke jawab ke baad kuch der (Settings → 'Naam ke bina baat kitni der': 10/20/30/60 second, pehle se 20) chup rahe to phir 'Naina' bolna hoga. 🎤 dabakar bhi seedhi baat. Naina bol rahi ho aur aap bol do to woh chup hokar sunti hai. '✋ Chup karo' (Esc) se rok sakte ho. Browser mein pehli baar page par ek click se awaaz chalu hoti hai.",
+  "Baat karna: 'Naina' bol kar sawal poochho; baat chalti rahe to naam ki zaroorat nahi; Naina ke jawab ke baad kuch der (Settings → 'Naam ke bina baat kitni der': 20 sec / 30 sec / 1 min / 2 min, pehle se 30 sec). Naina bol rahi ho to mic ke daayein chhota '■ STOP' — dabaate hi chup ho kar 'Ji, boliye' kehti hai aur bina naam sunti hai chup rahe to phir 'Naina' bolna hoga. 🎤 dabakar bhi seedhi baat. Naina bol rahi ho aur aap bol do to woh chup hokar sunti hai. '✋ Chup karo' (Esc) se rok sakte ho. Browser mein pehli baar page par ek click se awaaz chalu hoti hai.",
   "Upar ke button: 👂 = 'Naina' naam se sunna chalu / 🔇 Mute = mic band, sirf alert (F4 bhi). 🔊 Awaaz / 🔕 Meeting = alert bol kar ya sirf notification.",
   "Settings → 'Is device par alert': Awaaz + notification ya Sirf notification (meeting); alert ki awaaz chunna, raftaar, '▶ Awaaz suno'. 'Floating ki had': sab accounts ki had (minus mein, jaise -200) aur har account ka naam aur alag had. 'Kis par alert aaye': trade lagi, trade kati, error, floating had paar, MT5 band/data ruka/connection/AutoTrading, log mein khaas shabd (jaise NEW CYCLE); ek hi error kitne second mein ek baar, ek saath kitni trades = ek alert, kitne minute data na aaye to alert, log khamosh. 'Strategy ke naam': magic=naam (jaise 778101=PPLE). 'Data': kachcha data kitne din rakhna (saar aur trades hamesha rehte hain). Badalne ke baad 'Settings save karo'. 'Strategy ki jaankari': EA ki SSD/guide/.set file daalo — Naina padh kar jawab deti hai.",
   "Jodna: VPS par MT5 chalu rakho, Naina Reporter app chalao, usme apna wahi username (email) aur password daal kar Login — ghadi ke paas hara icon, kuch second mein account Live mein. Doosre phone/computer par bhi yahi username-password. Username-password jinhone aapko yeh app diya unse milta hai; password bhool jaayein to wahi naya denge.",
@@ -1471,6 +1471,7 @@ export class MonitorHub extends Agent<Env> {
     const now = Date.now();
     try {
       const r = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+        signal: AbortSignal.timeout(8000), // v62: awaaz wali baat shuru karne mein atkaav nahi
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
@@ -1641,6 +1642,7 @@ export class MonitorHub extends Agent<Env> {
     for (const model of [this.env.GEMINI_MODEL || "gemini-3.6-flash", ...TEXT_LADDER]) {
       try {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          signal: AbortSignal.timeout(25000), // v62: khabrein peeche se — phir bhi atke nahi
           method: "POST",
           headers: { "content-type": "application/json", "x-goog-api-key": gk },
           body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, maxOutputTokens: 2048, responseMimeType: "application/json" } }),
@@ -2053,6 +2055,7 @@ export class MonitorHub extends Agent<Env> {
       if (d.question !== text) history.push({ role: "user", text: d.question });
       const t0 = Date.now();
       const ans = await askAi(this.aiEnv(), system, history, this.chatTools());
+      if (this.env.NAINA_STAGE === "test") console.log(JSON.stringify({ naina: "chat_ai", ms: Date.now() - t0, model: ans.model, rounds: ans.rounds, tools: ans.tools, promptK: Math.round(system.length / 1000), note: ans.note })); // v62: sirf test log
       if (this.env.NAINA_STAGE === "test") ans.note = [ans.note, `jaanch: ${Date.now() - t0} ms, ${ans.rounds ?? "?"} chakkar${ans.tools && ans.tools.length ? " (" + ans.tools.join(", ") + ")" : ""}, hidayat ${Math.round(system.length / 1000)}k akshar`].filter(Boolean).join(" · "); // v62: sirf test — deri naapna
       if (mySeq !== this.chatSeq) { replied = true; return; } // v62: beech mein naya sawal aa gaya — purana jawab chhodo (naye ka jawab aayega)
       const ts = Date.now();

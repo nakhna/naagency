@@ -164,6 +164,7 @@
       <div id="thinking" class="muted small" hidden>Soch raha hoon…</div>
       <form id="chatForm" class="chatbar">
         <button type="button" id="micBtn" class="icon" aria-label="Bol kar poochho">🎤</button>
+        <button type="button" class="qstop inline" hidden aria-label="Naina ko chup karao">■ STOP</button>
         <textarea id="chatIn" rows="1" placeholder="Poochho…"></textarea>
         <button class="pri" id="sendBtn">Bhejo</button>
       </form>
@@ -179,7 +180,7 @@
         <div class="p ps-now" id="psNowBox"><h2 class="ph">Abhi <small id="psNowN"></small></h2><ul id="psNow" class="cl"></ul></div>
       </div>
       <div id="accChips" class="chips"></div>
-      <button type="button" id="talkBtn" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>NAINA SE BAAT KARO</button>
+      <div class="talkwrap"><button type="button" id="talkBtn" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>NAINA SE BAAT KARO</button><button type="button" class="qstop" hidden aria-label="Naina ko chup karao">■ STOP</button></div>
       <div id="accCards" class="cards"></div>
       <p id="liveEmpty" class="empty" hidden>Abhi koi account nahi juda. "Jodna" tab mein dekho ki VPS par reporter app kaise lagani hai.</p>
     </section>
@@ -234,7 +235,7 @@
           <label for="rate">Naina ke bolne ki raftaar (har device par): <b id="rateV">0.85</b></label><input type="range" id="rate" min="0.6" max="1.4" step="0.05" value="0.85">
           <p class="muted small">Naina se bol kar bhi badal sakte ho: "Naina dheere bolo" / "thoda tez bolo" / "normal bolo".</p>
           <label for="convoSec">Naam ke bina baat kitni der (Naina ke jawab ke baad)</label>
-          <select id="convoSec"><option value="10">10 second</option><option value="20" selected>20 second</option><option value="30">30 second</option><option value="60">60 second</option></select>
+          <select id="convoSec"><option value="20">20 second</option><option value="30" selected>30 second</option><option value="60">1 minute</option><option value="120">2 minute</option></select>
           <p class="muted small">Itni der chup rahe to phir "Naina" bolna hoga. Zyada rakhne par aas-paas ki baat bhi sun sakti hai.</p>
           <button id="testVoice">▶ Awaaz suno</button>
           <p id="noHindi" class="warn" hidden>Is computer par Hindi mein ladki ki awaaz nahi mili. Edge browser mein kholo (usme "Swara" awaaz hoti hai), ya Windows Settings → Time &amp; Language → Speech → Hindi add karo.</p>
@@ -332,13 +333,13 @@
     <span class="f-os">NAINA OS <b id="footVer">v31</b></span>
     <span id="footMkt"></span>
     <span id="footRep"></span>
-    <button type="button" id="talkFoot" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>NAINA SE BAAT KARO</button>
+    <div class="talkwrap"><button type="button" id="talkFoot" class="talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v4"/></svg>NAINA SE BAAT KARO</button><button type="button" class="qstop" hidden aria-label="Naina ko chup karao">■ STOP</button></div>
     <span id="footAlert"></span>
     <span>[Esc] Chup · [F4] Mute</span>
   </div>
 </div>
 <div id="toast" class="toast" hidden></div>
 <script src="/voicepath.js?v=1"></script>
-<script src="/app.js?v=59"></script>
+<script src="/app.js?v=60"></script>
 </body>
 </html>

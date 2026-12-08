@@ -357,7 +357,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   .core{padding:12px 10px 10px}
   .core .core-st{margin-top:6px;font-size:13px}
   .core .wave{height:26px;margin-top:4px}
-  #tab-live .talk{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom));z-index:3;width:100%;margin:6px 0 12px}
+  #tab-live .talkwrap{position:sticky;bottom:calc(68px + env(safe-area-inset-bottom));z-index:3;margin:6px 0 12px}
+  #tab-live .talk{width:100%}
   .tabs{grid-template-columns:repeat(6,minmax(0,1fr))}
   .tabs button{font-size:10px;gap:2px;padding:6px 2px}
 }
@@ -402,10 +403,11 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
   .vstates li::before{content:"";width:13px;height:13px;border-radius:50%;border:2px solid var(--line2)}
   .vstates li.on{color:var(--green)}.vstates li.on::before{border-color:var(--green);box-shadow:0 0 8px var(--green)}
   .sysrow{display:none}
-  .psum,#tab-live .talk{display:none!important}
+  .psum,#tab-live .talk,#tab-live .talkwrap{display:none!important}
   .foot{align-items:center;gap:20px;padding:8px 14px 10px;flex-wrap:wrap;font-size:12px}
   .foot .f-os{color:var(--cy2);letter-spacing:.14em}.foot .f-os b{color:var(--soft);font-weight:400}
-  .foot .talk{flex:1 1 320px;max-width:520px;margin:0 auto}
+  .foot .talkwrap{flex:1 1 320px;max-width:520px;margin:0 auto}
+  .foot .talk{width:100%}
   .foot .on{color:var(--green)}.foot .off{color:#ff8da0}
 }
 @media (min-width:1700px){
@@ -421,3 +423,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .terms-body h1{font-size:18px;margin:0 0 4px}.terms-body h2{font-size:16px;margin:16px 0 4px;color:#7dd3fc}.terms-body ul{padding-left:20px}
 .terms-chk{display:flex;gap:8px;align-items:center}.terms-chk input{width:auto;min-height:0}
 .terms-btns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+
+/* v62: Naina bol rahi ho to mic ke daayein chhota STOP — dabaate hi chup + "Ji, boliye" */
+.talkwrap{position:relative;display:block}
+.talkwrap .qstop{position:absolute;right:10px;top:50%;transform:translateY(-50%)}
+.qstop{z-index:4;padding:6px 12px;border-radius:14px;border:1px solid #f87171;background:rgba(248,113,113,.15);color:#fecaca;font:700 11px var(--head);letter-spacing:.12em;cursor:pointer}
+.qstop:hover{background:rgba(248,113,113,.3)}
+.qstop.inline{align-self:center;margin-left:-4px}

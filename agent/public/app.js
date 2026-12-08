@@ -527,7 +527,7 @@ function stopSpeaking() {
 const GEM_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
 const LIVE = { s: null, failUntil: 0, draft: null, timer: null, raf: 0, lastOpen: 0 };
 // v62: kitni der bina naam ke baat khuli rahe — client ki setting (pehle se 20 sec; pehle 10 tha, chhota padta tha)
-function convoMs() { const v = Number(S.settings && S.settings.convoSec); return (Number.isFinite(v) && v >= 5 ? v : 20) * 1000; }
+function convoMs() { const v = Number(S.settings && S.settings.convoSec); return (Number.isFinite(v) && v >= 5 ? v : 30) * 1000; }
 // v61: awaaz ka raasta sirf ek jagah tay hota hai (voicepath.js) — Auto voice / Gemini band / had khatam / purana APK = saadha raasta
 function voiceCtx() {
   return { voiceFeat: F("n_voice"), autovoice: Fon("n_autovoice"), gemini: !!(S.ai && S.ai.gemini), voiceMode: S.mode === "voice", now: Date.now(),
@@ -2364,6 +2364,9 @@ function hudUpdate() {
   $("core").className = "core st-" + st;
   $("coreSt").textContent = label;
   $("coreSub").textContent = sub;
+  // v62: Naina bol rahi ho tabhi mic ke paas STOP dikhe
+  const talking = !!(HUD.speaking || LS.speaking || (LIVE.s && LIVE.s.speaking)) && F("n_voice");
+  for (const b of document.querySelectorAll(".qstop")) b.hidden = !talking;
   const mt = $("micToggle");
   mt.innerHTML = LS.on ? "🎙 MIC CHALU<kbd>F4</kbd>" : "🔇 MIC MUTE<kbd>F4</kbd>";
   mt.classList.toggle("off", !LS.on);
@@ -2541,6 +2544,17 @@ function moodUpdate() {
 setInterval(() => { if (!document.hidden) moodUpdate(); }, 1000);
 function ccTab(t) { S.tab = t; applyTabs(); if (t === "report") requestReport(); }
 for (const id of ["talkBig", "talkBtn", "talkFoot", "qaTalk"]) $(id).onclick = () => $("micBtn").click();
+// v62: STOP — Naina turant chup, "Ji, boliye", aur bina naam ke sunna shuru
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".qstop")) return;
+  e.preventDefault(); e.stopPropagation();
+  newQuestion();
+  for (const b of document.querySelectorAll(".qstop")) b.hidden = true;
+  setTimeout(() => {
+    speak("Ji, boliye", "hi-IN", true);
+    if (!liveConvo() && !LS.convo) $("micBtn").click(); // baat shuru — ab naam bolne ki zaroorat nahi
+  }, 150);
+});
 $("qaRep").onclick = () => ccTab("report");
 $("qaCyc").onclick = () => { ccTab("report"); setTimeout(() => $("repCycles").click(), 30); };
 $("qaBrk").onclick = () => { ccTab("report"); setTimeout(() => $("repBroker").click(), 30); };

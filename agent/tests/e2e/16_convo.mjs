@@ -10,9 +10,9 @@ const c = await post("/api/admin", { op: "create", name: "CV", email: "cvv@test.
 const l = await post("/api/login", { email: "cvv@test.com", password: c.password, kind: "app" });
 const ws = new WebSocket(`${W}/ws?token=${l.token}`); const am = []; ws.onmessage = (e) => am.push(JSON.parse(e.data)); await new Promise((r) => (ws.onopen = r)); await sleep(800);
 const snap = am.find((m) => m.t === "snapshot");
-ok(snap && snap.settings.convoSec === 20, "pehle se 20 second (pehle 10 tha)");
+ok(snap && snap.settings.convoSec === 30, "pehle se 30 second (pehle 10 tha)");
 const setS = async (v) => { const n = am.length; ws.send(JSON.stringify({ t: "set_settings", settings: { convoSec: v } })); await sleep(400); const m = am.slice(n).find((x) => x.t === "settings"); return m && m.settings.convoSec; };
 ok((await setS(30)) === 30, "30 second chuna to 30");
 ok((await setS(500)) === 120 && (await setS(1)) === 5, "had: 5 se 120 second");
-ok((await setS("galat")) === 20, "galat value -> pehle jaisa 20");
+ok((await setS("galat")) === 30, "galat value -> pehle jaisa 30");
 ws.close(); console.log(process.exitCode ? "\nKUCH FAIL" : "\nSAB PASS"); process.exit();
