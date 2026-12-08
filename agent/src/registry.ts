@@ -74,8 +74,13 @@ const EMAIL_RE = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 const PASS_ABC = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"; // 0/O, 1/l/I jaise uljhan wale akshar nahi
 const ADMIN_DAYS = 30; // admin ka login kitne din yaad rahe
 
+/** v62: hub ka DO naam + jagah — sirf TEST Naina mein naya DO Europe mein (Gemini wahan chalta hai). Live: bilkul pehle jaisa */
+export function hubPath(env: { NAINA_STAGE?: string }, hub: string): string { return env.NAINA_STAGE === "test" ? "eu-" + hub : hub; }
+export function hubOpts(env: { NAINA_STAGE?: string }): { locationHint: "weur" } | undefined { return env.NAINA_STAGE === "test" ? { locationHint: "weur" } : undefined; }
+
 interface RegEnv {
   MonitorHub: DurableObjectNamespace;
+  NAINA_STAGE?: string;
   RESEND_API_KEY?: string; // admin ka password bhoolne par OTP email (Resend) — Cloudflare mein secret
   RESEND_API_URL?: string; // sirf jaanch ke liye (khaali = asli Resend)
 }
@@ -400,8 +405,8 @@ export class Registry extends DurableObject<RegEnv> {
     let hidden = 0;
     await Promise.all([...jobs].map(async ([hub, j]) => {
       try {
-        const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/qa-hide`, {
-          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(j) }), this.env as unknown as Record<string, unknown>);
+        const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hubPath(this.env, hub))}/qa-hide`, {
+          method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(j) }), this.env as unknown as Record<string, unknown>, hubOpts(this.env));
         if (r && r.ok) hidden += j.all ? 1 : j.ids.length;
       } catch { /* */ }
     }));
@@ -413,8 +418,8 @@ export class Registry extends DurableObject<RegEnv> {
     const pick = clientId ? all.filter((c) => c.id === clientId) : all;
     const res = await Promise.all(pick.map(async (c) => {
       try {
-        const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(String(c.hub))}/qa`, { method: "POST" }),
-          this.env as unknown as Record<string, unknown>);
+        const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hubPath(this.env, String(c.hub)))}/qa`, { method: "POST" }),
+          this.env as unknown as Record<string, unknown>, hubOpts(this.env));
         if (!r || !r.ok) return null;
         const j = (await r.json()) as { items: QaItem[]; total: number; secret: number };
         return { client: String(c.name), clientId: String(c.id), ...j };
@@ -452,8 +457,8 @@ export class Registry extends DurableObject<RegEnv> {
   /** Hub par asli data hai? (naya / galat code khaali hota hai) */
   private async hubHasData(hub: string): Promise<boolean> {
     try {
-      const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/owner-check`, { method: "POST" }),
-        this.env as unknown as Record<string, unknown>);
+      const r = await routeAgentRequest(new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hubPath(this.env, hub))}/owner-check`, { method: "POST" }),
+        this.env as unknown as Record<string, unknown>, hubOpts(this.env));
       if (!r || !r.ok) return false;
       return !!((await r.json()) as { has?: boolean }).has;
     } catch { return false; }
@@ -462,10 +467,10 @@ export class Registry extends DurableObject<RegEnv> {
   /** Client ke hub ko naye tick / band-chalu ki khabar (khule apps turant badal jaate hain) */
   private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string; gkey?: string }) {
     try {
-      const req = new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hub)}/plan`, {
+      const req = new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hubPath(this.env, hub))}/plan`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan),
       });
-      await routeAgentRequest(req, this.env as unknown as Record<string, unknown>);
+      await routeAgentRequest(req, this.env as unknown as Record<string, unknown>, hubOpts(this.env));
     } catch { /* agli baar judne par header se mil jaayega */ }
   }
 }

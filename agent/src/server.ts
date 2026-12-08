@@ -11,7 +11,7 @@ import { Agent, routeAgentRequest, type Connection, type ConnectionContext, type
 import { askAi, type ToolSpec, type ChatTurn } from "./ai";
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
-import { Registry, FEATURES, fullFeatures } from "./registry";
+import { Registry, FEATURES, fullFeatures, hubPath, hubOpts } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
 import { parseRange } from "./dates";
@@ -446,6 +446,12 @@ export class MonitorHub extends Agent<Env> {
   }
   // ---------- Admin ke tick (features) — is hub (client) ke liye ----------
   private planCache: { features: Record<string, boolean>; active: boolean; name: string; gkey: string } | null = null;
+  /** v62 (sirf test): DO kis Cloudflare data-center mein hai */
+  private coloCache = "";
+  private async coloCheck() {
+    if (this.env.NAINA_STAGE !== "test" || this.coloCache) return;
+    try { const t = await (await fetch("https://www.cloudflare.com/cdn-cgi/trace")).text(); this.coloCache = (t.match(/colo=(\w+)/) || [])[1] || "?"; } catch { this.coloCache = "?"; }
+  }
   /** v61: kaunsa roop (Naina / Jarvis / Dukaan) */
   private skin(): Skin { return getSkin(this.env.NAINA_SKIN); }
   private plan() {
@@ -1190,6 +1196,7 @@ export class MonitorHub extends Agent<Env> {
       for (const job of this.testerQ()) this.send(c, { t: "tester_job", job }); // v57: baaki pakki jaanch
       return;
     }
+    if (this.env.NAINA_STAGE === "test") await this.coloCheck(); // v62: sirf test
     this.sendSnapshot(c);
     this.toReporters({ t: "send_now" }); // app khuli: Reporter turant taaza data bheje, phir har 5 min
     this.toReporters({ t: "mode", live: true });
@@ -1214,6 +1221,7 @@ export class MonitorHub extends Agent<Env> {
     const f = (k: string) => this.feat(k);
     this.send(c, {
       t: "snapshot", stage: this.env.NAINA_STAGE || "", // v60: "test" = test Naina
+      ...(this.env.NAINA_STAGE === "test" ? { colo: this.coloCache } : {}), // v62: sirf test — Naina ka dimaag kis data-center mein (Gemini jaanch)
       skin: (() => { const k = this.skin(); return { key: k.key, name: k.name, nameHi: k.nameHi, wake: k.wake, greeting: k.greeting }; })(), // v61: roop
       version: VERSION,
       features: this.plan().features, // admin ke tick — app sirf yahi dikhata hai
@@ -3927,10 +3935,11 @@ function toHub(env: Env, request: Request, hub: string, suffix: string, extra: R
   const url = new URL(request.url);
   const headers = new Headers(request.headers);
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
-  const fwd = new Request(new URL(`/agents/monitor-hub/${encodeURIComponent(hub)}${suffix}`, url.origin), {
+  // v62: sirf TEST Naina — naya DO Europe mein (Gemini wahan chalta hai; pehla DO aisi jagah bana jahan Gemini "location not supported" kehta tha). Live par koi badlaav nahi.
+  const fwd = new Request(new URL(`/agents/monitor-hub/${encodeURIComponent(hubPath(env, hub))}${suffix}`, url.origin), {
     method: request.method, headers, body: request.method === "GET" || request.method === "HEAD" ? undefined : request.body,
   });
-  return routeAgentRequest(fwd, env);
+  return routeAgentRequest(fwd, env, hubOpts(env));
 }
 
 export default {

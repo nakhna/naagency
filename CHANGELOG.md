@@ -13,6 +13,7 @@
 - **"Ek pal, dekh rahi hoon…":** jo sawal Gemini ko jaata hai aur 1.2 sec mein jawab na aaye, us par turant ye line (awaaz mode mein boli jaati hai). Turant wale jawab par nahi. Seedhi Live baat mein Gemini khud bolta hai
 - Nayi jaanch: unit eacard (21), e2e 15_eacard (16)
 - App asset v58
+- **Sudhaar (sirf TEST Naina):** test Naina mein Gemini "User location is not supported" de raha tha (Naina ka dimaag/DO aisi jagah bana jahan Gemini band hai; Workers AI se jawab aa raha tha). Test mein hub ka DO ab naye naam (`eu-…`) se Europe mein banta hai (Cloudflare location hint); Registry bhi wahi naam use karta hai. Live par koi badlaav nahi. Test snapshot mein DO ka data-center (colo) bhi
 
 ## Version 61 — 2026-12-08 (Plan ke kadam 2–6 ek saath) + Reporter v34
 - **2. Data khud aaye (Reporter v34):** app khuli ho aur floating had se zyada hile (balance ka 0.25% ya $2) to 15 sec mein taaza data — 5 min ka intezaar nahi. Trade/khatra pehle ki tarah turant. Baari aaye aur MT5 mein kuch na badla ho to poora data nahi, sirf chhota "sab waisa hi" sandesh — server use database mein likhe bina data ko taaza maanta hai (Cloudflare likhna bacha)
