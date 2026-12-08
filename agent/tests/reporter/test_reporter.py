@@ -216,7 +216,16 @@ def t_events():
     old = os.path.join(nd, "ev_20200101_1.jsonl"); open(old, "w").write(ev(9, "purani") + "\n"); os.utime(old, (time.time() - 5 * 86400,) * 2)
     out, _ = R.collect_events(d); ok(all(e["text"] != "purani" for e in out), "2 din se purani file nahi padhi")
 
-for fn in (t_prune, t_history, t_csv, t_tester, t_mirror, t_push, t_events):
+# --- 8. Version file (Windows EXE banane wali) sahi roop mein aur VERSION se mel
+def t_versionfile():
+    vf = os.path.abspath(os.path.join(HERE, "..", "..", "..", "reporter", "version.txt"))
+    txt = open(vf, encoding="utf-8").read()
+    ok(txt.lstrip().split("\n", 1)[-1].lstrip().startswith("VSVersionInfo(") or "VSVersionInfo(" in txt, "version.txt PyInstaller ka VSVersionInfo hai (sirf number nahi)")
+    ok(f"filevers=({nr.VERSION}, 0, 0, 0)" in txt and f"'{nr.VERSION}.0.0.0'" in txt, f"version.txt mein wahi version ({nr.VERSION}) jo code mein")
+    wf = open(os.path.abspath(os.path.join(HERE, "..", "..", "..", ".github", "workflows", "build.yml")), encoding="utf-8").read()
+    ok(f"Naina_Reporter_v{nr.VERSION}.zip" in wf, "build.yml mein zip ka naam naye version ka")
+
+for fn in (t_prune, t_history, t_csv, t_tester, t_mirror, t_push, t_events, t_versionfile):
     try:
         fn()
     except Exception as e:

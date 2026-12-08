@@ -11,6 +11,7 @@
 - **6. Ek engine, kai roop:** naya `src/skins.ts` — Naina / Jarvis / Dukaan Sahayak. Worker setting `NAINA_SKIN` (khaali = Naina, live par kuch nahi badla). Roop badalta hai naam, awaaz, jagane ka shabd (Windows/browser), swagat, pehchaan; aam roop (Jarvis/Dukaan) mein trading ke screens/alerts/tools band. Phone APK abhi "Naina" hi sunta hai. Dukaan ke bikri/stock tools abhi nahi bane
 - Nayi jaanch: Reporter (+18), unit voicepath (19), unit skins (14), e2e 11_push, 12_events, 13_core5, 14_skin_jarvis
 - App asset v57
+- Sudhaar (isi version mein): `reporter/version.txt` Windows EXE ki version-jaankari file hai — galti se sirf "34" likh diya tha, EXE nahi bana. Wapas sahi roop mein (34.0.0.0); build.yml mein zip ka naam v34. Nayi jaanch jo ye galti aage pakdegi
 
 ## Version 60 — 2026-12-08 (Suraksha ka jaal: jaanch + test Naina + sirf jaanchi hui cheez live) + Reporter v33
 - **Saari jaanch repo mein** (`agent/tests/`): code ki banawat, chhote test (parser 33, setting doctor 7), Reporter (32, nakli MT5 se), 10 bade test asli local server par (alerts, der se trade, settings, account hatana, admin sawal, kahani/doctor/news/Tester, CSV diary, taaza data, raftaar) — lagbhag 190 jaanch. Chalao: `bash agent/tests/run.sh`
