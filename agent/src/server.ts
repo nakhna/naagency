@@ -28,7 +28,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 63;
+const VERSION = 64;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
@@ -366,9 +366,13 @@ export class MonitorHub extends Agent<Env> {
     this.sql`CREATE INDEX IF NOT EXISTS trades_ts ON trades(ts)`;
     this.sql`CREATE INDEX IF NOT EXISTS trades_pos ON trades(account, position_id)`;
     this.sql`CREATE INDEX IF NOT EXISTS trades_ems ON trades(account, magic, symbol, ts)`;
+    this.sql`CREATE INDEX IF NOT EXISTS trades_acc_day ON trades(account, day, ts)`; // v64: ek account ki ek din ki trades (Aaj ka saar) — poori 7 din ki nahi
     this.sql`CREATE TABLE IF NOT EXISTS floats (account TEXT, ts INTEGER, day TEXT, floating REAL, equity REAL, balance REAL)`;
-    this.sql`CREATE INDEX IF NOT EXISTS floats_day ON floats(day)`;
-    this.sql`CREATE INDEX IF NOT EXISTS floats_acc_ts ON floats(account, ts)`; // cycle ka drawdown jaldi nikalne ke liye
+    // v64: floats ka ek hi index (account, din, samay) — "Aaj ka saar" sirf us account ke aaj ke floats padhe (pehle poore 7 din padhta tha).
+    // Purane do index hataye taaki har nayi float line par likhna (rows written) utna hi rahe. Din ki safai (din mein ek baar) bina index ke.
+    this.sql`CREATE INDEX IF NOT EXISTS floats_ad_ts ON floats(account, day, ts)`;
+    this.sql`DROP INDEX IF EXISTS floats_acc_ts`;
+    this.sql`DROP INDEX IF EXISTS floats_day`;
     this.sql`CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, account TEXT, ts INTEGER, day TEXT, src TEXT, line TEXT)`;
     this.sql`CREATE INDEX IF NOT EXISTS logs_day ON logs(day)`;
     this.sql`CREATE TABLE IF NOT EXISTS alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, day TEXT, account TEXT, kind TEXT, akey TEXT, text TEXT, detail TEXT)`;
@@ -542,6 +546,7 @@ export class MonitorHub extends Agent<Env> {
     if (fk && !this.feat(fk)) return { id: 0, ts, account, kind, text, detail };
     const day = this.dayOf(ts);
     this.sql`INSERT INTO alerts (ts, day, account, kind, akey, text, detail) VALUES (${ts}, ${day}, ${account}, ${kind}, ${akey}, ${text}, ${detail})`;
+    this.sumTouch(account); // v64
     const id = this.sql<{ id: number }>`SELECT last_insert_rowid() AS id`[0].id;
     const a: Alert = { id, ts, account, kind, text, detail };
     this.all({ t: "alert", alert: a, quiet: !this.feat("a_voice") }); // quiet = sirf notification, bolna nahi
@@ -553,6 +558,7 @@ export class MonitorHub extends Agent<Env> {
     this.sql`DELETE FROM accounts WHERE id = ${id}`;
     this.accMem.delete(id); this.accSaved.delete(id); this.fWin.delete(id); this.vocCache = null;
     this.cycCache = null; this.cycBase = null; // EA ki nigrani se bhi bahar
+    this.cycBaseDrop(); this.sumReset(); // v64
     this.all({ t: "account_removed", id });
   }
   // v51: account ki live halat har 10 sec MEMORY mein; database mein 5 min mein ek baar (ya badi badli par) — likhna kam
@@ -812,6 +818,7 @@ export class MonitorHub extends Agent<Env> {
       if (live && fm && typeof fm.float_min === "number") { // Reporter 29: pichhle bhejne se ab tak ka SABSE KAM floating (Reporter ne har 2 sec dekha)
         const ft = Math.min(now, Math.floor(Number(fm.float_min_ts) || now));
         this.sql`INSERT INTO floats (account, ts, day, floating, equity, balance) VALUES (${id}, ${ft}, ${this.dayOf(ft, s)}, ${fm.float_min}, ${live.equity}, ${live.balance})`;
+        this.fStatAdd(id, this.dayOf(ft, s), ft, Number(fm.float_min), Number(live.equity), Number(live.balance)); // v64
       } else if (live) this.floatTick(id, live, now, newDeals > 0, s);
       if (t.logs?.length) this.handleLogs(id, t.logs, s);
       // Reporter 29: log khamosh (Reporter ne computer par dekha) — purana minute wala tareeqa iske liye nahi chalta
@@ -905,6 +912,7 @@ export class MonitorHub extends Agent<Env> {
     let w = this.fWin.get(id);
     if (w && (flushNow || now - w.start >= 1800)) {
       this.sql`INSERT INTO floats (account, ts, day, floating, equity, balance) VALUES (${id}, ${w.minTs}, ${this.dayOf(w.minTs, s)}, ${w.min}, ${w.eq}, ${w.bal})`;
+      this.fStatAdd(id, this.dayOf(w.minTs, s), w.minTs, Number(w.min), Number(w.eq), Number(w.bal)); // v64
       w = undefined;
     }
     const f = Number(live.profit) || 0;
@@ -930,12 +938,14 @@ export class MonitorHub extends Agent<Env> {
         VALUES (${id}, ${d.ticket}, ${d.time}, ${this.dayOf(d.time, s)}, ${d.symbol}, ${side}, ${entry}, ${d.volume}, ${d.price},
           ${d.profit}, ${d.swap}, ${d.commission}, ${d.magic}, ${d.comment || ""}, ${d.position_id}, ${Number(d.req_price) || 0}, ${d.order_type ?? -1})`;
       this.dealsDirty = true;
+      this.sumTouch(id); // v64
       const dday = this.dayOf(d.time, s);
       if (dday < this.dayOf(Math.floor(Date.now() / 1000), s)) lateDays.add(dday); // pichhle din ki der se aayi trade -> us din ka saar dobara
       if (entry === "in") opens.push(d);
       else closes.push(d);
     }
     if (lateDays.size) {
+      this.cycBase = null; this.cycBaseDrop(); // v64: purane din ki trade aayi — cycles ka aadhar dobara banao
       let redo: string[] = []; try { redo = JSON.parse(this.kvGet("sum_redo") || "[]"); } catch { /* */ }
       this.kvSet("sum_redo", JSON.stringify([...new Set([...redo, ...lateDays])].slice(-20)));
     }
@@ -1006,7 +1016,7 @@ export class MonitorHub extends Agent<Env> {
       const err = detectError(l.line);
       const kw = s.logKeywords.length ? s.logKeywords.find((k) => k && l.line.toUpperCase().includes(k.toUpperCase())) : undefined;
       // v51: sirf kaam ki lines jama (error / khaas shabd) — baaki log MT5 mein hai hi
-      if (err || kw) this.sql`INSERT INTO logs (account, ts, day, src, line) VALUES (${id}, ${ts}, ${this.dayOf(ts, s)}, ${l.src}, ${l.line})`;
+      if (err || kw) { this.sql`INSERT INTO logs (account, ts, day, src, line) VALUES (${id}, ${ts}, ${this.dayOf(ts, s)}, ${l.src}, ${l.line})`; this.sumTouch(id); } // v64
       if (err) this.errorAlert(id, name, err.key, err.meaning, l.line, s);
       if (kw && s.alertKeyword) this.addAlert(id, "keyword", kw, `${name}: log shows "${kw}"`, l.line.slice(0, 300));
     }
@@ -1088,7 +1098,7 @@ export class MonitorHub extends Agent<Env> {
     this.kvSet("sum_redo", "[]");
     if (last !== today) {
       try { this.hdealsDaily(this.dayStart(today)); } catch { /* */ } // v56: trades mitne se pehle EA jaanch ke liye chhota roop
-      this.cleanup(today, s); this.kvSet("sum_day", today);
+      this.cleanup(today, s); this.kvSet("sum_day", today); this.sumReset(); // v64
     }
   }
 
@@ -1117,15 +1127,85 @@ export class MonitorHub extends Agent<Env> {
     this.sql`DELETE FROM econ_moves WHERE ts < ${nowS - 400 * 86400}`;
   }
 
+  // v64: "Aaj ka saar" (Windows app har 30 sec maangti hai) — har baar database poora na padhe.
+  // Trades/alerts/logs wala hissa tab tak yaad jab tak us account mein nayi trade/alert/log line na aaye (ya settings/din na badle).
+  // Floats ka hissa (pehli/aakhri line, sabse kam floating) memory mein — har nayi float line par wahin jud jaata hai. Nateeja bilkul pehle jaisa.
+  private sumVer = new Map<string, number>(); // account -> badlaav ginti
+  private sumEpoch = 0;                         // sab accounts ke liye (settings badli, safai)
+  private sumCache = new Map<string, { ver: string; base: ReturnType<MonitorHub["summaryBase"]> }>();
+  private fStat = new Map<string, { n: number; firstTs: number; firstBal: number; lastTs: number; lastBal: number; lastEq: number; min: number; minTs: number }>();
+  private sumTouch(id: string) { this.sumVer.set(id, (this.sumVer.get(id) || 0) + 1); }
+  private sumReset() { this.sumEpoch++; this.sumCache.clear(); this.fStat.clear(); }
+  /** v64: nayi float line — memory wala hisaab (agar us din ka bana hai) usi tarah badlo jaise database se padhne par banta */
+  private fStatAdd(id: string, day: string, ts: number, floating: number, equity: number, balance: number) {
+    const st = this.fStat.get(id + "|" + day);
+    if (!st) return; // abhi bana hi nahi — pehli zaroorat par database se banega (is line ke saath)
+    st.n++;
+    if (ts < st.firstTs) { st.firstTs = ts; st.firstBal = balance; }
+    if (ts >= st.lastTs) { st.lastTs = ts; st.lastBal = balance; st.lastEq = equity; }
+    if (floating < st.min || (floating === st.min && ts < st.minTs)) { st.min = floating; st.minTs = ts; }
+  }
+  private floatStat(id: string, day: string) {
+    const k = id + "|" + day;
+    let st = this.fStat.get(k);
+    if (!st) {
+      st = { n: 0, firstTs: 0, firstBal: 0, lastTs: 0, lastBal: 0, lastEq: 0, min: Infinity, minTs: 0 };
+      for (const x of this.sql<Row>`SELECT ts, floating, equity, balance FROM floats WHERE account = ${id} AND day = ${day} ORDER BY ts`) {
+        const ts = Number(x.ts), fl = Number(x.floating);
+        if (!st.n) { st.firstTs = ts; st.firstBal = Number(x.balance); }
+        st.n++; st.lastTs = ts; st.lastBal = Number(x.balance); st.lastEq = Number(x.equity);
+        if (fl < st.min) { st.min = fl; st.minTs = ts; }
+      }
+      const today = this.dayOf(Math.floor(Date.now() / 1000), this.settings());
+      if (day === today) { for (const kk of this.fStat.keys()) if (!kk.endsWith("|" + today)) this.fStat.delete(kk); this.fStat.set(k, st); } // sirf aaj ka yaad rakho
+    }
+    return st;
+  }
+
   /** Ek din, ek account ka saar */
   private buildSummary(id: string, day: string) {
+    const today = this.dayOf(Math.floor(Date.now() / 1000), this.settings());
+    const ver = `${this.sumEpoch}|${this.sumVer.get(id) || 0}`;
+    const key = id + "|" + day;
+    let c = day === today ? this.sumCache.get(key) : undefined;
+    if (!c || c.ver !== ver) {
+      c = { ver, base: this.summaryBase(id, day) };
+      if (day === today) { for (const kk of this.sumCache.keys()) if (!kk.endsWith("|" + today)) this.sumCache.delete(kk); this.sumCache.set(key, c); }
+    }
+    const f = this.floatStat(id, day);
+    const b = c.base;
+    let maxFloat = 0, maxFloatTs = 0;
+    if (f.n && f.min < 0) { maxFloat = f.min; maxFloatTs = f.minTs; }
+    return {
+      hasData: b.tradeCount > 0 || f.n > 0 || b.logLines > 0,
+      day,
+      account: id,
+      opens: b.opens,
+      opensBuy: b.opensBuy,
+      opensSell: b.opensSell,
+      closes: b.closes,
+      realized: b.realized,
+      maxLot: b.maxLot,
+      maxFloat: round2(maxFloat),
+      maxFloatTs,
+      balanceStart: f.n ? f.firstBal : null,
+      balanceEnd: f.n ? f.lastBal : null,
+      equityEnd: f.n ? f.lastEq : null,
+      errorCounts: { ...b.errorCounts },
+      keywordHits: b.keywordHits, // jaise PPLE ke "NEW CYCLE" ki ginti
+      alertCounts: b.alertCounts.map((x) => ({ ...x })),
+      byStrategy: JSON.parse(JSON.stringify(b.byStrategy)) as typeof b.byStrategy,
+      bySymbol: JSON.parse(JSON.stringify(b.bySymbol)) as typeof b.bySymbol, wins: b.wins, losses: b.losses,
+      logLines: b.logLines,
+    };
+  }
+
+  /** v64: saar ka woh hissa jo trades/alerts/logs se banta hai (pehle buildSummary ke andar tha — hisaab bilkul wahi) */
+  private summaryBase(id: string, day: string) {
     const t = this.sql<Row>`SELECT * FROM trades WHERE account = ${id} AND day = ${day} ORDER BY ts`;
     const opens = t.filter((x) => x.entry === "in");
     const closes = t.filter((x) => x.entry !== "in");
     const realized = closes.reduce((a, x) => a + Number(x.profit) + Number(x.swap) + Number(x.commission), 0);
-    const f = this.sql<Row>`SELECT ts, floating, equity, balance FROM floats WHERE account = ${id} AND day = ${day} ORDER BY ts`;
-    let maxFloat = 0, maxFloatTs = 0;
-    for (const x of f) if (Number(x.floating) < maxFloat) { maxFloat = Number(x.floating); maxFloatTs = Number(x.ts); }
     const al = this.sql<Row>`SELECT kind, akey, COUNT(*) AS n FROM alerts WHERE account = ${id} AND day = ${day} GROUP BY kind, akey`;
     const errLines = this.sql<Row>`SELECT line FROM logs WHERE account = ${id} AND day = ${day}`;
     const errorCounts: Record<string, number> = {};
@@ -1161,22 +1241,15 @@ export class MonitorHub extends Agent<Env> {
     for (const b of Object.values(bySymbol)) { b.realized = round2(b.realized); b.bestWin = round2(b.bestWin); b.worstLoss = round2(b.worstLoss); b.lots = round2(b.lots); }
     const lots = opens.map((x) => Number(x.volume));
     return {
-      hasData: t.length > 0 || f.length > 0 || errLines.length > 0,
-      day,
-      account: id,
+      tradeCount: t.length,
       opens: opens.length,
       opensBuy: opens.filter((x) => x.side === "Buy").length,
       opensSell: opens.filter((x) => x.side === "Sell").length,
       closes: closes.length,
       realized: round2(realized),
       maxLot: lots.length ? Math.max(...lots) : 0,
-      maxFloat: round2(maxFloat),
-      maxFloatTs,
-      balanceStart: f.length ? Number(f[0].balance) : null,
-      balanceEnd: f.length ? Number(f[f.length - 1].balance) : null,
-      equityEnd: f.length ? Number(f[f.length - 1].equity) : null,
       errorCounts,
-      keywordHits, // jaise PPLE ke "NEW CYCLE" ki ginti
+      keywordHits,
       alertCounts: al.map((x) => ({ kind: x.kind, key: x.akey, n: x.n })),
       byStrategy: byMagic,
       bySymbol, wins, losses,
@@ -1321,7 +1394,7 @@ export class MonitorHub extends Agent<Env> {
       case "set_settings": {
         const cur = this.settings();
         const next = sanitizeSettings({ ...cur, ...(m.settings as Partial<Settings>) });
-        this.kvSet("settings", JSON.stringify(next));
+        this.kvSet("settings", JSON.stringify(next)); this.sumReset(); // v64: magic naam / keyword badle to saar dobara
         this.all({ t: "settings", settings: next });
         this.toReporters({ t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() }); // v51: nayi hadein Reporter ko
         break;
@@ -2403,7 +2476,8 @@ export class MonitorHub extends Agent<Env> {
     const limit = Math.max(1, Math.min(300, Number(a.limit) || 40));
     const shown = cs.slice(-limit);
     for (const c of shown) {
-      const r = this.ctx.storage.sql.exec(`SELECT MIN(floating) AS m FROM floats WHERE account = ? AND ts BETWEEN ? AND ?`, c.account, c.start, c.end ?? now).toArray()[0];
+      const r = this.ctx.storage.sql.exec(`SELECT MIN(floating) AS m FROM floats WHERE account = ? AND day BETWEEN ? AND ? AND ts BETWEEN ? AND ?`, // v64: din ka daayra = index se sirf un dino ki lines
+        c.account, this.dayOf(c.start - 86400, s), this.dayOf((c.end ?? now) + 86400, s), c.start, c.end ?? now).toArray()[0];
       c.maxDrawdown = r && r.m !== null && r.m !== undefined ? Math.round(Number(r.m) * 100) / 100 : null;
     }
     const multiEa = new Set(cs.map((c) => c.account + "|" + c.magic)).size > new Set(cs.map((c) => c.account)).size;
@@ -2537,7 +2611,7 @@ export class MonitorHub extends Agent<Env> {
     const nm = (k: string) => SETTING_DEFS.find((d) => d.key === k);
     const save = (patch: Partial<Settings>) => {
       const next = sanitizeSettings({ ...cur, ...patch } as Settings);
-      this.kvSet("settings", JSON.stringify(next));
+      this.kvSet("settings", JSON.stringify(next)); this.sumReset(); // v64
       this.all({ t: "settings", settings: next });
       this.toReporters({ t: "cfg", live: this.appCount() > 0, cfg: this.reporterCfg() });
       return next;
@@ -2739,6 +2813,7 @@ export class MonitorHub extends Agent<Env> {
     const s = this.settings();
     const today = this.dayOf(now, s);
     const keyOf = (d: { account: string; magic: number; symbol: string }) => `${d.account}|${d.magic}|${d.symbol}`;
+    if (!this.cycBase || this.cycBase.day !== today) this.cycBase = this.cycBaseLoad(today, s); // v64: so kar jaagne par bhi aaj ka bana hua aadhar wapas
     if (!this.cycBase || this.cycBase.day !== today) {
       const rows = (this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts DESC LIMIT 20000`, now - KEEP_DAYS * 86400).toArray() as unknown as DealRow[]).reverse();
       const all = computeCycles(rows, (t) => this.dayOf(t, s), (m) => this.magicName(m, s), now);
@@ -2751,6 +2826,7 @@ export class MonitorHub extends Agent<Env> {
       for (const c of old) oldCount.set(keyOf(c), (oldCount.get(keyOf(c)) || 0) + 1);
       let globalCut = todayStart; for (const v of keyCut.values()) globalCut = Math.min(globalCut, v);
       this.cycBase = { day: today, old, bases, keyCut, oldCount, globalCut, todayStart };
+      this.cycBaseSave(s);
     }
     const b = this.cycBase;
     const recentRows = (this.ctx.storage.sql.exec(`SELECT * FROM trades WHERE ts >= ? ORDER BY ts LIMIT 20000`, b.globalCut).toArray() as unknown as DealRow[])
@@ -2759,6 +2835,31 @@ export class MonitorHub extends Agent<Env> {
     this.cycCache = { ts: now, cycles: [...b.old, ...recent], bases: b.bases };
     this.dealsDirty = false;
     return this.cycCache;
+  }
+  /**
+   * v64: cycBase ko kv mein bhi rakho. Naina so jaati hai (koi app khuli na ho) to memory khaali ho jaati thi aur
+   * agli 5-min jaanch phir poori 7 din ki trades padhti thi. Ab din mein ek baar banta hai; nishaan = din + magic naam + time zone.
+   */
+  private cycBaseSig(s: Settings) { return JSON.stringify([s.tzOffsetMin, s.magicNames, KEEP_DAYS]); }
+  private cycBaseSave(s: Settings) {
+    const b = this.cycBase; if (!b) return;
+    try {
+      this.kvChunksSet("cycbase", JSON.stringify({ sig: this.cycBaseSig(s), day: b.day, old: b.old, bases: [...b.bases], keyCut: [...b.keyCut],
+        oldCount: [...b.oldCount], globalCut: b.globalCut, todayStart: b.todayStart }));
+    } catch { /* na bache to bhi chalega — agli baar dobara banega */ }
+  }
+  private cycBaseLoad(today: string, s: Settings): MonitorHub["cycBase"] {
+    try {
+      const j = JSON.parse(this.kvChunksGet("cycbase") || "null");
+      if (!j || j.day !== today || j.sig !== this.cycBaseSig(s) || !Array.isArray(j.old)) return null;
+      return { day: j.day, old: j.old, bases: new Map(j.bases), keyCut: new Map(j.keyCut), oldCount: new Map(j.oldCount), globalCut: j.globalCut, todayStart: j.todayStart };
+    } catch { return null; }
+  }
+  /** v64: purana aadhar hatao (account hata, ya pichhle din ki trade der se aayi) — agli baar naya banega */
+  private cycBaseDrop() {
+    const n = Number(this.kvGet("cycbase:n") || 0);
+    for (let i = 0; i < n; i++) this.sql`DELETE FROM kv WHERE k = ${"cycbase:" + i}`;
+    if (n) this.sql`DELETE FROM kv WHERE k = ${"cycbase:n"}`;
   }
   private eaCache: { ts: number; bases: Map<string, EaBase>; running: Map<string, Cycle> } | null = null;
 

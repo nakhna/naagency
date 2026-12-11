@@ -1,5 +1,18 @@
 # Naina — Changelog
 
+## Version 64 — 2026-12-11 (Cloudflare ki roz ki "rows read" had ke andar — "Aaj ka saar" har baar database nahi padhta)
+- **Kami (asli):** Cloudflare free plan mein Durable Objects roz 5,000,000 rows padh sakte hain. 6 aur 7 Dec ko had paar hui (Cloudflare ka email). Wajah naap kar mili (nakli data: 4 account, 7 din ki trades/floats/logs):
+  - Windows app ka "Aaj ka saar" har **30 sec** saar maangta hai, aur har baar har account ki **poore 7 din** ki floats, trades aur logs padhi jaati thin — ek maang = **~58,000 rows**. App din bhar khuli rahe to roz ~16 crore rows tak (had se kai guna)
+  - 5-min wali jaanch Naina ke so kar jaagne ke baad har baar 7 din ki trades dobara padhti thi (~8,300 rows)
+- **Theek kiya (nateeja bilkul pehle jaisa — v63 se mila kar jaancha):**
+  - Floats aur trades par (account, din, samay) ka index: ek account ke ek din ki lines hi padhi jaati hain, poore 7 din nahi. Floats ke purane do index (account+samay, din) hataye taaki har nayi float line par likhna (rows written) na badhe
+  - "Aaj ka saar" ka trades/alerts/logs wala hissa yaad rehta hai jab tak us account mein nayi trade/alert/log line na aaye. Settings save hone, din badalne ya account hatne par sab dobara banta hai. Floats ka hisaab (pehli/aakhri line, sabse kam floating) memory mein, har nayi line par wahin jud jaata hai. Misal: app 30 sec par poochhe aur beech mein kuch naya na aaya ho to database se ~0 rows; nayi trade aayi to sirf us account ka aaj ka hissa dobara
+  - Cycles ka aadhar (kal tak ki band cycles + EA ka aam) ab kv mein bhi rakha jaata hai — Naina so kar jaage to dobara nahi banta. Account hata, pichhle din ki trade der se aayi, ya magic naam / time zone badla to apne aap naya
+  - Cycle ke drawdown wali query mein din ka daayra bhi (±1 din), taaki naya index kaam aaye
+- **Naap (wahi nakli data):** app khulna + 1 saar: 59,666 → 14,496 rows; uske baad har saar: ~58,000 → ~4 rows (10 saar milakar 1,849). 5-min jaanch jaagne ke baad: 8,310 → 4,156. Chat ka pehla sawal: ~116,000 → ~71,000 (doosra ~1,200)
+- **Deploy wale din ek baar:** naye index bante waqt purani floats + trades jitni rows ek baar likhi jaati hain (rows written, free had 100,000/din). Naina ke aam data par ye chhota hai
+- Saari jaanch pass (bash tests/run.sh — unit, reporter, e2e 01–17). App asset, Reporter / APK / MQL5 mein koi badlaav nahi
+
 ## Version 63 — 2026-12-08 (Naina ki hidayat 58% chhoti — har sawal halka, Live ko purane din ka hisaab)
 - **Asli naap (nakli data, 1 account, 150 din ka hisaab):** har sawal ke saath Gemini ko jaane wali hidayat **49,509 → 20,728 akshar (58% kam)**. Sabse bada bojh tha **60 din ka roz ka saar — poori hidayat ka ~65%** (32,018 akshar), jo har sawal ke saath jaata tha
   - Ab hidayat mein saar **sirf pichhle 7 din** ka. Usse purane din (hafta / mahina / koi tareekh) ka hisaab `din_saar` tool se — tool pehle se tha (v51), sirf ab hidayat se dohraav hata. Asar: har aam sawal halka (tez + kam kharch); 7 din se purane din ka sawal ek tool-chakkar leta hai
