@@ -1,5 +1,15 @@
 # N.A. Agency Website — Changelog
 
+## Version 27 (2026-12-11) — Website ab cinematic scroll film (film site version 3)
+- Purani site (version 26) ki jagah nayi film site live. Purani site branch `backup/site-v26` me poori rakhi hai.
+- Scroll se film aage/peeche, ruko to frame ruka rahe; 6 scene: raat ka shehar, ek business, website aur app banti hui,
+  code, customer ki call ka jawab, phir N.A. AGENCY + "REQUEST A PRIVATE CONSULTATION" (form WhatsApp kholta hai).
+- Purani site se bachi cheezein: WhatsApp/Facebook share tasveer (og.jpg) aur title, phone icon, Google ke liye business
+  ki jaankari (pata sirf Uttar Pradesh, India), robots.txt. Sitemap me ab sirf home page.
+- Purane pages (/hinglish/, /hi/, /ur/, /demo/) ab home page par le jaate hain (`docs/_redirects`).
+- `src/` aur `build/` (purani site ka code) `main` se hataye; woh backup branch me hain. Film ke tools `film/` me.
+- Film site ke apne version aur badlaav: `film/CHANGELOG.md`.
+
 ## Version 26 (2026-12-05) — Poori website me chalta background: sunehre zarre + awaaz ki lehrein
 - Har hisse ke peechhe dheere upar uthte sunehre zarre (kuchh bade dhundhle gole bhi) aur awaaz jaisi sunehri lehrein.
 - Sirf peechhe: likhai, card, button, photo, robot sab iske upar rehte hain; likhai ke aas-paas zarre/lehrein apne aap halke.

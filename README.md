@@ -1,42 +1,39 @@
-# N.A. Agency — Website
+# N.A. Agency — Website (cinematic scroll film)
 
-Deoria, Uttar Pradesh ki N.A. Agency ki website: Website, App aur Jarvis AI voice assistant.
-4 bhasha: English (`/`), Hinglish (`/hinglish/`), हिंदी (`/hi/`), اردو (`/ur/`).
+Website ab ek scroll se chalne wali film hai: neeche scroll karo to film aage, upar karo to peeche,
+ruko to wahi frame ruka rahe. Koi play button nahi. Film ke ant me N.A. AGENCY aur
+"REQUEST A PRIVATE CONSULTATION" button, jo form bhar kar WhatsApp (+91 78601 99955) kholta hai.
+
+**Live:** https://naagency.nakhan1523.workers.dev/ (Cloudflare Workers, `docs/` folder ki files).
+`main` branch par push karte hi Cloudflare (Workers Builds: naagency) apne aap naya version live karta hai.
 
 ## Folder
-- `src/index.html` — asli website (ek file). Badlaav yahin karein.
-- `src/demo.html` — cinematic film demo page ("Awaaz se hisaab tak"). Build ise `docs/demo/` me daalta hai.
-  Ek hi page hai, chaaron bhasha page ke andar hi badalti hain.
-- `build/` — `export.js` + `build.py`: `src` se chaaron bhasha ke page `docs/` me banate hain.
-  Saath me share tasveer (`og.jpg`), icon (`favicon.svg`, `apple-touch-icon.png`).
-- `docs/` — live website (Cloudflare yahi folder dikhata hai).
-- `CHANGELOG.md` — har version me kya badla.
+- `docs/` — live website. Badlaav yahin: `docs/js/config.js` (film ki lambai, scene ka time, scroll ki lambai,
+  WhatsApp number), `docs/index.html`, `docs/css/style.css`.
+- `docs/assets/video/` — film: computer ke liye 1920x1080, phone ke liye 720x1280 (MP4 + WebM, har file 25 MiB se kam).
+- `film/` — film banane ke tools aur jaanch: `build/edit-master.py` (clips kaat kar ek graded film),
+  `build/encode.sh` (film se website ki 4 video files + poster), `build/make-sound.py` (score, ambience, whoosh),
+  `tests/acceptance.mjs` (7 acceptance test, desktop + Android size), `CREDITS.md` (har clip aur uska licence),
+  `CHANGELOG.md` aur `VERSION` (film site ke version).
+- Full-quality master film repo me nahi hai (68 MB); woh N.A. Agency ki apni copy me hai.
+- `CHANGELOG.md` — website ka itihaas (version 1–26 purani site, 27 se film site).
 
-"Suniye" button (padhkar sunana) `src/index.html` me hi hai: script me `RD=` wala hissa, aur CSS me `.rdfl`.
-Jarvis robot: script me `JB=` wala hissa (jagahein `SP` list me, robot ki drawing `svg()` me), CSS me `.jb`. Sarakti patti: `JST=`, CSS `.jstrip`.
+## Purani site (version 26) wapas laani ho
+Purani site poori ki poori branch `backup/site-v26` me rakhi hai.
+- **Sabse aasaan, ek kadam:** Cloudflare → Workers & Pages → naagency → Deployments → purana deployment
+  (version 26 wala, 11 Dec 2026 se pehle ka) → Rollback.
+- **Code se:** `main` ko `backup/site-v26` jaisa kar ke push karein (agla push phir se film site hata dega,
+  isliye code bhi wapas lana zaroori hai).
 
-**Asli video scene (abhi band):** apna video `src/scene/scene.mp4` naam se rakhiye aur build chalaiye.
-Build ffmpeg se 120 frame banata hai (`docs/scene/d` computer ke liye, `docs/scene/m` phone ke liye)
-aur pages me `na-scene` jod deta hai. Video hata kar build chalane par scene apne aap hat jaata hai.
-
-## Dobara build karna
+## Film badalni ho
 ```
-node build/export.js src/index.html build/data.json
-python3 build/build.py src/index.html build/data.json docs https://naagency.nakhan1523.workers.dev/
+python3 film/build/edit-master.py <clips ka folder> master.mp4
+film/build/encode.sh master.mp4 docs/assets
 ```
-Aakhri hissa website ka pata (SITE) hai. Apna domain lene par yahi badal kar dobara build karein.
+Phir `docs/js/config.js` me `duration` aur scene ke `start` time, aur `film/CREDITS.md` me clips.
 
-## Live karna (ek baar)
-**Abhi live: Cloudflare (Workers)**, pata `https://naagency.nakhan1523.workers.dev/` (`docs/` folder ki files).
-Pata badle (misal apna domain) to SITE badal kar dobara build karein.
-
-**Rasta 1 — GitHub Pages (free):** Repo → Settings → General → "Change visibility" → Public.
-Phir Settings → Pages → Source: "Deploy from a branch" → Branch `main`, folder `/docs` → Save.
-Website: https://nakhna.github.io/naagency/
-
-**Rasta 2 — Cloudflare Pages (free, repo private rehta hai):** Cloudflare → Workers & Pages → Create →
-Pages → Connect to Git → yeh repo → Build command khaali, Output directory `docs` → Deploy.
-Phir SITE ko `https://<naam>.pages.dev/` rakh kar dobara build karein.
-
-## Phone number
-`src/index.html` me `PHONE` aur `PHONE_SHOW` (script ke shuru me).
+## Local chalana
+```
+cd docs && python3 -m http.server 8080
+```
+http://localhost:8080 kholein (file seedha kholne par video scroll se nahi chalti, server chahiye).

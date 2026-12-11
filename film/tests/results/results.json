@@ -1,0 +1,107 @@
+[
+  {
+    "name": "desktop T1 opens with no play button, film ready",
+    "pass": true,
+    "info": "loaded in 470 ms, cut=desktop, src=blob:"
+  },
+  {
+    "name": "desktop T2 slow scroll moves film forward",
+    "pass": true,
+    "info": "t: 0 → 12.11 s, steps 0.9 1.7 2.9 3.9 5.0 5.9 7.0 7.8 9.0 10.0 10.9 12.0 12.1"
+  },
+  {
+    "name": "desktop T3 stop holds the exact frame",
+    "pass": true,
+    "info": "t=12.112 s, target 12.121 s, identical screenshots"
+  },
+  {
+    "name": "desktop T4 scroll up reverses film",
+    "pass": true,
+    "info": "t: 12.11 → 6.08 s"
+  },
+  {
+    "name": "desktop T5 fast scroll stays stable and in sync",
+    "pass": true,
+    "info": "after flicks: t=36.03 target 36.07 scene 04"
+  },
+  {
+    "name": "desktop scenes appear at their scroll positions",
+    "pass": true,
+    "info": "01:01@0.03  02:02@11.27  03:03@20.76  04:04@29.76  05:05@37.77"
+  },
+  {
+    "name": "desktop T7 reveal + consultation CTA",
+    "pass": true,
+    "info": "scene 06, reveal 1.00, dialog true, empty-form note \"Please enter your name.\", WhatsApp link ok=true"
+  },
+  {
+    "name": "desktop sound on/off control",
+    "pass": true,
+    "info": "{\"on\":true,\"pressed\":\"true\",\"label\":\"SOUND ON\"}"
+  },
+  {
+    "name": "desktop back to top returns to first frame",
+    "pass": true,
+    "info": "t=0.006"
+  },
+  {
+    "name": "desktop no console errors",
+    "pass": true,
+    "info": ""
+  },
+  {
+    "name": "android T1 opens with no play button, film ready",
+    "pass": true,
+    "info": "loaded in 357 ms, cut=mobile, src=blob:"
+  },
+  {
+    "name": "android T2 slow scroll moves film forward",
+    "pass": true,
+    "info": "t: 0 → 10.22 s, steps 0.8 1.8 2.6 3.6 4.3 5.1 5.9 6.7 7.5 8.4 9.4 10.2 10.2"
+  },
+  {
+    "name": "android T3 stop holds the exact frame",
+    "pass": true,
+    "info": "t=10.216 s, target 10.229 s, identical screenshots"
+  },
+  {
+    "name": "android T4 scroll up reverses film",
+    "pass": true,
+    "info": "t: 10.22 → 5.31 s"
+  },
+  {
+    "name": "android T5 fast scroll stays stable and in sync",
+    "pass": true,
+    "info": "after flicks: t=35.19 target 35.23 scene 04"
+  },
+  {
+    "name": "android scenes appear at their scroll positions",
+    "pass": true,
+    "info": "01:01@0.06  02:02@11.25  03:03@20.75  04:04@29.76  05:05@37.74"
+  },
+  {
+    "name": "android T7 reveal + consultation CTA",
+    "pass": true,
+    "info": "scene 06, reveal 1.00, dialog true, empty-form note \"Please enter your name.\", WhatsApp link ok=true"
+  },
+  {
+    "name": "android sound on/off control",
+    "pass": true,
+    "info": "{\"on\":true,\"pressed\":\"true\",\"label\":\"SOUND ON\"}"
+  },
+  {
+    "name": "android back to top returns to first frame",
+    "pass": true,
+    "info": "t=0.038"
+  },
+  {
+    "name": "android no console errors",
+    "pass": true,
+    "info": ""
+  },
+  {
+    "name": "Fallback when the film cannot load",
+    "pass": true,
+    "info": "poster shown, reveal and CTA still work"
+  }
+]
