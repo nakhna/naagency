@@ -1,6 +1,6 @@
 # Naina — Changelog
 
-## Version 65 — 2026-12-12 (Baat tez — Jarvis jaisi: chhoti hidayat, halki baat ka tez model, jawab likhte-likhte dikhe aur bole; app ka code computer par; bolte bolte standby nahi)
+## Version 65 — 2026-12-12 (Baat tez — Jarvis jaisi: chhoti hidayat, halki baat ka tez model, jawab likhte-likhte dikhe aur bole; app ka code computer par; bolte bolte standby nahi; pehle awaaz, phir likha)
 - **Naap (nakli Gemini, wahi data: 150 trades, 12k preset, 30k jaankari):** har sawal ke saath Gemini ko jaane wali hidayat
   - Halki baat ("namaste, ek sher sunao"): **84,016 → 17,934 akshar (79% kam)**, model gemini-3.5-flash-lite (tez), database ki trades/alerts/logs nahi padhi jaati (Cloudflare ki rows bhi kam)
   - Data ka sawal ("gold wale EA ka drawdown"): **84,016 → 24,231 (71% kam)**
@@ -8,7 +8,7 @@
 - **Hidayat ka kram:** pehle na badalne wale niyam, phir badalta data — Gemini pichhli baat ka shuruaati hissa yaad rakh kar tez padhta hai (prefix cache)
 - **Naya `src/route.ts`:** sawal mein ankh, kamai/trade/cycle/account/khabar/report/setting jaisa shabd (Hindi + Devanagari) ya client ka EA/symbol ho to data wala raasta, warna halka. EA files sirf .set/preset/input/niyam/source code ke sawal par; baaki ke liye naya tool `ea_files` (likh kar + Live dono)
 - **Aaj ki trades:** chat mein 40 (pehle 150); .set wale raaste mein 150 hi
-- **Jawab bahta hua (streaming):** Gemini ka jawab tukdon mein aata hai (`chat_part`), app mein bubble badhta dikhta hai ("likh rahi hai…"), awaaz mode mein pehla vaakya pehle hi bol diya jaata hai (Android par nahi), baaki hissa poora jawab aane par — dohraav nahi. Tool ka chakkar aaye to dikha hissa hat jaata hai
+- **Jawab bahta hua (streaming):** Gemini ka jawab tukdon mein aata hai (`chat_part`), app mein bubble badhta dikhta hai ("likh rahi hai…"), awaaz mode mein pehla vaakya pehle hi bol diya jaata hai (ab phone par bhi), baaki hissa poora jawab aane par — dohraav nahi. Tool ka chakkar aaye to dikha hissa hat jaata hai
 - **LAMBAI niyam:** jab tak detail na maangi ho, 2–4 vaakya
 - Tez model na mile (400/404) to apne aap main model; dono fail to Workers AI (pehle jaisa). "Sochna band" har model ka alag yaad
 - **Live awaaz:** Live pehle se hi pehle se khuli rehti thi (warm); ab uski shuruaati hidayat bhi halki
@@ -17,9 +17,16 @@
   - Ab ghadi tabhi chalti hai jab **dono taraf** chup hon: Naina bol rahi ho (jawab, alert, Live, Gemini ya phone ki awaaz) ya user bol raha ho to ghadi ruki. Misal: Naina 45 sec ka jawab bole to beech mein standby nahi; bolna khatam hone ke baad 20 sec dono chup rahein tab standby
   - Pehle se **20 second** (pehle 30; phone par 10 pakka tha). Setting "Dono taraf kitni der chup rahein" se badal sakte hain (20 / 30 / 60 / 120 sec) — ab phone bhi isi setting ko maanta hai. Jin client ne pehle khud koi setting save ki hai unki saved value (aksar 30) wahi rehti hai
   - **APK v29** (naya): phone ki ghadi ka sudhaar APK mein hai. Purane APK par seedhi baat (Live) wala sudhaar page se mil jaata hai; purane raaste ke liye naya APK chahiye
+- **Pehle awaaz, phir likha (Jarvis jaisa):** awaaz mode mein Naina ka jawab pehle screen par likha aa jaata tha aur awaaz baad mein; kabhi do sawal-jawab likhe aa jaate the aur awaaz tab bhi nahi. Wajah: likha turant dikhta tha jabki Gemini ki awaaz internet se shuru hone mein der leti thi; Gemini ki awaaz atak jaaye to 90 sec tak intezaar hota tha aur agle jawab line mein lag jaate the; phone par pehla vaakya pehle nahi bolti thi
+  - Ab awaaz mode mein jawab ka likha **tab dikhta hai jab awaaz shuru ho** (bante-bante jawab bhi). Misal: client ne "aaj kitna munafa" poocha — Naina bolna shuru karti hai "Aaj 200 dollar…" aur usi pal likha dikhta hai, pehle nahi
+  - Gemini ki awaaz **5 sec** mein shuru na ho to computer/phone ki apni awaaz turant bolti hai (1 minute tak wahi) — ab do jawab line mein nahi atakte
+  - Awaaz kisi wajah se shuru hi na ho to bhi likha 6 sec mein dikh jaata hai (jawab kabhi chhupa nahi rehta)
+  - **Phone (APK) par bhi** pehla vaakya pehle bolti hai, baaki baad mein; beech mein mic band rehta hai taaki Naina apni hi awaaz na sune
+  - **Live** mein Naina ka likha uski awaaz ke saath aata hai, pehle nahi
+  - Likh kar baat (text mode) pehle jaisi: likha turant
 - Sirf test ke liye `GEMINI_BASE` (nakli Gemini) — sirf NAINA_TEST=1 par maana jaata hai
-- Nayi jaanch: unit tezbaat (44), unit sw (10), unit convo (20), unit prompt (+9 = 45), e2e 18_tez_baat (22). Saari purani jaanch pass
-- App asset v63 (APP_VERSION 40), voicepath v2, APK v29. Reporter / MQL5 mein koi badlaav nahi
+- Nayi jaanch: unit tezbaat (44), unit sw (10), unit convo (20), unit voicefirst (20), unit prompt (+9 = 45), e2e 18_tez_baat (22). Saari purani jaanch pass
+- App asset v64 (APP_VERSION 41), voicepath v2, APK v29. Reporter / MQL5 mein koi badlaav nahi
 
 ## Version 64 — 2026-12-11 (Cloudflare ki roz ki "rows read" had ke andar — "Aaj ka saar" har baar database nahi padhta)
 - **Kami (asli):** Cloudflare free plan mein Durable Objects roz 5,000,000 rows padh sakte hain. 6 aur 7 Dec ko had paar hui (Cloudflare ka email). Wajah naap kar mili (nakli data: 4 account, 7 din ki trades/floats/logs):

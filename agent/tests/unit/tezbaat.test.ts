@@ -90,7 +90,7 @@ ok(VP.firstChunk("a ".repeat(150)) > 60, "bina viram lamba text — ~180 par spa
 const app = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../public/app.js"), "utf8");
 ok(app.includes('case "chat_part"') && /STREAM\.spoken/.test(app), "app chat_part sambhalti hai");
 ok(/full\.startsWith\(spoken\) \? full\.slice\(spoken\.length\)/.test(app), "aakhri jawab mein sirf bacha hissa bola jaata hai");
-ok(/!STREAM\.spoken && !isAndroid/.test(app), "Android par tukde nahi (phone ki awaaz pichhla bolna kaat sakti hai)");
+ok(/!STREAM\.spoken && S\.mode === "voice" && !liveConvo\(\)/.test(app) && /if \(STREAM\.sid && STREAM\.spoken\) return; \/\/ v65: jawab ka pehla hissa bola/.test(app), "Android par bhi pehla vakya pehle; beech mein mic band hi rehta hai (v65)");
 ok(/function newQuestion\(\) \{[^}]*STREAM\.sid = null/.test(app), "naya sawal = purana bante-bante jawab chhodo");
 
 clearInterval(keep);
