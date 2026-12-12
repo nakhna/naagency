@@ -3,7 +3,7 @@
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 39;
+const APP_VERSION = 40;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -292,7 +292,7 @@ function onMsg(m) {
       if (m.live && LIVE.draft && LIVE.draft.committed) LIVE.draft = null;
       renderChat();
       if (m.role === "assistant" && !m.live) { // live = Gemini Live bol chuka (ya .set file sirf likhni hai)
-        // Bola jaayega to bolna khatam hone par 10 sec ki ghadi; nahi bola (meeting mode) to abhi se
+        // Bola jaayega to bolna khatam hone par khamoshi ki ghadi (pehle se 20 sec); nahi bola (meeting mode) to abhi se
         if (m.speak && S.mode === "voice" && vpSpeakOk(m.text, "reply")) speak(m.text, (LANG_BCP[m.lang] || "hi-IN")); else listenReplyDone(); // v61: Live baat chal rahi ho / abhi-abhi yahi bola -> dobara nahi
       }
       break;
@@ -549,12 +549,17 @@ function stopSpeaking() {
 // ---------- Seedhi awaaz wali baat-cheet: Gemini Live (Jarvis jaisi, real-time) ----------
 // "Naina" bolte hi Gemini Live se seedha judaav: aapki awaaz seedhe Gemini ko jaati hai, aap chup hote hi
 // Naina turant bolna shuru karti hai, aur jo dono bolte hain woh saath saath likha jaata hai.
-// Naina ke jawab ke baad 10 second khamoshi = baat khatam (phir "Naina" bolna hoga) — pehle wala qaida.
+// v65: dono taraf khamoshi (setting, pehle se 20 sec) = baat khatam (phir "Naina" bolna hoga) — pehle wala qaida.
 // Gemini Live na chale to apne aap purana tareeqa (awaaz -> likhna -> jawab -> bolna).
 const GEM_WS = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
 const LIVE = { s: null, failUntil: 0, draft: null, timer: null, raf: 0, lastOpen: 0 };
 // v62: kitni der bina naam ke baat khuli rahe — client ki setting (pehle se 20 sec; pehle 10 tha, chhota padta tha)
-function convoMs() { const v = Number(S.settings && S.settings.convoSec); return (Number.isFinite(v) && v >= 5 ? v : 30) * 1000; }
+function convoMs() { const v = Number(S.settings && S.settings.convoSec); return (Number.isFinite(v) && v >= 5 ? v : 20) * 1000; } // v65: pehle se 20 sec
+/** v65: Naina abhi kisi bhi tarah bol rahi hai (jawab, alert, Live, Gemini ki awaaz ya phone ki) — tab khamoshi ki ghadi nahi chalti */
+function nainaBolRahi(now = Date.now()) {
+  return !!(HUD.speaking || LS.speaking || now < LS.speakTail || GEM.busy > 0 || (LIVE.s && LIVE.s.speaking)
+    || ("speechSynthesis" in window && speechSynthesis.speaking));
+}
 // v61: awaaz ka raasta sirf ek jagah tay hota hai (voicepath.js) — Auto voice / Gemini band / had khatam / purana APK = saadha raasta
 function voiceCtx() {
   return { voiceFeat: F("n_voice"), autovoice: Fon("n_autovoice"), gemini: !!(S.ai && S.ai.gemini), voiceMode: S.mode === "voice", now: Date.now(),
@@ -920,7 +925,7 @@ function liveMaybeQuiet(s) {
   if (!s.turnDone || s.sources.size || s.held.length || (s.pend && s.pend.length)) return;
   s.turnDone = false;
   if (s.speaking) { s.speaking = false; liveSpeaking(false); }
-  s.lastActivity = Date.now(); // ab 10 second ki ghadi
+  s.lastActivity = Date.now(); // ab khamoshi ki ghadi
 }
 function liveStopPlayback(s) {
   s.sources.forEach((x) => { try { x.stop(); } catch { /* */ } });
@@ -962,8 +967,8 @@ function liveTick() {
   if (!s || s.closed) { if (now - LIVE.lastOpen > 5000 && liveWarmOk()) liveOpen(); return; }
   if (!s.ready) return; // judaav ban raha hai — setup ki apni ghadi (15 sec) sambhalti hai
   if (s.convo) {
-    // Naina ke jawab ke baad 10 sec khamoshi = baat khatam (judaav khula rehta hai, agli baar turant)
-    if (s.generating) { s.lastActivity = now; return; } // v62: Naina jawab bana rahi hai — ghadi nahi chalti
+    // v65: dono taraf se khamoshi (convoMs, pehle se 20 sec) = baat khatam (judaav khula rehta hai, agli baar turant)
+    if (s.generating || nainaBolRahi(now)) { s.lastActivity = now; return; } // Naina soch / bol rahi hai — ghadi nahi chalti
     if (!s.speaking && !s.searching && now - s.lastActivity > convoMs()) liveEndConvo(s);
     return;
   }
@@ -993,7 +998,7 @@ function liveFail(s, err) {
     if (fb) fb();
   }
 }
-/** Baat khatam (10 sec khamoshi / mute / judaav toota) — wapas "Naina" naam ka intezaar */
+/** Baat khatam (dono taraf khamoshi / mute / judaav toota) — wapas "Naina" naam ka intezaar */
 function liveClose(s, reason) {
   if (!s || s.closed) return;
   s.closed = true;
@@ -2004,7 +2009,7 @@ $("micBtn").onclick = async () => {
 
 // ---------- "Naina" naam se sunna (sirf jab app khuli ho) ----------
 // Qaide: naam sunte hi baat shuru; baat chalti rahe to har baat ka jawab; Naina ke jawab ke baad
-// 10 second khamoshi = phir naam bolna padega. Mute = mic bilkul band, sirf alert.
+// Dono taraf khamoshi (setting, pehle se 20 sec) = phir naam bolna padega. Mute = mic bilkul band, sirf alert.
 let WAKE_RE = /(naina|nayna|nena|neena|नैना|नयना|नायना|नाइना|नेना|नैनां|नैनाँ|नइना|नीना|नैणा)/i; // v61: roop badle to applySkin() badalta hai; // "Naina" baat mein kahin bhi ("Hello Naina", "Hi Naina")
 const LS = {
   on: isAndroid ? !!safe(() => bridge.getListening()) : store.get("listen", "1") === "1",
@@ -2133,6 +2138,7 @@ function onFrame(f) {
     return;
   }
   LS.recent.push({ t: now, f }); if (LS.recent.length > 50) LS.recent.shift();
+  if (LS.convo && !LS.awaiting && (nainaBolRahi(now) || LS.inSpeech)) LS.convoUntil = Math.max(LS.convoUntil, now + convoMs()); // v65: koi bhi bol raha ho to ghadi ruki
   if (LS.convo && !LS.awaiting && now > LS.convoUntil) { LS.convo = false; setListenUi("idle"); }
   if (LS.convo && LS.awaiting && now - LS.awaitingSince > 30000) { LS.awaiting = false; LS.convoUntil = now + convoMs(); }
   // Naina khud bol rahi ho ya jawab ka intezaar ho — mat suno
@@ -2304,6 +2310,7 @@ function rateChanged(old) {
 function renderSettings() {
   const s = S.settings; if (!s) return;
   $("rate").value = String(voiceRate()); $("rateV").textContent = voiceRate().toFixed(2);
+  if (isAndroid && typeof bridge.setConvoSec === "function") safe(() => bridge.setConvoSec(Math.round(convoMs() / 1000))); // v65: phone ki ghadi bhi isi setting se
   { const cs = String(Math.round(convoMs() / 1000)); const sel = $("convoSec"); if (![...sel.options].some((o) => o.value === cs)) sel.add(new Option(cs + " second", cs)); sel.value = cs; } // v62
   if ($("aCy")) $("aCy").checked = s.alertCycle !== false;
   $("sFloat").value = s.floatLimit;

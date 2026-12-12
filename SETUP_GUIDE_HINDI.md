@@ -91,7 +91,7 @@ APK yahan (meri taraf) nahi ban saka, kyunki is jagah Android SDK download nahi 
 
 1. GitHub par ek **private** repo banao aur poora `naina` folder usme daalo (`.github` folder samet).
 2. Repo mein **Actions** tab → **"Build Naina"** → **Run workflow**.
-3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v27.apk` aur `Naina_Reporter_v29.zip`) milenge. Download karo.
+3. 5–10 minute baad usi run mein neeche **Artifacts** mein `Naina_APK` aur `Naina_Reporter_EXE` (ya branch `naina-apps` mein `Naina_v29.apk` aur `Naina_Reporter_v34.zip`) milenge. Download karo.
    - **Reporter ab ek zip hai** (v34 se, antivirus kam pakadta hai): zip ko VPS par extract karo, phir `Naina_Reporter` folder ke andar `Naina_Reporter.exe` chalao. Poora folder saath rakho — akeli exe mat nikalo.
 4. Phone par APK install karo ("Unknown apps" ki ijazat deni padegi).
    - Pehli baar **Play Protect** warning aa sakti hai ("unsafe / unknown app"). Yeh har bahar se install hone wale app par aati hai, galat kuch nahi: **"More details" → "Install anyway"** dabao. (v34 se APK release-signed hai, isliye warning pehle se kam aati hai.)

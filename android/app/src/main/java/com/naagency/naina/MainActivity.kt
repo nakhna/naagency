@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         tts = TextToSpeech(this) { s ->
             ttsReady = s == TextToSpeech.SUCCESS
             if (ttsReady) tts?.setSpeechRate(Prefs.rate(this)) // v28: client ki raftaar (phone ki apni tez setting nahi)
-            // Naina bol rahi ho tab mic na sune; bolna khatam = 10 second ki ghadi chalu
+            // Naina bol rahi ho tab mic na sune; bolna khatam = khamoshi ki ghadi chalu (setting, pehle se 20 sec)
             tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                 override fun onStart(id: String?) { engine?.onSpeaking(true) }
                 override fun onDone(id: String?) { if (tts?.isSpeaking != true) engine?.onSpeaking(false) }
@@ -352,7 +352,7 @@ class MainActivity : Activity() {
             }
         }
 
-        /** Page khud (Gemini ki saaf awaaz) bol raha hai: tab mic apni hi awaaz na sune, khatam par 10 sec ghadi */
+        /** Page khud (Gemini ki saaf awaaz) bol raha hai: tab mic apni hi awaaz na sune, khatam par khamoshi ki ghadi */
         @JavascriptInterface fun setSpeaking(on: Boolean) {
             engine?.onSpeaking(on)
         }
@@ -380,7 +380,10 @@ class MainActivity : Activity() {
             engine?.liveFallback(awaiting)
         }
 
-        /** Jawab dikh gaya (bola nahi gaya, jaise meeting mode) ya baat bekaar thi — 10 second ki ghadi chalu */
+        /** v65: client ki setting — dono taraf kitne second khamoshi par baat khatam */
+        @JavascriptInterface fun setConvoSec(sec: Int) { VoiceEngine.setConvoSec(sec) }
+
+        /** Jawab dikh gaya (bola nahi gaya, jaise meeting mode) ya baat bekaar thi — khamoshi ki ghadi chalu */
         @JavascriptInterface fun replyDone() {
             engine?.replyDone()
         }

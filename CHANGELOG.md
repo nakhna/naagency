@@ -1,6 +1,6 @@
 # Naina — Changelog
 
-## Version 65 — 2026-12-12 (Baat tez — Jarvis jaisi: chhoti hidayat, halki baat ka tez model, jawab likhte-likhte dikhe aur bole; app ka code computer par)
+## Version 65 — 2026-12-12 (Baat tez — Jarvis jaisi: chhoti hidayat, halki baat ka tez model, jawab likhte-likhte dikhe aur bole; app ka code computer par; bolte bolte standby nahi)
 - **Naap (nakli Gemini, wahi data: 150 trades, 12k preset, 30k jaankari):** har sawal ke saath Gemini ko jaane wali hidayat
   - Halki baat ("namaste, ek sher sunao"): **84,016 → 17,934 akshar (79% kam)**, model gemini-3.5-flash-lite (tez), database ki trades/alerts/logs nahi padhi jaati (Cloudflare ki rows bhi kam)
   - Data ka sawal ("gold wale EA ka drawdown"): **84,016 → 24,231 (71% kam)**
@@ -13,9 +13,13 @@
 - Tez model na mile (400/404) to apne aap main model; dono fail to Workers AI (pehle jaisa). "Sochna band" har model ka alag yaad
 - **Live awaaz:** Live pehle se hi pehle se khuli rehti thi (warm); ab uski shuruaati hidayat bhi halki
 - **App ka code computer par (`sw.js` v65):** app ka code ek baar download, phir computer se (naya version = naya download). Awaaz/chehre ke model (~35 MB) alag dabbe mein, ek hi baar. index.html pehle internet se (naya version turant), internet na ho to computer wali copy. Data (/api, /ws, /agents, /admin) kabhi cache nahi — hamesha live. Ye Cloudflare Assets se aata hai, jo rows-read had mein ginta hi nahi
+- **Bolte bolte standby (kami theek):** baat-cheet mein Naina bol rahi hoti thi aur client sun raha hota tha, phir bhi Naina standby mein chali jaati thi aur dobara "Naina" bolna padta tha. Wajah: phone (APK) mein 10 sec ki ghadi pakki thi aur Naina ke bolte waqt bhi chalti thi; Windows ke purane raaste mein bhi bolte waqt ghadi chalti thi; Live mein Gemini ki awaaz (alert / likha jawab) ke waqt bhi
+  - Ab ghadi tabhi chalti hai jab **dono taraf** chup hon: Naina bol rahi ho (jawab, alert, Live, Gemini ya phone ki awaaz) ya user bol raha ho to ghadi ruki. Misal: Naina 45 sec ka jawab bole to beech mein standby nahi; bolna khatam hone ke baad 20 sec dono chup rahein tab standby
+  - Pehle se **20 second** (pehle 30; phone par 10 pakka tha). Setting "Dono taraf kitni der chup rahein" se badal sakte hain (20 / 30 / 60 / 120 sec) — ab phone bhi isi setting ko maanta hai. Jin client ne pehle khud koi setting save ki hai unki saved value (aksar 30) wahi rehti hai
+  - **APK v29** (naya): phone ki ghadi ka sudhaar APK mein hai. Purane APK par seedhi baat (Live) wala sudhaar page se mil jaata hai; purane raaste ke liye naya APK chahiye
 - Sirf test ke liye `GEMINI_BASE` (nakli Gemini) — sirf NAINA_TEST=1 par maana jaata hai
-- Nayi jaanch: unit tezbaat (44), unit sw (10), unit prompt (+9 = 45), e2e 18_tez_baat (22). Saari purani jaanch pass
-- App asset v62, voicepath v2. Reporter / APK / MQL5 mein koi badlaav nahi
+- Nayi jaanch: unit tezbaat (44), unit sw (10), unit convo (20), unit prompt (+9 = 45), e2e 18_tez_baat (22). Saari purani jaanch pass
+- App asset v63 (APP_VERSION 40), voicepath v2, APK v29. Reporter / MQL5 mein koi badlaav nahi
 
 ## Version 64 — 2026-12-11 (Cloudflare ki roz ki "rows read" had ke andar — "Aaj ka saar" har baar database nahi padhta)
 - **Kami (asli):** Cloudflare free plan mein Durable Objects roz 5,000,000 rows padh sakte hain. 6 aur 7 Dec ko had paar hui (Cloudflare ka email). Wajah naap kar mili (nakli data: 4 account, 7 din ki trades/floats/logs):

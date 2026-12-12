@@ -28,7 +28,7 @@ import kotlin.math.sqrt
  *
  * Qaide (user ke tay kiye hue):
  *  - Naam ("Naina") sunte hi baat shuru. Baat chalti rahe to har baat ka jawab, naam ki zaroorat nahi.
- *  - Naina ke jawab ke baad 10 second khamoshi ho jaaye to phir naam bolna padega.
+ *  - dono taraf khamoshi (setting, pehle se 20 second) ho jaaye to phir naam bolna padega.
  *  - Mute = mic bilkul band, sirf alert.
  *
  * Battery bachane ke liye:
@@ -50,7 +50,9 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     companion object {
         private const val RATE = 16000
         private const val FRAME = 1600 // 100 ms
-        private const val CONVO_MS = 10_000L // 10 second khamoshi = baat khatam
+        /** v65: dono taraf itni der khamoshi = baat khatam. Page client ki setting bhejta hai (pehle se 20 sec; pehle 10 sec pakka tha) */
+        @Volatile var convoMs = 20_000L
+        fun setConvoSec(sec: Int) { convoMs = sec.coerceIn(5, 120) * 1000L }
         private const val WAIT_REPLY_MS = 30_000L // jawab ka itna intezaar
         private const val MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip"
         // "Naina" baat mein kahin bhi ho ("Naina", "Hello Naina", "Hi Naina, gold batao") — pehchaan ke saare roop
@@ -126,7 +128,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
     /**
      * Seedhi baat (Gemini Live) shuru/khatam — page batata hai.
      * Chalu: mic ki har 100 ms awaaz page ko (Naina khud bol rahi ho tab nahi). Baat khatam ka faisla page karta hai
-     * (Naina ke jawab ke baad 10 second khamoshi). false = engine band hai.
+     * (dono taraf khamoshi, setting ke hisaab se). false = engine band hai.
      */
     fun setLive(on: Boolean): Boolean {
         if (on) {
@@ -150,7 +152,7 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         convo = true
         awaitingReply = awaiting
         awaitingSince = System.currentTimeMillis()
-        convoUntil = System.currentTimeMillis() + CONVO_MS
+        convoUntil = System.currentTimeMillis() + convoMs
         state("convo", "")
     }
 
@@ -171,16 +173,16 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
         if (!running || thread == null) return false
         convo = true
         awaitingReply = false
-        convoUntil = System.currentTimeMillis() + CONVO_MS
+        convoUntil = System.currentTimeMillis() + convoMs
         state("convo", "")
         return true
     }
 
-    /** Jawab aa gaya (bola gaya ho ya sirf likha) ya baat bekaar thi — ab 10 second ki ghadi chalu */
+    /** Jawab aa gaya (bola gaya ho ya sirf likha) ya baat bekaar thi — ab khamoshi ki ghadi chalu */
     fun replyDone() {
         if (convo) {
             awaitingReply = false
-            convoUntil = System.currentTimeMillis() + CONVO_MS
+            convoUntil = System.currentTimeMillis() + convoMs
             state("convo", "")
         }
     }
@@ -305,14 +307,16 @@ class VoiceEngine(private val ctx: Context, private val cb: Callback) {
                 // Suraksha: "Naina bol rahi hai" 2 minute se zyada atka rahe (page ne band hone ki khabar nahi di) to mic phir kholo
                 if (speakingUntil == Long.MAX_VALUE && now - speakStart > 120_000L) speakingUntil = 0L
 
-                // Baat ka silsila khatam? (10 second khamoshi) — seedhi baat mein yeh faisla page karta hai
+                // Baat ka silsila khatam? (dono taraf convoMs khamoshi) — seedhi baat mein yeh faisla page karta hai
+                // v65: Naina bol rahi ho (jawab ya alert) ya user bol raha ho to ghadi ruki rehti hai — bolte bolte standby nahi
+                if (!liveMode && convo && !awaitingReply && (now < speakingUntil || now < alertSpeakingUntil || inSpeech)) convoUntil = now + convoMs
                 if (!liveMode && convo && !awaitingReply && now > convoUntil) {
                     convo = false
                     state("idle", "")
                 }
                 if (!liveMode && convo && awaitingReply && now - awaitingSince > WAIT_REPLY_MS) {
                     awaitingReply = false
-                    convoUntil = now + CONVO_MS
+                    convoUntil = now + convoMs
                 }
 
                 // Naina khud bol rahi ho, alert bol raha ho, ya jawab ka intezaar ho — mat suno

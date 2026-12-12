@@ -219,7 +219,7 @@ interface Settings {
   alertHealth: boolean; // account ki sehat laal
   alertCycle: boolean; // v52: cycle band hone ka alert
   voiceRate: number; // v52: Naina ke bolne ki raftaar (0.6 dheere – 1.4 tez; har device + Live awaaz)
-  convoSec: number; // v62: Naina ke jawab ke baad itne second tak bina "Naina" bole baat (10 / 20 / 30 / 60)
+  convoSec: number; // v62: dono taraf itne second khamoshi par baat khatam, phir "Naina" bolna hoga (v65: pehle se 20; Naina ke bolte waqt ghadi nahi chalti)
 }
 
 const DEFAULT_SETTINGS: Settings = {
@@ -249,7 +249,7 @@ const DEFAULT_SETTINGS: Settings = {
   alertHealth: true,
   alertCycle: true,
   voiceRate: 0.85,
-  convoSec: 30,
+  convoSec: 20, // v65: pehle 30
 };
 
 // ---------- Reporter se aane wala data ----------
