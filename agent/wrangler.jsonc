@@ -16,6 +16,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MonitorHub"] }, { "tag": "v2", "new_sqlite_classes": ["Registry"] }],
   "vars": {
     "GEMINI_MODEL": "gemini-3.6-flash",
+    // v65: halki baat-cheet (namaste, kaisi ho, shukriya…) ka tez model — na mile to apne aap GEMINI_MODEL
+    "GEMINI_FAST_MODEL": "gemini-3.5-flash-lite",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     // Saaf awaaz (Jarvis jaisi): Gemini Live model aur ladki ki awaaz
     "GEMINI_LIVE_MODEL": "gemini-3.8-live",
@@ -35,6 +37,7 @@
       },
       "vars": {
         "GEMINI_MODEL": "gemini-3.6-flash",
+        "GEMINI_FAST_MODEL": "gemini-3.5-flash-lite",
         "WORKERS_AI_MODEL": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
         "GEMINI_LIVE_MODEL": "gemini-3.8-live",
         "GEMINI_VOICE": "Kore",

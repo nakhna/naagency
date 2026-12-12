@@ -1,5 +1,5 @@
 // Naina — AI se jawab: pehle Gemini, free khatam ho to Workers AI
-// Version 26
+// Version 27 (v65: jawab bante bante (stream), halki baat ke liye tez model)
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -10,7 +10,16 @@ export interface AiEnv {
   AI?: { run(model: string, input: unknown): Promise<unknown> };
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
+  GEMINI_FAST_MODEL?: string; // v65: halki baat-cheet ka tez model
+  GEMINI_BASE?: string; // v65: sirf jaanch (NAINA_TEST) — nakli Gemini ka pata; asli mein khaali
   WORKERS_AI_MODEL?: string;
+}
+
+/** v65: ek sawal ke liye khaas: kaunsa model, aur jawab bante bante (onText = ab tak ka poora jawab) */
+export interface AskOpts {
+  model?: string;
+  onText?: (soFar: string) => void;
+  onReset?: () => void; // jo text dikhaya tha woh jawab nahi tha (Gemini ne beech mein tool bulaya) — mita do
 }
 
 export interface AiAnswer {
@@ -38,10 +47,38 @@ export interface ToolSpec {
 export const GEMINI_MAX_MS = 12000;
 /** v62: Gemini 3 bina kahe "medium/high" sochta hai (20–30 sec). Aam baat-cheet ke liye "low" — jawab kuch second mein */
 export type Thinking = "low" | "default";
-let thinkingOk = true; // Gemini ne ye setting mana ki to aage bina setting (jawab kabhi na ruke)
-async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low"): Promise<AiAnswer> {
-  const model = env.GEMINI_MODEL || "gemini-3.6-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+const noThinking = new Set<string>(); // v65: jis model ne ye setting mana ki, us par aage bina setting (har model ka alag)
+/** v65: stream (SSE) ke hisse padh kar ek jawab jaisa banao — text turant onText ko */
+async function readStream(res: Response, onPart: (p: GemPart) => void): Promise<void> {
+  if (!res.body) { const t = await res.text(); for (const p of partsOfEvents(t)) onPart(p); return; }
+  const rd = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (value) buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf("\n")) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); for (const p of partsOfEvents(line)) onPart(p); }
+    if (done) { for (const p of partsOfEvents(buf.trim())) onPart(p); return; }
+  }
+}
+type GemPart = { text?: string; thought?: boolean; thoughtSignature?: string; functionCall?: { name: string; args?: Record<string, unknown> } };
+/** "data: {...}" wali lines se parts (ek line = ek hissa) */
+export function partsOfEvents(chunk: string): GemPart[] {
+  const out: GemPart[] = [];
+  for (const raw of chunk.split("\n")) {
+    const line = raw.trim();
+    if (!line.startsWith("data:")) continue;
+    try {
+      const d = JSON.parse(line.slice(5).trim()) as { candidates?: Array<{ content?: { parts?: GemPart[] } }>; error?: { message?: string } };
+      if (d.error) { const e = new Error(`gemini stream: ${String(d.error.message || "galti").slice(0, 200)}`) as Error & { gem?: boolean }; e.gem = true; throw e; }
+      for (const p of d.candidates?.[0]?.content?.parts || []) out.push(p);
+    } catch (e) { if ((e as { gem?: boolean }).gem) throw e; /* adhoori line — chhodo */ }
+  }
+  return out;
+}
+async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low", opts: AskOpts = {}): Promise<AiAnswer> {
+  const model = opts.model || env.GEMINI_MODEL || "gemini-3.6-flash";
+  const stream = !!opts.onText;
+  const url = `${env.GEMINI_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:${stream ? "streamGenerateContent?alt=sse" : "generateContent"}`;
   const contents: unknown[] = history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] }));
   let searched = false;
   const used: string[] = [];
@@ -51,33 +88,62 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
     const left = deadline - Date.now();
     if (left < 1500) { const e = new Error(`gemini: ${GEMINI_MAX_MS / 1000} sec mein jawab nahi`) as Error & { fallback?: boolean }; e.fallback = true; throw e; }
     let res: Response;
+    // v65: samay-seema sirf pehle shabd tak; jawab aana shuru ho gaya (stream) to poora aane do (45 sec tak)
+    const ctl = new AbortController();
+    let started = false;
+    const tm = setTimeout(() => { if (!started) ctl.abort(); }, left);
+    const hardTm = setTimeout(() => ctl.abort(), Math.max(left, 45000));
+    const useThinking = thinking === "low" && !noThinking.has(model);
     try {
       res = await fetch(url, {
-      signal: AbortSignal.timeout(left),
+      signal: ctl.signal,
       method: "POST",
       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY || "" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents,
         ...(decls && round < 3 ? { tools: decls } : {}),
-        generationConfig: { temperature: 0.4, maxOutputTokens: 4096, ...(thinking === "low" && thinkingOk ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096, ...(useThinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
       }),
     });
     } catch (e) { // samay khatam / judaav toota — Workers AI se turant jawab
+      clearTimeout(tm); clearTimeout(hardTm);
       const err = new Error(`gemini: ${/abort|timeout/i.test(String(e)) ? `${GEMINI_MAX_MS / 1000} sec mein jawab nahi` : String(e).slice(0, 80)}`) as Error & { fallback?: boolean };
       err.fallback = true; throw err;
     }
-    const body = await res.text();
-    if (!res.ok && res.status === 400 && thinking === "low" && thinkingOk && /thinking/i.test(body)) { thinkingOk = false; round--; continue; } // setting nahi maani — bina setting dobara
-    if (!res.ok) {
-      const err = new Error(`gemini ${res.status}: ${body.slice(0, 300)}`) as Error & { fallback?: boolean };
-      err.fallback = isQuotaOrUnavailable(res.status, body);
+    let content: { role?: string; parts?: GemPart[] } | undefined;
+    try {
+      if (!res.ok) {
+        const body = await res.text();
+        if (res.status === 400 && useThinking && /thinking/i.test(body)) { noThinking.add(model); round--; continue; } // setting nahi maani — bina setting dobara
+        const err = new Error(`gemini ${res.status}: ${body.slice(0, 300)}`) as Error & { fallback?: boolean; status?: number };
+        err.fallback = isQuotaOrUnavailable(res.status, body);
+        err.status = res.status;
+        throw err;
+      }
+      if (stream) {
+        const parts: GemPart[] = [];
+        let soFar = "", shown = false, called = false;
+        await readStream(res, (p) => {
+          started = true;
+          parts.push(p);
+          if (p.functionCall) { called = true; if (shown) { shown = false; soFar = ""; opts.onReset?.(); } return; }
+          if (p.text && !p.thought && !called) { soFar += p.text; if (soFar.trim()) { shown = true; opts.onText!(soFar); } }
+        });
+        content = { role: "model", parts };
+      } else {
+        const body = await res.text();
+        const data = JSON.parse(body) as { candidates?: Array<{ content?: { role?: string; parts?: GemPart[] } }> };
+        content = data.candidates?.[0]?.content;
+      }
+    } catch (e) {
+      const err = e as Error & { fallback?: boolean };
+      if (err.fallback === undefined) { // stream beech mein toota / samay khatam
+        const x = new Error(`gemini: ${/abort|timeout/i.test(String(e)) ? `${GEMINI_MAX_MS / 1000} sec mein jawab nahi` : String(e).slice(0, 80)}`) as Error & { fallback?: boolean };
+        x.fallback = true; throw x;
+      }
       throw err;
-    }
-    const data = JSON.parse(body) as {
-      candidates?: Array<{ content?: { role?: string; parts?: Array<{ text?: string; functionCall?: { name: string; args?: Record<string, unknown> } }> } }>;
-    };
-    const content = data.candidates?.[0]?.content;
+    } finally { clearTimeout(tm); clearTimeout(hardTm); }
     const parts = content?.parts || [];
     const calls = parts.filter((p) => p.functionCall);
     if (calls.length && tools.length) {
@@ -95,7 +161,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
       contents.push({ role: "user", parts: responses });
       continue;
     }
-    const text = parts.map((p) => p.text || "").join("").trim();
+    const text = parts.map((p) => (p.thought ? "" : p.text || "")).join("").trim();
     if (!text) {
       const err = new Error("gemini: khaali jawab") as Error & { fallback?: boolean };
       err.fallback = true;
@@ -129,11 +195,23 @@ async function askWorkersAi(env: AiEnv, system: string, history: ChatTurn[]): Pr
  * Gemini ki koi doosri galti (jaise galat key) par bhi Workers AI se jawab diya jaata hai,
  * taake sawal bina jawab ke na rahe — aur note mein wajah batayi jaati hai.
  */
-export async function askAi(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low"): Promise<AiAnswer> {
+export async function askAi(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low", opts: AskOpts = {}): Promise<AiAnswer> {
   if (env.GEMINI_API_KEY) {
     try {
-      return await askGemini(env, system, history, tools, thinking);
+      try {
+        return await askGemini(env, system, history, tools, thinking, opts);
+      } catch (e) {
+        // v65: tez model (halki baat) na mile / mana kare (galat naam, 400/404) to turant aam model se — Workers AI tak nahi
+        const err = e as Error & { fallback?: boolean; status?: number };
+        const main = env.GEMINI_MODEL || "gemini-3.6-flash";
+        if (opts.model && opts.model !== main && (err.status === 400 || err.status === 404)) {
+          opts.onReset?.();
+          return await askGemini(env, system, history, tools, thinking, { ...opts, model: main });
+        }
+        throw e;
+      }
     } catch (e) {
+      opts.onReset?.(); // jo aadha dikhaya tha woh mita do — Workers AI ka poora jawab aayega
       const err = e as Error & { fallback?: boolean };
       const ans = await askWorkersAi(env, system, history);
       ans.note = /sec mein jawab nahi/.test(err.message)

@@ -3,7 +3,7 @@
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 38;
+const APP_VERSION = 39;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -261,7 +261,32 @@ function onMsg(m) {
     case "days": if (Array.isArray(m.days)) { S.days = m.days; renderDays(); } break; // v56: purana hisaab aaya
     case "report": if (m.hud) renderHudToday(m.items); else renderReport(m.day, m.items); break;
     case "trades": renderTrades(m.day, m.rows); break;
+    case "chat_part": // v65: jawab bante bante dikhao; pehla vakya poora hote hi bolna shuru (baaki poora jawab aane par)
+      if (m.reset) { if (STREAM.sid === m.sid) { STREAM.text = ""; renderChat(); } break; }
+      if (STREAM.sid !== m.sid) { STREAM.sid = m.sid; STREAM.spoken = ""; }
+      STREAM.text = String(m.text || ""); STREAM.lang = m.lang || "hi";
+      renderChat();
+      if (!STREAM.spoken && !isAndroid && S.mode === "voice" && !liveConvo() && window.VoicePath && window.VoicePath.firstChunk) {
+        const cut = window.VoicePath.firstChunk(STREAM.text);
+        if (cut > 0) {
+          const first = STREAM.text.slice(0, cut);
+          if (vpSpeakOk(first, "reply")) { STREAM.spoken = first; speak(first, LANG_BCP[STREAM.lang] || "hi-IN"); }
+        }
+      }
+      break;
     case "chat":
+      if (m.role === "assistant" && !m.live && STREAM.sid) { // v65: bante-bante wala bulbula ab poora jawab ban gaya
+        const spoken = m.sid && m.sid === STREAM.sid ? STREAM.spoken : "";
+        STREAM.sid = null; STREAM.text = ""; STREAM.spoken = "";
+        if (spoken) {
+          S.chat.push(m); renderChat();
+          const full = String(m.text);
+          const rest = full.startsWith(spoken) ? full.slice(spoken.length).trim() : full; // jo bola ja chuka, dobara nahi
+          if (rest && m.speak && S.mode === "voice" && vpSpeakOk(rest, "reply")) speak(rest, LANG_BCP[m.lang] || "hi-IN");
+          else if (!HUD.speaking) listenReplyDone(); // pehla hissa bol chuki — ab sunna shuru (bol rahi ho to bolna khatam hone par apne aap)
+          break;
+        }
+      }
       S.chat.push(m);
       // Seedhi baat (Gemini Live) ki likhi hui baat server se aa gayi — kaccha (draft) hata do
       if (m.live && LIVE.draft && LIVE.draft.committed) LIVE.draft = null;
@@ -384,7 +409,9 @@ if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged
 // Gemini na chale (key nahi / roz ki had khatam / net) to apne aap device ki awaaz.
 const GEM = { failUntil: 0, ctx: null, queue: Promise.resolve(), pending: new Map(), seq: 0, current: null, busy: 0, gen: 0 };
 /** v62: naya sawal — purana jawab (bol rahi ho ya bolne ki line mein ho) wahin chhodo */
-function newQuestion() { GEM.gen++; stopSpeaking(); }
+function newQuestion() { GEM.gen++; stopSpeaking(); STREAM.sid = null; STREAM.text = ""; STREAM.spoken = ""; }
+/** v65: jawab bante bante (server ka chat_part): sid = kaunsa jawab, text = ab tak, spoken = jo hissa bol diya */
+const STREAM = { sid: null, text: "", spoken: "", lang: "hi" };
 const LANG_NAME = { "hi-IN": "Hindi", "pa-IN": "Punjabi", "kn-IN": "Kannada", "ta-IN": "Tamil", "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "ml-IN": "Malayalam", "or-IN": "Odia", "en-IN": "Indian English" };
 function gemAudioCtx() {
   if (!GEM.ctx) { try { GEM.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
@@ -682,6 +709,11 @@ const DATA_TOOLS = [{
   name: "news_itihaas", need: "k_newshist",
   description: "Badi news (NFP, CPI...) par pichhle saalon mein bhav 30 minute mein kitna hila, aur aankda andaze se upar/neeche aane par kidhar gaya. Disha sirf aankda aane ke baad batao.",
   parameters: { type: "OBJECT", properties: { news: { type: "STRING", description: "News ka naam (khaali = agli badi news)" }, pair: { type: "STRING", description: "Pair (khaali = gold)" } } },
+}, {
+  // v65: EA ki files ab hidayat mein nahi — zaroorat par yahan se
+  name: "ea_files", need: ["h_setfile", "h_setcheck", "h_docs"],
+  description: "Haal ki .set files (EA ke inputs) aur user ki di hui EA / strategy ki jaankari (qaide, SSD) lao. .set file ke inputs, kisi input ka naam ya EA ke qaide ke sawal par bulao.",
+  parameters: { type: "OBJECT", properties: { khoj: { type: "STRING", description: "'set' (sirf .set files), 'qaide' (sirf EA ki jaankari) ya khaali (dono)" } } },
 }];
 const DATA_WAIT = new Map();
 function dataQueryReq(tool, args) {
@@ -1883,7 +1915,7 @@ function renderChat() {
     const body = parts.map((p, j) => j % 2 ? `<pre>${esc(p.trim())}</pre><div class="setbtns"><button data-copyset="${i}:${j}">Copy</button><button data-saveset="${i}:${j}">.set file save karo</button></div>` : esc(p)).join("");
     const meta = m.role === "assistant" && m.model ? `<div class="meta">${esc(m.model)}${m.note ? " · " + esc(m.note) : ""}</div>` : "";
     return `<div class="msg ${m.role === "user" ? "user" : "assistant"}">${body}${meta}</div>`;
-  }).join("") + live) || '<p class="muted">Kuch bhi poochho — jaise "aaj ka hisaab batao", "kal floating kab sabse zyada tha?", ya "floating −200 se kam rakhne wali set file bana do".</p>';
+  }).join("") + live + (STREAM.sid && STREAM.text ? `<div class="msg assistant">${esc(STREAM.text)}<div class="meta">likh rahi hai…</div></div>` : "")) || '<p class="muted">Kuch bhi poochho — jaise "aaj ka hisaab batao", "kal floating kab sabse zyada tha?", ya "floating −200 se kam rakhne wali set file bana do".</p>';
   if (S.tab === "chat") window.scrollTo(0, document.body.scrollHeight);
   if (WIDE.matches) { const box = $("msgs"); box.scrollTop = box.scrollHeight; }
 }
@@ -2011,6 +2043,7 @@ window.onAndroidUtterance = (b64, wake) => {
   sendVoice(b64, wake, () => safe(() => bridge.replyDone()));
 };
 function listenReplyDone() {
+  if (STREAM.sid && STREAM.spoken) return; // v65: jawab ka pehla hissa bola, baaki abhi aana hai — sunna tab shuru jab poora bol chuke
   if (isAndroid) { safe(() => bridge.replyDone()); return; }
   if (LS.convo) { LS.awaiting = false; LS.convoUntil = Date.now() + convoMs(); setListenUi("convo"); }
 }

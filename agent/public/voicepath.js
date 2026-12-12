@@ -44,6 +44,23 @@
       VP.recent.push({ key, at: now });
       return true;
     },
+    /**
+     * v65: jawab bante bante — pehla bolne layak tukda kahan khatam hota hai? (-1 = abhi nahi)
+     * Pehla poora vakya (kam se kam 20 akshar); bahut lamba vakya ho to ~180 par comma/space se.
+     * .set file (```) wale jawab ko tukdon mein nahi bolte (-1).
+     */
+    firstChunk(text) {
+      const t = String(text || "");
+      if (t.includes("```")) return -1;
+      const re = /[।.!?\n](?=\s)/g;
+      let m;
+      while ((m = re.exec(t))) { if (m.index + 1 >= 20) return m.index + 1; }
+      if (t.length > 200) {
+        const cut = Math.max(t.lastIndexOf(",", 180), t.lastIndexOf(" ", 180));
+        return cut >= 60 ? cut + 1 : -1;
+      }
+      return -1;
+    },
     label(path) { return path === "live" ? "LIVE BAAT" : path === "basic" ? "SAADHI AWAAZ" : "BAND"; },
   };
   root.VoicePath = VP;
