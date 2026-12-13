@@ -204,6 +204,7 @@ NOWIN = 0x08000000 if IS_WIN else 0  # CREATE_NO_WINDOW
 def ps(script, env_extra=None, timeout=120):
     """PowerShell chalao. Values hamesha env se jaati hain (script mein jodi nahi jaatin)."""
     env = dict(os.environ, **(env_extra or {}))
+    env.pop("PSModulePath", None)  # PowerShell 7 se chalaya ho to purana PowerShell apne module nahi dhoondh pata
     return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
                           env=env, capture_output=True, text=True, timeout=timeout, creationflags=NOWIN)
 
@@ -213,7 +214,7 @@ def signed_by_ollama(path):
     r = ps("$s = Get-AuthenticodeSignature -LiteralPath $env:NAINA_FILE; "
            "if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match 'Ollama') { 'OK' } else { 'NO ' + $s.Status + ' ' + $s.SignerCertificate.Subject }",
            {"NAINA_FILE": path})
-    log.info("Ollama sign: %s", (r.stdout or r.stderr).strip()[:200])
+    log.info("Ollama sign: %s %s", r.stdout.strip()[:200], r.stderr.strip()[:300])
     return r.stdout.strip() == "OK"
 
 
@@ -375,7 +376,10 @@ class Setup:
         self.model = ""
 
     def say(self, step, frac=None, detail=""):
-        log.info("%s %s %s", step, "" if frac is None else "%.0f%%" % (frac * 100), detail)
+        now = time.time()
+        if step != getattr(self, "_ls", None) or frac in (None, 1.0) or now - getattr(self, "_lt", 0) > 10:  # log mein har 10 sec, khidki mein har baar
+            self._ls, self._lt = step, now
+            log.info("%s %s %s", step, "" if frac is None else "%.0f%%" % (frac * 100), detail)
         self.ui(step, frac, detail)
 
     def bring_up(self):
