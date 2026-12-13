@@ -63,6 +63,20 @@ jobs:
           $t = Measure-Command { $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -PassThru; $p.WaitForExit() }
           "exit $($p.ExitCode), $([int]$t.TotalSeconds) sec"
           if ($p.ExitCode -ne 0 -or $t.TotalSeconds -gt 90) { throw "dobara chalana dheema/fail" }
+      - name: Purana Ollama (bina ijazat chal raha) — setup use nayi ijazat ke saath dobara chalaye
+        run: |
+          [Environment]::SetEnvironmentVariable('OLLAMA_ORIGINS', $null, 'User')
+          taskkill /IM "ollama app.exe" /F; taskkill /IM ollama.exe /F; Start-Sleep 3
+          Remove-Item Env:OLLAMA_ORIGINS -ErrorAction SilentlyContinue
+          Start-Process -FilePath "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" -ArgumentList 'serve' -WindowStyle Hidden
+          Start-Sleep 8
+          $mana = $false
+          try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/tags -Headers @{ Origin = 'https://naina-trade.nakhan1523.workers.dev' } | Out-Null } catch { $mana = $true }
+          if (-not $mana) { throw "jaanch bekaar: purana Ollama pehle se maan raha hai" } else { "theek: purana Ollama Naina ko mana kar raha (jaise pehle laptop par)" }
+          $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -PassThru; $p.WaitForExit()
+          "exit $($p.ExitCode)"
+          $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/tags -Headers @{ Origin = 'https://naina-trade.nakhan1523.workers.dev' }
+          if ($p.ExitCode -ne 0 -or $r.Headers['Access-Control-Allow-Origin'] -ne 'https://naina-trade.nakhan1523.workers.dev') { throw "purane Ollama ko nayi ijazat nahi mili" } else { "PASS purana Ollama -> setup ne nayi ijazat ke saath dobara chalaya" }
       - name: Log saath rakho
         if: always()
         run: |
