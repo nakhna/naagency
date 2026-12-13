@@ -2199,7 +2199,7 @@ const LS = {
   on: isAndroid ? !!safe(() => bridge.getListening()) : store.get("listen", "1") === "1",
   state: "off", info: "", running: false, convo: false, convoUntil: 0, awaiting: false, awaitingSince: 0,
   speaking: false, speakTail: 0, lastWake: 0,
-  stream: null, ctx: null, src: null, proc: null, recog: null, acc: [], accLen: 0, frameLen: 0,
+  stream: null, ctx: null, src: null, proc: null, recog: null, acc: [], accLen: 0, frameLen: 0, starting: null, // v73
   floor: 0.006, inSpeech: false, loudRun: 0, quietRun: 0, speechFrames: 0, preroll: [], utt: [], uttStart: 0,
   recent: [], // pichhle ~5 sec ki awaaz (naam ke baad bina ruke boli baat bhi Gemini tak jaaye)
   echoFloor: 0, bargeRun: 0, bargeBuf: [], // beech mein bolna pakadne ke liye
@@ -2265,7 +2265,14 @@ function browserHeard(start, endAt, secs, wake, done) {
   };
   tick();
 }
-async function startListening() {
+/** v73: ek waqt mein ek hi baar mic khulta hai — pehla click (awaaz chalu) aur 🎤 dono saath bulayein to do mic khul kar
+ *  awaaz do baar (mili-juli) jaati thi. Ab doosra bulawa pehle wale ka intezaar karta hai. */
+function startListening() {
+  if (LS.starting) return LS.starting;
+  LS.starting = startListening0().finally(() => { LS.starting = null; });
+  return LS.starting;
+}
+async function startListening0() {
   if (isAndroid || LS.running || !LS.on || document.hidden || !S.tok || !F("n_voice")) return;
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!S.voiceUnlocked) { setListenUi("off", 'Upar "Awaaz chalu karo" dabao (ya page par kahin bhi click karo), phir Naina sunne lagegi.'); return; }

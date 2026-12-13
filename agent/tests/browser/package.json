@@ -1,0 +1,9 @@
+{
+  "name": "naina-browser-jaanch",
+  "private": true,
+  "description": "v73: Naina ka asli page asli Chromium mein, nakli mic ke saath (Playwright)",
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

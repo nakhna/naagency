@@ -34,5 +34,35 @@ jobs:
       - name: Saari jaanch
         working-directory: agent
         run: bash tests/run.sh
+  # v73: asli Chromium mein Naina ka page, nakli mic — sunna (mic -> recording -> Gemini, aur browser ka likha) har build par
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Node cheezein
+        working-directory: agent
+        run: npm ci
+      - name: Playwright + Chromium
+        working-directory: agent/tests/browser
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Browser jaanch (sunna)
+        working-directory: agent
+        run: bash tests/browser/run.sh
+
+  # Dono jaanch paas -> wahi version taiyaar (naina-ready)
+  taiyaar:
+    needs: [jaanch, browser]
+    if: github.ref == 'refs/heads/naina-build'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Pass — ye version taiyaar (naina-ready)
         run: git push origin HEAD:refs/heads/naina-ready --force

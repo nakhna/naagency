@@ -1,0 +1,28 @@
+# v73: sirf browser jaanch (Playwright) — branch "naina-browser-jaanch" par push se. Kuch publish / taiyaar nahi karta.
+name: Naina browser jaanch (test)
+on:
+  push:
+    branches: [naina-browser-jaanch]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Node cheezein
+        working-directory: agent
+        run: npm ci
+      - name: Playwright + Chromium
+        working-directory: agent/tests/browser
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Browser jaanch (sunna)
+        working-directory: agent
+        run: bash tests/browser/run.sh
