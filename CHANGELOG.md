@@ -9,6 +9,8 @@
   4. **Model laptop ke hisaab se:** 12 GB+ RAM aur 10 GB+ khaali jagah = `qwen2.5:7b` (~4.7 GB, zyada sahi), warna `qwen2.5:3b` (~1.9 GB). 5 GB se kam jagah = model nahi (Naina Gemini se). Pehle se 7b/3b pada ho to wahi
   5. Download ki progress khidki mein. Net gaya to 3 koshish; phir bhi na hua ya khidki band ki to **agli baar computer chalu hone par chupchaap wahin se aage** (Windows Run mein ek line, kaam poora hote hi hat jaati hai)
 - GitHub "Build Naina" ab `Naina_Setup.exe` bhi banata hai (naina-apps mein `Naina_Setup.exe`). Asli Windows par jaanch ke liye alag "Naina Setup jaanch" workflow (sirf branch `naina-setup-jaanch`, kuch publish nahi)
+- **Asli Windows par jaanch (GitHub ka khaali Windows, chhota model):** icon + Ollama download (1.9 GB) + Ollama ka sign + install + model — ~2.5 min mein poora; Naina ka page Ollama se baat kar paya (anjaan site ko mana); Ollama ne 1.2–1.7 sec mein jawab diya; dobara chalane par 3–4 sec, kuch dobara download nahi; purane (bina ijazat chal rahe) Ollama ko setup ne nayi ijazat ke saath dobara chalaya
+  - Jaanch mein mile aur theek kiye: kuch PC par Windows ki "Run" key hoti hi nahi (setup ruk jaata tha); PowerShell 7 ke andar se chalane par sign jaanch fail hoti thi
 - Nayi jaanch: tests/installer/test_setup.py (nakli Ollama: purani ijazat par restart, model chunna, net jaane par dobara, jagah kam, dobara chalane par kuch dobara nahi)
 - Server/app v68 hi (koi badlaav nahi). APK v31, Reporter v34 — koi badlaav nahi
 - Dhyan: Edge/Chrome ka naya niyam — https page jab laptop ke andar (127.0.0.1) se baat kare to browser **pehli baar ek "Allow" pooch sakta hai**
