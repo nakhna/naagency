@@ -1,5 +1,12 @@
 # Naina Setup — Windows laptop par EK hi install: Naina app + Ollama (laptop wala dimaag) + model
-# Version 1  (Naina v69)
+# Version 3  (Naina v71)
+#
+# v3 — naya setup purane install par chale to SIRF badli cheez badalti hai, uski purani file hatti hai:
+#   - model badla (naye setup mein naya model) -> naya aane ke BAAD purana hatta hai (sirf wahi jo setup ne laaya tha)
+#   - ijazat (OLLAMA_ORIGINS) se setup ka hataya hua page nikalta hai; client/doosre program ke likhe page rehte hain
+#   - setup ki apni purani files (beech mein ruke download ka kachra, "agli baar aage" wali copy) hatti hain
+#   - Naina ki awaaz (Piper), settings, Ollama khud aur doosre model: kabhi nahi chhoota
+# Misal: v4 mein 7b ki jagah naya model aaya -> client naya setup chalata hai -> naya model aata hai, purana 7b (4.7 GB) hat jaata hai.
 #
 # Client sirf Naina_Setup.exe chalata hai. Baaki sab apne aap:
 #   1. Desktop aur Start Menu par "Naina" ka icon (Edge app ki tarah khulta hai) — Naina turant chal sakti hai (Gemini se)
@@ -26,7 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = 2
+VERSION = 3
 IS_WIN = sys.platform.startswith("win")
 
 APP_URL = "https://naina-trade.nakhan1523.workers.dev"
@@ -64,9 +71,10 @@ def pick_model(ram_gb, free_gb):
     return None
 
 
-def merge_origins(existing):
-    """Pehle se likhe OLLAMA_ORIGINS ko rakho, apne page jodo (dohraav nahi)."""
-    have = [x.strip() for x in str(existing or "").split(",") if x.strip()]
+def merge_origins(existing, drop=()):
+    """Pehle se likhe OLLAMA_ORIGINS ko rakho, apne page jodo (dohraav nahi).
+    drop = setup ke purane version ke daale page jo ab nahi chahiye (v3) — sirf wahi hatte hain."""
+    have = [x.strip() for x in str(existing or "").split(",") if x.strip() and x.strip() not in drop]
     for o in ORIGINS:
         if o not in have:
             have.append(o)
@@ -96,6 +104,31 @@ def pull_progress(lines):
 
 def has_model(names, model):
     return any(n == model or n == model + ":latest" for n in names)
+
+
+OFFERED = (MODEL_BIG, MODEL_SMALL)  # is version ke model — inke alawa setup ka laaya model "purana" hai
+
+
+def old_origins(st):
+    """Setup ke purane version ne jo page ijazat mein daale the aur ab nahi chahiye (v1/v2 ne ORIGINS hi daale the)."""
+    return [o for o in (st.get("origins") or ORIGINS) if o not in ORIGINS]
+
+
+def setup_pulled(st):
+    """Setup ne khud kaun se model laaye. v1/v2 haal mein ye list nahi thi -> unka chuna model unhi ka laaya maana."""
+    if isinstance(st.get("pulled"), list):
+        return list(st["pulled"])
+    return [st["model"]] if st.get("model") else []
+
+
+def choose_model(force, st, names, ram, free):
+    """Kaunsa model chahiye. Pichhla chuna model tabhi rehta hai jab woh is version mein bhi diya jaata ho."""
+    if force:
+        return force
+    if st.get("model") in OFFERED:
+        return st["model"]
+    have = [m for m in OFFERED if has_model(names, m)]
+    return have[0] if have else pick_model(ram, free)
 
 
 def ram_gb():
@@ -148,10 +181,10 @@ def save_state(st):
 
 # ---------------------------------------------------------------- Ollama se baat
 
-def http(path, body=None, timeout=5, origin=None):
+def http(path, body=None, timeout=5, origin=None, method=None):
     req = urllib.request.Request(API + path, data=json.dumps(body).encode() if body is not None else None,
                                  headers={"content-type": "application/json", **({"Origin": origin} if origin else {})},
-                                 method="POST" if body is not None else "GET")
+                                 method=method or ("POST" if body is not None else "GET"))
     return urllib.request.urlopen(req, timeout=timeout)
 
 
@@ -187,6 +220,53 @@ def pull(model, on_progress):
             on_progress(done, total, status)
     if not has_model(model_names(), model):
         raise RuntimeError("model download poora nahi hua")
+
+
+def delete_model(model):
+    """Purana model hatao (Ollama ka apna tareeka). Pehle se na ho to bhi theek."""
+    try:
+        with http("/api/delete", {"model": model}, timeout=60, method="DELETE") as r:
+            return r.status == 200
+    except urllib.error.HTTPError as e:
+        return e.code == 404
+    except (OSError, ValueError):
+        return False
+
+
+def clean_leftovers():
+    """Setup ki apni purani files: beech mein ruke Ollama download ka kachra (1 ghante se purana)."""
+    base = tempfile.gettempdir()
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return []
+    gone = []
+    for n in names:
+        p = os.path.join(base, n)
+        try:
+            if n.startswith("naina_setup_") and os.path.isdir(p) and os.path.isfile(os.path.join(p, "OllamaSetup.exe")) \
+                    and time.time() - os.path.getmtime(p) > 3600:
+                shutil.rmtree(p, ignore_errors=True)
+                gone.append(n)
+        except OSError:
+            pass
+    return gone
+
+
+def remove_resume_copy():
+    """Kaam poora: 'agli baar aage' ke liye rakhi Naina_Setup.exe copy ki ab zaroorat nahi."""
+    me = os.path.join(APP_DIR, "Naina_Setup.exe")
+    if not os.path.isfile(me):
+        return
+    if getattr(sys, "frozen", False) and os.path.normcase(sys.executable) == os.path.normcase(me):
+        if IS_WIN:  # khud chal rahi file abhi nahi mit sakti -> band hone ke thodi der baad
+            subprocess.Popen('cmd /c ping -n 6 127.0.0.1 >nul & del /f /q "%s"' % me, creationflags=NOWIN | 0x00000008, close_fds=True)
+        return
+    try:
+        os.remove(me)
+        log.info("purani copy hatai: %s", me)
+    except OSError as e:
+        log.warning("purani copy nahi hati: %s", e)
 
 
 def ollama_exe():
@@ -393,18 +473,27 @@ class Setup:
 
     def run(self):
         st = load_state()
+        gone = clean_leftovers()
+        if gone:
+            log.info("purana kachra hataya: %s", gone)
         set_run_baaki(True)  # beech mein ruke to agli baar aage — sab hone par hat jaata hai
         if self.shortcuts:
             self.say("Naina ka icon bana rahi hoon…")
             make_shortcuts()
 
         # Naina ke page ko Ollama se baat karne ki ijazat — Ollama chalu hone se PEHLE (woh shuru mein hi padhta hai)
-        want = merge_origins(get_user_env("OLLAMA_ORIGINS"))
-        if want != get_user_env("OLLAMA_ORIGINS"):
+        drop = old_origins(st)
+        was = get_user_env("OLLAMA_ORIGINS")
+        want = merge_origins(was, drop)
+        if want != was:
             set_user_env("OLLAMA_ORIGINS", want)
-        os.environ["OLLAMA_ORIGINS"] = merge_origins(os.environ.get("OLLAMA_ORIGINS"))
+        os.environ["OLLAMA_ORIGINS"] = merge_origins(os.environ.get("OLLAMA_ORIGINS"), drop)
+        st["origins"] = list(ORIGINS)
+        dropped = [o for o in drop if o in was.split(",")]
 
+        fresh = False
         if not ollama_exe():
+            fresh = True
             self.say("Ollama download ho raha hai…", 0.0)
             tmpd = tempfile.mkdtemp(prefix="naina_setup_")
             f = os.path.join(tmpd, "OllamaSetup.exe")
@@ -424,7 +513,7 @@ class Setup:
         self.say("Ollama chalu kar rahi hoon…")
         if not wait_up(20):  # naya install hua ho to Ollama khud chalu ho raha hoga — do-do mat chalao
             self.bring_up()
-        if not origin_ok():  # purana Ollama, purani ijazat ke saath chal raha — nayi ijazat ke saath dobara
+        if not origin_ok() or (dropped and not fresh):  # purani ijazat ke saath chal raha (ya hataya page abhi bhi maan raha) — nayi ke saath dobara
             self.say("Ollama ko nayi ijazat ke saath dobara chala rahi hoon…")
             stop_ollama()
             self.bring_up()
@@ -432,17 +521,17 @@ class Setup:
                 raise RuntimeError("Ollama Naina ke page ko jawab nahi de raha (OLLAMA_ORIGINS)")
 
         names = model_names()
-        model = self.force_model or st.get("model") or ""
+        pulled = setup_pulled(st)
+        model = choose_model(self.force_model, st, names, ram_gb(), free_gb(models_dir()))
         if not model:
-            have = [m for m in (MODEL_BIG, MODEL_SMALL) if has_model(names, m)]
-            model = have[0] if have else pick_model(ram_gb(), free_gb(models_dir()))
-        if not model:
-            st.update(done=True, model="", note="jagah kam")
+            st.update(done=True, model="", pulled=pulled, note="jagah kam")  # jo pehle se hai use nahi chhoota
             save_state(st)
             set_run_baaki(False)
+            remove_resume_copy()
             return "nospace"
         self.model = model
         st["model"] = model
+        st["pulled"] = pulled
         save_state(st)
         if not has_model(names, model):
             self.say("Naina ka laptop wala dimaag aa raha hai (%s)…" % model, 0.0)
@@ -461,9 +550,21 @@ class Setup:
                     if i == 2:
                         raise
                     time.sleep(10 * (i + 1))
-        st.update(done=True, version=VERSION, at=int(time.time()))
+            if model not in pulled:
+                pulled.append(model)
+        # naya model aa gaya — ab setup ke laaye purane model hatao (client ke apne / doosre model nahi)
+        if has_model(model_names(), model):
+            for old in [m for m in pulled if m != model]:
+                self.say("Purana model hata rahi hoon (%s)…" % old)
+                if delete_model(old):
+                    pulled.remove(old)
+                    log.info("purana model hataya: %s", old)
+                else:
+                    log.warning("purana model nahi hata: %s (agli baar phir koshish)", old)
+        st.update(pulled=pulled, done=True, version=VERSION, at=int(time.time()))
         save_state(st)
         set_run_baaki(False)
+        remove_resume_copy()
         self.say("Ho gaya", 1.0)
         return "ok"
 
