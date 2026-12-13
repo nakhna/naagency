@@ -16,12 +16,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Naina Setup banao
-        working-directory: installer
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "pyinstaller>=6.0"
-          python -m PyInstaller --noconfirm --onefile --noconsole --name Naina_Setup --icon naina.ico --version-file version.txt --add-data "naina.ico;." naina_setup.py
+      - name: Naina Setup banao (v70 tareeka — apna bootloader, bina UPX)
+        run: installer\build_setup.ps1
+      - name: Tulna ke liye purane tareeke wala bhi banao (v69 jaisa)
+        run: installer\build_setup.ps1 -Stock -Name Naina_Setup_purana
+      - name: Defender scan — naya (fail ho to jaanch fail)
+        run: installer\scan_defender.ps1 installer\dist\Naina_Setup.exe
+      - name: Defender scan — purana (sirf tulna)
+        run: installer\scan_defender.ps1 installer\dist\Naina_Setup_purana.exe -NoFail
       - name: Pehle Ollama nahi hona chahiye
         run: |
           if (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") { throw "Ollama pehle se hai — jaanch bekaar" } else { "theek: Ollama nahi hai" }
@@ -88,4 +90,27 @@ jobs:
           name: Naina_Setup_jaanch
           path: |
             installer/dist/Naina_Setup.exe
+            installer/dist/Naina_Setup_purana.exe
             installer/dist/setup.log
+
+  # v70: doosra antivirus (ClamAV) — dono EXE scan
+  clamav:
+    needs: windows
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Naina_Setup_jaanch
+          path: exe
+      - name: ClamAV scan
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clamav >/dev/null
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet || sudo freshclam
+          ls -la exe
+          rc=0
+          clamscan --version
+          clamscan --no-summary exe/Naina_Setup.exe && echo "PASS ClamAV: naya Naina_Setup.exe saaf" || { echo "FAIL ClamAV: naya"; rc=1; }
+          clamscan --no-summary exe/Naina_Setup_purana.exe && echo "ClamAV: purana saaf" || echo "ClamAV: purana pakda gaya (sirf tulna)"
+          exit $rc

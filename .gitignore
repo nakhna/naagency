@@ -2,3 +2,5 @@ installer/__pycache__/
 installer/build/
 installer/dist/
 installer/*.spec
+installer/.venv-setup/
+installer/.venv-stock/

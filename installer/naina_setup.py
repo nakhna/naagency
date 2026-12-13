@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.request
 
-VERSION = 1
+VERSION = 2
 IS_WIN = sys.platform.startswith("win")
 
 APP_URL = "https://naina-trade.nakhan1523.workers.dev"

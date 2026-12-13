@@ -46,10 +46,11 @@ jobs:
           name: Naina_Reporter_EXE
           path: reporter/dist/Naina_Reporter.zip
       # v69: client laptop ke liye ek hi install — Naina ka icon + Ollama + model (installer/naina_setup.py)
+      # v70: apna bootloader + bina UPX (antivirus scan mein paas), phir Defender scan — khatra mila to publish nahi
       - name: Naina Setup banao
-        working-directory: installer
-        run: |
-          python -m PyInstaller --noconfirm --onefile --noconsole --name Naina_Setup --icon naina.ico --version-file version.txt --add-data "naina.ico;." naina_setup.py
+        run: installer\build_setup.ps1
+      - name: Naina Setup — Defender scan
+        run: installer\scan_defender.ps1 installer\dist\Naina_Setup.exe
       - uses: actions/upload-artifact@v4
         with:
           name: Naina_Setup_EXE
