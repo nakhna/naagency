@@ -30,7 +30,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 67;
+const VERSION = 68;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 /** v66: laptop ke Ollama ka saar kitni der mein naya (ms) — har 2 min; zyada baar = Cloudflare ki zyada padhai */

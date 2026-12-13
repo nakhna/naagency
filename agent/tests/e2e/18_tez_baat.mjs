@@ -120,10 +120,14 @@ ok(ra.fin && ra.reqs.length === 0 && /1 account juda hai/.test(ra.fin.text), "ki
 // 6. v66: teesra raasta — laptop ka Ollama (data ka seedha sawal laptop par; gehra sawal Gemini; Ollama na chale to Gemini)
 const wait = async (n, f, ms = 3000) => { let x; for (let i = 0; i < ms / 50 && !x; i++) { await sleep(50); x = am.slice(n).find(f); } return x; };
 let n6 = am.length; ws.send(JSON.stringify({ t: "local_ai", ok: true, model: "qwen2.5:3b" }));
-ok(!(await wait(n6, (x) => x.t === "local_ctx", 700)), "laptop ka raasta default band (admin tick ke bina saar nahi bheja)");
+const lc0 = await wait(n6, (x) => x.t === "local_ctx");
+ok(!!lc0, "v68: laptop ka raasta pehle se chalu (admin tick ke bina saar bheja)");
+await post("/api/admin", { op: "update", id: c.client.id, features: { n_laptop: false } }, a.token); await sleep(500);
+n6 = am.length; ws.send(JSON.stringify({ t: "local_ai", ok: true, model: "qwen2.5:3b" }));
+ok(!(await wait(n6, (x) => x.t === "local_ctx", 700)), "admin tick hataye to laptop ka raasta band");
 await post("/api/admin", { op: "update", id: c.client.id, features: { n_laptop: true } }, a.token); await sleep(500);
 n6 = am.length; ws.send(JSON.stringify({ t: "local_ai", ok: true, model: "qwen2.5:3b" }));
-const lc = await wait(n6, (x) => x.t === "local_ctx");
+const lc = (await wait(n6, (x) => x.t === "local_ctx")) || lc0;
 ok(lc && /DATA:/.test(lc.system) && /Accounts abhi/.test(lc.system) && /GEMINI/.test(lc.system) && lc.system.length < 6100 && lc.v, `laptop ko chhota saar + qaide mile (${lc ? lc.system.length : 0} akshar)`);
 ok(lc && !/Input10=value10|Qaida: grid|"entry":/.test(lc.system), "laptop ke saar mein .set / EA files / kachchi trades nahi");
 const LQ = "balance aur equity mein kitna fark hai";

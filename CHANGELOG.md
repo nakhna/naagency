@@ -1,5 +1,13 @@
 # Naina — Changelog
 
+## Version 68 — 2026-12-13 (Laptop ka Ollama pehle se chalu)
+- **User ka faisla (13 Dec):** laptop ka Ollama (`n_laptop`) ab har client ke liye **pehle se chalu**. Data ke seedhe sawal ("Raju ka floating kitna hai") us laptop ke Ollama se, naye/gehre sawal Gemini se
+  - Jis laptop par Ollama nahi, ya Ollama 2.5 sec mein pehla shabd na de, ya aankda data se mel na khaye — wahan apne aap Gemini (jawab hamesha milta hai)
+  - Naap (4-core laptop, bina GPU): 7B model pehla vakya 2.9–6.1 sec, 3B 2.0–3.2 sec — 1.5 sec ke lakshya se dheema
+  - Admin kisi client ke liye tick hata de to us client ke liye band
+- Auto voice (`n_autovoice`) pehle jaisa band. Nayi jaanch: unit v68 (3), e2e 18 section 6 (pehle se chalu, admin tick hataye to band)
+- App asset v68 (APP_VERSION 44). APK v31 (v67 wala, koi badlaav nahi). Reporter / MQL5 mein koi badlaav nahi
+
 ## Version 67 — 2026-12-13 (Text aate hi bolna — vakya poora hone ka intezaar nahi; phone par phone ki ladki wali awaaz pehle; mard ki awaaz kahin nahi, Jarvis bhi ladki ki awaaz)
 - **Text aate hi bolna (laptop aur phone dono):** pehle Naina jawab ka **pehla poora vakya** aane ka intezaar karti thi, aur baaki hissa **poora jawab** aane par bolti thi. Ab Gemini ka text jaise-jaise aata hai, waise-waise tukdon mein bolti hai
   - Pehla tukda: vakya poora ho to wahin, warna comma par, warna **~5 shabd** aate hi aakhri poore shabd tak. Misal: Gemini ne abhi "Aaj aapka munafa 200 dollar raha aur" bheja — Naina turant "Aaj aapka munafa 200 dollar raha" bolne lagti hai, baaki aata rehta hai
