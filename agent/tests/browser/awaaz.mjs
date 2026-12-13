@@ -49,13 +49,12 @@ export function jhonkeGino(buf) {
     seg: seg.map(([x, y]) => [+(x * 0.02).toFixed(2), +((y + 1) * 0.02).toFixed(2)]) };
 }
 
-// Pehchaan: pehle shabd ki shuruaat se aakhri shabd ke ant tak ki lambai (6 wala ~2.6 s, 9 wala ~3.8 s).
-// Ginti par nahi: Chrome ka shor-hatana nakli (ek jaisi pitch) awaaz ke beech ke shabd tod deta hai (CI mein 9 ki jagah 10/12 gine),
-// par pehla/aakhri shabd kata to lambai chhoti hogi — wahi asli jaanch hai.
-export function pehchano(g, chhoot = 0.35) {
-  let best = null;
-  for (const [k, s] of Object.entries(SAWAL)) { const want = s.jhonke.reduce((a, [d, gp]) => a + d + gp, 0), diff = Math.abs(g.lambai - want); if (diff <= chhoot && (!best || diff < best.diff)) best = { k: +k, want, diff, ...s }; }
-  return best;
+// Pehchaan: jhonkon ki ginti (6 ya 9) + lambai kam se kam utni (pehla/aakhri shabd kata to ginti aur lambai dono ghatenge).
+// Jaanch mein Chrome ka shor-hatana band rakhte hain (sune.mjs): woh nakli ek-jaisi-pitch wali awaaz ke beech ke shabd daba deta tha.
+export function pehchano(g) {
+  const s = SAWAL[g.count]; if (!s) return null;
+  const want = s.jhonke.reduce((a, [d, gp]) => a + d + gp, 0);
+  return g.lambai >= want - 0.3 ? { k: g.count, want, ...s } : null;
 }
 
 // Nakli sawal: ginti alag-alag (6 aur 9) — Hinglish sawal jo asli client bolta
