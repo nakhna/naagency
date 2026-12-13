@@ -1,5 +1,17 @@
 # Naina — Changelog
 
+## Version 70 — 2026-12-13 (Naina Setup v2: antivirus scan mein paas)
+- **User ki maang (13 Dec):** pehle "Windows protected khatm ho", phir "filhaal free wala aisa banao jo scan mein paas ho jaye". Microsoft Store wala raasta chhoda (government ID chahiye)
+- **Setup v2 (installer/build_setup.ps1):** code wahi, sirf banane ka tareeka badla:
+  1. PyInstaller ka **bootloader ab yahin source se banta hai**. Misal: bana-banaya bootloader hazaaron programs (kuch virus bhi) mein ek jaisa hota hai, isliye kuch antivirus use dekhte hi shak karte hain; apna bana hua alag hota hai
+  2. **UPX se file nahi dabate** (`--noupx`) — dabi hui EXE antivirus ko sandigdh lagti hai
+  3. Alag venv, taaki Reporter ke build par asar na pade
+- **"Build Naina" ab har baar Windows Defender (naye signature) se scan karta hai**; khatra mila to publish hi nahi hota (installer/scan_defender.ps1)
+- "Naina Setup jaanch" mein naya + purana (v69 tareeka) dono banta hai, dono Defender aur ClamAV se scan
+- **Asli Windows jaanch (13 Dec):** Defender (signature 1.465.72.0) — naya PASS, purana bhi PASS; ClamAV 1.5.5 — dono saaf. Install jaanch phir se poori PASS (Ollama, ijazat, model, icon, jawab 1.2 sec, dobara 3 sec, purana Ollama)
+- **Nahi hatta:** neeli "Windows protected your PC" (SmartScreen) — yeh sirf sign certificate ya Store se jaati hai; bina sign file ke tab tak aayegi jab tak kaafi download na ho jaayein
+- Setup version 1 → 2 (file version 1.0.1.0). Server/app v68 hi, APK v31 aur Reporter v34 nahi badle
+
 ## Version 69 — 2026-12-13 (Naina Setup: laptop par ek hi install — Naina + Ollama + model)
 - **User ki maang (13 Dec):** "Naina ke sath hi Ollama install ho, sab ek hi install mein, client ko alag se kuchh na karna pade"
 - **Naya `Naina_Setup.exe` (installer/naina_setup.py, Setup v1):** client sirf ise chalata hai. Admin/password nahi maangta. Apne aap:
