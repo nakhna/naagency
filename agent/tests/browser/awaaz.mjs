@@ -42,9 +42,11 @@ export function jhonkeGino(buf) {
   const rms = [];
   for (let i = 0; i + fl <= n; i += fl) { let s = 0; for (let j = 0; j < fl; j++) { const v = data.readInt16LE((i + j) * 2) / 32768; s += v * v; } rms.push(Math.sqrt(s / fl)); }
   const peak = Math.max(0, ...rms), thr = Math.max(peak * 0.12, 0.004);
-  let count = 0, quiet = 99, first = -1, last = -1;
-  rms.forEach((r, i) => { if (r > thr) { if (quiet >= 6) count++; quiet = 0; if (first < 0) first = i; last = i; } else quiet++; });
-  return { rate, ch, bits, secs: n / rate, count, aage: first < 0 ? -1 : first * 0.02, peeche: last < 0 ? -1 : (rms.length - 1 - last) * 0.02, peak };
+  let count = 0, quiet = 99, first = -1, last = -1; const seg = [];
+  rms.forEach((r, i) => { if (r > thr) { if (quiet >= 6) { count++; seg.push([i, i]); } seg[seg.length - 1][1] = i; quiet = 0; if (first < 0) first = i; last = i; } else quiet++; });
+  // seg: har jhonka [shuru, ant] sec mein — ginti galat ho to log mein dikhe kahan toota/juda
+  return { rate, ch, bits, secs: n / rate, count, aage: first < 0 ? -1 : first * 0.02, peeche: last < 0 ? -1 : (rms.length - 1 - last) * 0.02, peak,
+    seg: seg.map(([x, y]) => [+(x * 0.02).toFixed(2), +((y + 1) * 0.02).toFixed(2)]) };
 }
 
 // Nakli sawal: ginti alag-alag (6 aur 9) — Hinglish sawal jo asli client bolta

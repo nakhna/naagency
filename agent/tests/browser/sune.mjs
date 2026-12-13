@@ -25,6 +25,7 @@ const fake = http.createServer((req, res) => {
     if (audio) {
       const g = jhonkeGino(Buffer.from(audio.inlineData.data, "base64"));
       HEAR.push(g);
+      if (!SAWAL[g.count]) console.log("JHONKE (galat ginti):", JSON.stringify(g.seg), "peak", g.peak.toFixed(4));
       const s = SAWAL[g.count];
       const out = s ? { text: s.text, lang: "hi" } : { text: `galat suna ${g.count} jhonke`, lang: "hi" };
       res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
