@@ -66,6 +66,9 @@ async function chalao(k, { jarvis }) {
     // Kitni baar mic khula, aur ek saath kitne chalu (do mic wali galti seedhe pakadne ke liye)
     const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
     md.getUserMedia = async (c) => {
+      // Sirf jaanch mein: Chrome ka shor-hatana/awaaz-level nakli (ek jaisi pitch wali) awaaz ko shor samajh kar dabata hai
+      // (CI mein beech ke shabd gayab, kabhi baat 2 shabd par hi khatam) — asli boli par aisa nahi hota. App ki apni settings nahi badli.
+      if (c && c.audio && typeof c.audio === "object") c = { ...c, audio: { ...c.audio, noiseSuppression: false, autoGainControl: false, echoCancellation: false } };
       const st = await gum(c);
       if (c && c.audio) {
         window.__mic.calls++;
