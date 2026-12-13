@@ -1,5 +1,19 @@
 # Naina — Changelog
 
+## Version 71 — 2026-12-13 (Naina Setup v3: purane install par sirf badli cheez badle, purani hate)
+- **User ki maang (13 Dec):** naya setup download karke chalayein to purani install wali file hat jaaye; sirf wahi badle jo naya aaya, awaaz (Piper) aur settings na badlein
+- **Setup v3 (installer/naina_setup.py):**
+  1. **Model badla to purana hatta hai** — naya model poora aane ke BAAD, aur sirf wahi jo setup ne khud laaya tha (`pulled` list). Misal: agle version mein 7b ki jagah naya model -> client naya setup chalata hai -> naya aata hai, purana 7b (4.7 GB) hat jaata hai. Naya download fail ho to purana rehta hai (Naina bina model ke nahi rehti), agli baar phir koshish
+  2. Pichhla chuna model agar is version mein bhi diya jaata hai to wahi rehta hai (dobara download nahi). Client ke apne model (jo setup ne nahi laaye, jaise pehle se pada 3b) kabhi nahi hatte
+  3. **Ijazat (OLLAMA_ORIGINS):** setup ne pehle jo page daala aur ab nahi chahiye, sirf wahi hatta hai (client ke likhe page rehte hain); hata ho to Ollama nayi ijazat ke saath dobara chalu
+  4. **Setup ki apni purani files hatti hain:** "agli baar aage" ke liye rakhi `Naina_Setup.exe` copy (v1/v2 ise chhod dete the), aur beech mein ruke Ollama download ka kachra (1 ghante se purana)
+  5. Kabhi nahi chhoota: Naina ki awaaz (Piper) aur settings (ye Edge mein Naina ke saath rehti hain), Ollama khud, log
+  6. v1/v2 ke haal ko samajhta hai: unka chuna model unhi ka laaya maana jaata hai
+- Same version dobara chalane par: na download, na delete, na restart (2 sec)
+- **Jaanch:** local 40+ PASS (nakli Ollama). Asli Windows: (a) khaali Windows par pehli baar install — sab PASS, Ollama jawab 1.1 sec; (b) **abhi clients wala live setup (v2) se install, phir naya v3 upar se** — naya model aaya, purana model hata, client ka apna model (all-minilm) nahi chhua, purani copy hati, ijazat/icon/Ollama wahi, 6 sec; dobara chalane par kuch nahi badla; (c) Defender + ClamAV saaf
+- **Nahi kiya:** Downloads mein padi purani `Naina_Setup.exe` (jo client ne browser se download ki) setup nahi mitata — woh client ki apni file hai
+- Setup version 2 → 3 (file version 1.0.2.0). Server/app v68 hi, APK v31 aur Reporter v34 nahi badle
+
 ## Version 70 — 2026-12-13 (Naina Setup v2: antivirus scan mein paas)
 - **User ki maang (13 Dec):** pehle "Windows protected khatm ho", phir "filhaal free wala aisa banao jo scan mein paas ho jaye". Microsoft Store wala raasta chhoda (government ID chahiye)
 - **Setup v2 (installer/build_setup.ps1):** code wahi, sirf banane ka tareeka badla:
