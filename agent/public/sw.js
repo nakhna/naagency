@@ -1,10 +1,10 @@
-// Naina — Version 68. App ka code computer par rakhta hai (har baar internet se dobara nahi); data hamesha live aata hai.
+// Naina — Version 72. App ka code computer par rakhta hai (har baar internet se dobara nahi); data hamesha live aata hai.
 // - index.html: pehle internet (naya version turant), internet na ho to computer wali copy
 // - app.js / app.css / voicepath.js… (?v= wale): computer se; naya version = naya ?v= = ek baar naya download
 // - awaaz / chehra pehchaan ke models (35 MB): ek baar download, phir hamesha computer se (alag dabba — naye version par dobara nahi)
 // - v66: laptop ki awaaz (Piper) ke wasm/data bhi isi dabbe mein; bhasha ki awaazein page khud "naina-piper-1" dabbe mein rakhta hai
 // - /api, /ws, /agents, /rws, /admin aur bahar ki koi cheez: kabhi cache nahi (data hamesha live)
-const CODE = "naina-code-68";
+const CODE = "naina-code-72";
 const MODELS = "naina-models-1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {

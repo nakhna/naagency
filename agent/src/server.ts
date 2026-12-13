@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 39
+// Version 40
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -9,6 +9,7 @@
 
 import { Agent, routeAgentRequest, type Connection, type ConnectionContext, type WSMessage } from "agents";
 import { askAi, type ToolSpec, type ChatTurn } from "./ai";
+import { hearGemini, hearPrompt, HEAR_MAX_MS } from "./hear"; // v72: Gemini sunti hai
 import { detectError } from "./errors";
 import { DEFAULT_LANG, LANGS, decide, detectTextLang, isJunkTranscript, normalizeSpeechLang, stripWake, type LangState } from "./lang";
 import { Registry, FEATURES, fullFeatures, hubPath, hubOpts } from "./registry";
@@ -1419,7 +1420,7 @@ export class MonitorHub extends Agent<Env> {
       }
       case "ttfw": { // v66: sawal se awaaz shuru hone tak ka samay (har raaste ka)
         if (this.isRep(c)) break;
-        const ms = Math.round(Number(m.ms) || 0), path = String(m.path || "?").slice(0, 24);
+        const ms = Math.round(Number(m.ms) || 0), path = String(m.path || "?").slice(0, 40); // v72: "|suna:gemini" bhi
         if (ms <= 0 || ms > 120000) break;
         let list: Array<{ ts: number; ms: number; path: string; q: string }> = []; try { list = JSON.parse(this.kvGet("ttfw") || "[]"); } catch { list = []; }
         list.push({ ts: Date.now(), ms, path, q: String(m.q || "").slice(0, 60) });
@@ -1436,6 +1437,9 @@ export class MonitorHub extends Agent<Env> {
       }
       case "voice":
         await this.voice(c, String(m.audio || ""), !!m.wake, m.who);
+        break;
+      case "voice_text": // v72: laptop ke browser ne bolte-bolte hi likh liya (Jarvis wala tareeqa) — recording/Whisper ki zaroorat nahi
+        await this.voiceText(c, String(m.text || "").slice(0, 1000), !!m.wake, m.who, Number(m.ms) || 0);
         break;
       case "live_token":
         this.send(c, { ...(await this.liveToken(!!m.conversation, typeof m.model === "string" ? m.model : "")), t: "live_token", id: m.id });
@@ -1995,41 +1999,72 @@ export class MonitorHub extends Agent<Env> {
   }
 
   /**
-   * Bol kar poochha: awaaz -> Whisper (bhasha khud pehchaanta hai) -> chat.
-   * wake = yeh baat "Naina" naam sun kar bheji gayi (naam hata kar baaki baat ka jawab).
-   * Baat ke silsile wali baat (bina naam) mein bhi naam ho to hata diya jaata hai.
+   * Bol kar poochha (v72): awaaz -> Gemini sunta hai (pichhli baat + client ke pair/EA naam ke saath, jaldi bola ho tab bhi
+   * sandarbh se sahi shabd) -> chat. Gemini band ho / fail / der kare to Whisper (saath-saath chalta hai, isliye fail par
+   * intezaar nahi). wake = yeh baat "Naina" naam sun kar bheji gayi (naam hata kar baaki baat ka jawab).
    */
   private async voice(c: Connection, audioB64: string, wake: boolean, whoRaw?: unknown) {
-    // v48 Auto voice: app ne awaaz se pehchaana kaun bola (naam + rishta) — sirf is baat ke liye
-    const wr = whoRaw && typeof whoRaw === "object" ? (whoRaw as { name?: unknown; role?: unknown }) : null;
-    const who = wr && String(wr.name || "").trim() ? { name: String(wr.name).trim().slice(0, 40), role: String(wr.role || "").slice(0, 20) } : null;
     if (!audioB64 || audioB64.length > 12_000_000) {
       this.send(c, { t: "voice_error", text: "Recording khaali ya bahut lambi hai" });
       return;
     }
-    if (!this.env.AI) {
+    const key = this.gkey();
+    if (!key && !this.env.AI) {
       this.send(c, { t: "voice_error", text: "Workers AI (AI binding) nahi mila, awaaz se likhna nahi ho saka" });
       return;
     }
     this.all({ t: "thinking", on: true });
-    let text = "";
-    let lang: string | null = null;
-    try {
-      type WOut = { text?: string; transcription_info?: { language?: string; language_probability?: number } };
+    const t0 = Date.now();
+    type WOut = { text?: string; transcription_info?: { language?: string; language_probability?: number } };
+    const whisper = async (): Promise<{ text: string; lang: string | null }> => {
+      if (!this.env.AI) throw new Error("Workers AI nahi");
       const base = { audio: audioB64, task: "transcribe", vad_filter: true };
       const auto = this.autoOn();
       let out: WOut;
       // v48: Whisper ko client ke apne pair/EA naam pehle se bata do (sunne mein galti kam); dikkat ho to bina hint
       try { out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", auto ? { ...base, initial_prompt: this.vocabHint() } : base)) as WOut; }
       catch (e) { if (!auto) throw e; out = (await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", base)) as WOut; }
-      text = (out.text || "").trim();
+      const text = (out.text || "").trim();
       const prob = out.transcription_info?.language_probability ?? 1;
-      lang = prob >= 0.6 ? normalizeSpeechLang(out.transcription_info?.language, text) : null;
-    } catch (e) {
-      this.all({ t: "thinking", on: false });
-      this.send(c, { t: "voice_error", text: `Awaaz samajh nahi aayi: ${(e as Error).message.slice(0, 120)}` });
-      return;
+      return { text, lang: prob >= 0.6 ? normalizeSpeechLang(out.transcription_info?.language, text) : null };
+    };
+    let heard: { text: string; lang: string | null } | null = null, via = "whisper", why = "";
+    // Whisper saath-saath shuru (sirf jab Gemini ho) — Gemini fail ho to turant taiyaar; Gemini chal gaya to iska nateeja chhod do
+    const wP = this.env.AI ? whisper() : null;
+    if (wP) wP.catch(() => { /* neeche dekha jaata hai */ });
+    if (key) {
+      try {
+        const h = await hearGemini(this.aiEnv(), audioB64, this.hearHint(), this.env.GEMINI_FAST_MODEL || this.env.GEMINI_MODEL || "gemini-3.5-flash-lite", HEAR_MAX_MS);
+        heard = { text: h.text, lang: h.lang ? normalizeSpeechLang(h.lang, h.text) : null }; via = "gemini";
+      } catch (e) { why = (e as Error).message.slice(0, 120); }
     }
+    if (!heard) {
+      try {
+        if (!wP) throw new Error(why || "Workers AI nahi");
+        heard = await wP;
+      } catch (e) {
+        this.all({ t: "thinking", on: false });
+        this.send(c, { t: "voice_error", text: `Awaaz samajh nahi aayi: ${(e as Error).message.slice(0, 120)}` });
+        return;
+      }
+    }
+    await this.heardText(c, heard.text, heard.lang, wake, whoRaw, via, Date.now() - t0, false);
+  }
+
+  /** v72: laptop ke browser ki apni speech-pehchaan ne likh diya (Jarvis wala tareeqa) — seedhe aage */
+  private async voiceText(c: Connection, text: string, wake: boolean, whoRaw: unknown, ms: number) {
+    this.all({ t: "thinking", on: true });
+    const t = text.replace(/\s+/g, " ").trim();
+    await this.heardText(c, t, t ? normalizeSpeechLang(undefined, t) : null, wake, whoRaw, "browser", Math.max(0, Math.round(ms)), true);
+  }
+
+  /** Suna hua likha -> naam hatao, kachra chhodo, phir chat (Whisper / Gemini / browser teeno ke liye ek hi raasta) */
+  private async heardText(c: Connection, text: string, lang: string | null, wake: boolean, whoRaw: unknown, via: string, ms: number, clientSawName: boolean) {
+    // v48 Auto voice: app ne awaaz se pehchaana kaun bola (naam + rishta) — sirf is baat ke liye
+    const wr = whoRaw && typeof whoRaw === "object" ? (whoRaw as { name?: unknown; role?: unknown }) : null;
+    const who = wr && String(wr.name || "").trim() ? { name: String(wr.name).trim().slice(0, 40), role: String(wr.role || "").slice(0, 20) } : null;
+    this.send(c, { t: "heard", via, ms }); // v72: kisne suna, kitni der mein (pehle shabd ke samay ke saath jama)
+    if (this.env.NAINA_STAGE === "test" || this.env.NAINA_TEST === "1") console.log(JSON.stringify({ naina: "heard", via, ms }));
     if (!text || isJunkTranscript(text)) {
       this.all({ t: "thinking", on: false });
       // Khud se sunne wale mode mein shor/khamoshi ko chupchaap chhod do; button se bola ho to batao
@@ -2037,8 +2072,8 @@ export class MonitorHub extends Agent<Env> {
       return;
     }
     const { rest, hadName } = stripWake(text);
-    if (wake && !hadName) {
-      // Phone ne "Naina" suna tha, par Whisper ko naam nahi mila — kisi aur ki baat thi, chup raho
+    if (wake && !hadName && !clientSawName) {
+      // Phone ne "Naina" suna tha, par likhe mein naam nahi mila — kisi aur ki baat thi, chup raho
       this.all({ t: "thinking", on: false });
       this.send(c, { t: "voice_ignored" });
       return;
@@ -2057,6 +2092,13 @@ export class MonitorHub extends Agent<Env> {
     }
     this.curWho = who; this.curConn = c;
     try { await this.chat(said, lang, true, confirm); } finally { this.curWho = null; this.curConn = null; }
+  }
+  /** v72: Gemini ko sunne ki hidayat — client ke pair/EA naam + pichhli 4 baatein (sandarbh se sahi shabd) */
+  private hearHint(): string {
+    const v = this.vocab();
+    let recent: ChatTurn[] = [];
+    try { recent = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 4`.reverse().map((r) => ({ role: r.role === "assistant" ? "assistant" : "user", text: String(r.text || "") })); } catch { /* */ }
+    return hearPrompt(v.syms, v.eas, recent);
   }
   /** v48: abhi awaaz se baat kar raha insaan (auto voice) — prompt aur "yaad rakhna" ke liye */
   private curWho: { name: string; role: string } | null = null;

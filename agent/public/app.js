@@ -1,9 +1,9 @@
-// Naina app — Version 38
+// Naina app — Version 39
 // Ek hi page: browser, Windows (Edge app) aur Android app (WebView) teeno mein chalta hai.
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 44;
+const APP_VERSION = 45;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -318,6 +318,7 @@ function onMsg(m) {
     case "chat_lang": S.chatLang = m.lang; renderChatLang(); renderSys(); break;
     case "voice_error": streamDrop(); if (!m.quiet || !LS.convo) toast(m.text); listenReplyDone(); break;
     case "voice_ignored": streamDrop(); listenReplyDone(); break;
+    case "heard": TT.hear = String(m.via || ""); break; // v72: kisne suna (browser / gemini / whisper)
     case "live_token": {
       const p = GEM.pending.get(m.id);
       if (p) { GEM.pending.delete(m.id); if (m.error) p.rej(new Error(m.error)); else p.res(m); }
@@ -451,14 +452,14 @@ function streamDrop() { if (!STREAM.sid) return; const was = STREAM.spoken; STRE
 function vfAudioAt(ms, v = "") { if (ms > 30) setTimeout(() => { vfShow(); ttHit(v); }, ms); else { vfShow(); ttHit(v); } }
 // v66: pehle shabd ka samay — sawal bhejne se awaaz shuru hone tak (ya likha mode mein jawab dikhne tak), har raaste ka alag
 // (code / ollama / gemini). Server par jama hota hai; lakshya 1.5 sec.
-const TT = { t0: 0, q: "", path: "", done: true };
-function ttStart(q) { TT.t0 = performance.now(); TT.q = String(q || "").slice(0, 60); TT.path = ""; TT.done = false; }
+const TT = { t0: 0, q: "", path: "", hear: "", done: true };
+function ttStart(q) { TT.t0 = performance.now(); TT.q = String(q || "").slice(0, 60); TT.path = ""; TT.hear = ""; TT.done = false; }
 function ttPath(p) { if (!TT.done && !TT.path) TT.path = p; }
 function ttHit(how) {
   if (TT.done || !TT.t0 || !TT.path) return;
   TT.done = true;
   const ms = Math.round(performance.now() - TT.t0);
-  if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "ttfw", ms, path: TT.path + (how ? ":" + how : ""), q: TT.q }));
+  if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "ttfw", ms, path: TT.path + (how ? ":" + how : "") + (TT.hear ? "|suna:" + TT.hear : ""), q: TT.q }));
 }
 /** v66: server ne kaha "ye sawal laptop ka Ollama banaye" — bante-bante dikhao/bolo; na chale to wahi sawal Gemini ko */
 function localAsk(m) {
@@ -1107,14 +1108,18 @@ async function autoVoiceWho(b64, wake) {
   return { who, allow };
 }
 /** Purane raaste (Whisper) se awaaz bhejna. Auto voice mein pehle pehchaan + lock; mana ho to onDeny */
-function sendVoice(b64, wake, onDeny) {
+/** opts (v72): { text, t0, ms } — text = laptop ke browser ne bolte-bolte likh liya (recording/Whisper nahi); t0 = aap kab chup hue */
+function sendVoice(b64, wake, onDeny, opts) {
+  const o = opts || {};
   if (window.VoicePath) window.VoicePath.touch(); // v61: saadhe raaste ki baat chal rahi
   newQuestion(); // v62: naya sawal — purana jawab chhodo
-  ttStart("(awaaz)"); // v66: pehle shabd ka samay
-  if (!Fon("n_autovoice") && S.ai && S.ai.gemini) return sendWs({ t: "voice", audio: b64, wake: !!wake }); // v49: Gemini band ho tab bhi pehchaan + awaaz-lock
+  ttStart("(awaaz)"); if (o.t0) TT.t0 = o.t0; // v66: pehle shabd ka samay; v72: aapke chup hone ke pal se
+  const msg = (who) => o.text ? { t: "voice_text", text: o.text, wake: !!wake, ms: o.ms || 0, ...(who !== undefined ? { who } : {}) }
+    : { t: "voice", audio: b64, wake: !!wake, ...(who !== undefined ? { who } : {}) };
+  if (!Fon("n_autovoice") && S.ai && S.ai.gemini) return sendWs(msg(undefined)); // v49: Gemini band ho tab bhi pehchaan + awaaz-lock
   autoVoiceWho(b64, wake).then((r) => {
     if (!r.allow) { if (onDeny) onDeny(); return; } // awaaz-lock: anjaan / bina ijazat -> chup
-    sendWs({ t: "voice", audio: b64, wake: !!wake, who: r.who ? { name: r.who.name, role: r.who.role } : null });
+    sendWs(msg(r.who ? { name: r.who.name, role: r.who.role } : null));
   });
   return S.connected;
 }
@@ -2135,7 +2140,7 @@ function renderChatLang() { $("chatLang").textContent = "Baat-cheet ki bhasha: "
 let recState = null; // { stream, ctx, src, proc, chunks, rate, timer }
 async function startRec() {
   let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { toast("Mic ki ijazat nahi mili"); return; }
   const ctx = new (window.AudioContext || window.webkitAudioContext)();
   const src = ctx.createMediaStreamSource(stream);
@@ -2246,11 +2251,25 @@ $("listenBtn").onclick = () => {
   toast(LS.on ? 'Naina sun rahi hai — "Naina" bolo' : "Mute: sirf alert aayenge");
 };
 
+/** v72: laptop ke browser ka likha kab chalega: Chrome/Edge ki pehchaan chal rahi ho, baat Hindi/Hinglish mein ho (pehchaan "hi-IN" hai),
+ *  auto voice band ho. Baaki (doosri bhasha, phone, bharosa nahi) = recording, server par Gemini sunta hai. */
+function browserHearOk() { return !isAndroid && !!LS.recog && !!window.HearPick && (S.chatLang || "hi") === "hi" && !Fon("n_autovoice"); }
+function browserHeard(start, endAt, secs, wake, done) {
+  if (!browserHearOk()) { done(""); return; }
+  const after = LS.speakTail ? LS.speakTail + 500 : 0; // Naina ki apni awaaz ki goonj ke pakke shabd nahi
+  const tick = () => {
+    const waited = Date.now() - endAt;
+    if (HearPick.pending(start) && waited < HearPick.WAIT_MS) { setTimeout(tick, 80); return; } // aakhri shabd abhi pakke ho rahe
+    const text = HearPick.textFor(start, after);
+    done(HearPick.trust(text, secs) && (!wake || WAKE_RE.test(text)) ? text : ""); // naam wali baat ke likhe mein naam bhi ho
+  };
+  tick();
+}
 async function startListening() {
   if (isAndroid || LS.running || !LS.on || document.hidden || !S.tok || !F("n_voice")) return;
   const R = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!S.voiceUnlocked) { setListenUi("off", 'Upar "Awaaz chalu karo" dabao (ya page par kahin bhi click karo), phir Naina sunne lagegi.'); return; }
-  try { LS.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } }); }
+  try { LS.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch { setListenUi("error", "Mic ki ijazat nahi mili"); return; }
   LS.ctx = new (window.AudioContext || window.webkitAudioContext)();
   LS.src = LS.ctx.createMediaStreamSource(LS.stream);
@@ -2266,6 +2285,7 @@ async function startListening() {
   }
   const rec = new R(); rec.continuous = true; rec.interimResults = true; rec.lang = "hi-IN";
   rec.onresult = (ev) => {
+    if (window.HearPick) HearPick.onResult(ev.results, ev.resultIndex, Date.now()); // v72: bolte-bolte likha (Jarvis wala tareeqa)
     for (let i = ev.resultIndex; i < ev.results.length; i++) if (WAKE_RE.test(ev.results[i][0].transcript)) {
       LS.lastWake = Date.now();
       if (!LS.convo && !liveActive() && liveAvailable()) liveOpen(); // naam suna — Gemini se judaav pehle se bana lo
@@ -2286,6 +2306,7 @@ function stopListening() {
   try { LS.proc && LS.proc.disconnect(); LS.src && LS.src.disconnect(); LS.stream && LS.stream.getTracks().forEach((t) => t.stop()); LS.ctx && LS.ctx.close(); } catch { /* */ }
   LS.stream = LS.ctx = LS.src = LS.proc = null; LS.acc = []; LS.accLen = 0; LS.inSpeech = false; LS.utt = []; LS.preroll = []; LS.recent = [];
   LS.convo = false; LS.awaiting = false;
+  if (window.HearPick) HearPick.reset();
   setListenUi("off");
 }
 function onAudio(data) {
@@ -2347,11 +2368,14 @@ function onFrame(f) {
   const frames = LS.utt; LS.utt = [];
   if (LS.speechFrames < 4) return;
   const rate = LS.ctx ? LS.ctx.sampleRate : 48000, start = LS.uttStart;
+  const tEnd = performance.now(), endAt = now, secs = LS.speechFrames / 10;
   const send = (wake) => {
     const wav = toWav16k(frames, rate);
     let bin = ""; for (let i = 0; i < wav.length; i += 0x8000) bin += String.fromCharCode.apply(null, wav.subarray(i, i + 0x8000));
+    const b64 = btoa(bin);
     LS.awaiting = true; LS.awaitingSince = Date.now();
-    sendVoice(btoa(bin), wake, () => { LS.awaiting = false; });
+    // v72: Jarvis wala tareeqa — browser ne bolte-bolte likh liya ho (aur bharosa ho) to wahi likha seedhe; warna recording (server par Gemini sunta hai)
+    browserHeard(start, endAt, secs, wake, (text) => sendVoice(b64, wake, () => { LS.awaiting = false; }, text ? { text, t0: tEnd, ms: Math.round(performance.now() - tEnd) } : { t0: tEnd }));
   };
   if (LS.convo) { send(false); return; }
   // Naam suna: Gemini Live mile to seedhi baat (naam wali baat + uske baad ki awaaz ek saath), warna purana tareeqa

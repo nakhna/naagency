@@ -182,8 +182,8 @@ export function decide(state: LangState, message: string, detected: string | nul
 }
 
 /** "Naina" naam har lipi mein (Whisper kisi bhi lipi mein likh sakta hai) */
-const WAKE = /^[\s,.!?।"'-]*(?:(?:hi|hey|hello|ok|okay|हाय|हेलो|ओके)[\s,.!?।-]+)?(?:naina|nayna|nainaa|naena|nena|नैना|नयना|नायना|नेना|नैनाँ|ਨੈਣਾ|ਨੈਨਾ|ನೈನಾ|நைனா|నైనా|નૈના|নয়না|নৈনা|നൈന|ନୈନା|نینا|نائنا)(?:[\s,]*(?:ji|जी|ਜੀ))?[\s,.!?।"'-]*/i;
-const WAKE_ANY = /(naina|nayna|nainaa|naena|nena|नैना|नयना|नायना|नेना|ਨੈਣਾ|ਨੈਨਾ|ನೈನಾ|நைனா|నైనా|નૈના|নয়না|নৈনা|നൈന|ନୈନା|نینا)/i;
+const WAKE = /^[\s,.!?।"'-]*(?:(?:hi|hey|hello|ok|okay|हाय|हेलो|ओके)[\s,.!?।-]+)?(?:naina|nayna|nainaa|naena|nena|neena|नैनाँ|नैनां|नैना|नयना|नायना|नाइना|नेना|नइना|नीना|नैणा|ਨੈਣਾ|ਨੈਨਾ|ನೈನಾ|நைனா|నైనా|નૈના|নয়না|নৈনা|നൈന|ନୈନା|نینا|نائنا)(?:[\s,]*(?:ji|जी|ਜੀ))?[\s,.!?।"'-]*/i;
+const WAKE_ANY = /(naina|nayna|nainaa|naena|nena|neena|नैनाँ|नैनां|नैना|नयना|नायना|नाइना|नेना|नइना|नीना|नैणा|ਨੈਣਾ|ਨੈਨਾ|ನೈನಾ|நைனா|నైనా|નૈના|নয়না|নৈনা|നൈന|ନୈନା|نینا)/i;
 
 /** Baat ke shuru se naam hatao. Naam beech mein ho to wahan se bhi. hadName = naam mila ya nahi */
 export function stripWake(text: string): { rest: string; hadName: boolean } {

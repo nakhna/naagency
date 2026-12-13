@@ -1,5 +1,21 @@
 # Naina — Changelog
 
+## Version 72 — 2026-12-13 (Naina sahi sune: laptop par Jarvis wala tareeqa, recording par Gemini sunta hai)
+- **User ki maang (13 Dec):** "Naina sunne mein galti kar rahi hai, isko sahi karo"; "jo client bole wo Gemini sune aur text mein jawab de"; "time kam rakho, Jarvis itna fast kaise hai"
+- **Asli dikkat:** saadhe raaste (bina Gemini Live) mein client ki recording Whisper likhta tha. Whisper sirf awaaz se andaza lagata hai — baat ka sandarbh, client ke naam (Raju, GBPUSD, EA) nahi jaanta — isliye jaldi-jaldi wali Hinglish mein galat shabd. Upar se recording upload + Whisper ka intezaar
+- **Jarvis itna tez kyun:** Jarvis ka code dekha — woh browser ki apni speech-pehchaan (Chrome/Edge, Google/Microsoft ki) use karta hai jo **bolte-bolte hi likhti** rehti hai; aap chup hue to likha taiyaar. Upar se chhoti hidayat, tez model, koi tool nahi
+- **Laptop (Chrome/Edge, Naina ka Windows app bhi): Jarvis wala tareeqa** — Naina mein ye pehchaan pehle se sirf "Naina" naam dhoondhne ke liye chalti thi; ab wahi likha seedhe sawal banta hai (recording/Whisper nahi). Sirf Hindi/Hinglish baat-cheet par (pehchaan "hi-IN" hai)
+  - Bharosa na ho (kuch nahi likha, ya 3 sec bole aur 1 shabd likha) to recording server ko — wahan Gemini sunta hai
+  - Naina ki apni awaaz ki goonj wale shabd nahi jodte; aakhri shabd pakke hone ka 0.9 sec tak intezaar
+- **Recording (phone, aur laptop jab browser ka likha na chale): Gemini sunta hai** (`src/hear.ts`): asli awaaz seedhe Gemini (tez model) ko, saath mein client ke pair/EA naam aur pichhli 4 baatein — jaldi bola, shabd khaaya to bhi sandarbh se sahi shabd. Misal: "raju ka floting" -> "Raju ka floating". Jawab nahi deta, sirf likhta hai; shor/khamoshi = khaali (Whisper jaisa "thank you for watching" nahi)
+  - Whisper saath-saath chalta hai: Gemini band / fail / 5 sec mein na sune to Whisper ka likha turant (alag intezaar nahi). Gemini band (admin) ho to pehle jaisa sirf Whisper
+  - Uske baad sab pehle jaisa: naam hatana, taiyar jawab (code) / laptop Ollama / Gemini likha, aur awaaz laptop/phone ki apni ladki wali
+- **Laptop mic phone call jaisa:** goonj hatana + shor hatana (pehle se) + **awaaz ka level apne aap** (naya). Phone (APK) pehle se call wale mode mein sunta hai (VOICE_COMMUNICATION + goonj/shor hatana) — wahan badlaav nahi
+- Browser ke likhe "नीना", "नैनां", "नैणा", "नाइना", "Neena" bhi naam maane jaate hain
+- "Pehla shabd kitni der mein" log mein ab kisne suna bhi (`|suna:browser/gemini/whisper`)
+- Mard ki awaaz kahin nahi — awaaz ke raaste mein koi badlaav nahi
+- Nayi jaanch: unit v72 (39), e2e 19_gemini_sune (nakli Gemini). App asset v72 (APP_VERSION 45), hearpick.js v1, sw v72. APK v31 (badlaav nahi), Reporter / Setup / MQL5 mein badlaav nahi
+
 ## Version 71 — 2026-12-13 (Naina Setup v3: purane install par sirf badli cheez badle, purani hate)
 - **User ki maang (13 Dec):** naya setup download karke chalayein to purani install wali file hat jaaye; sirf wahi badle jo naya aaya, awaaz (Piper) aur settings na badlein
 - **Setup v3 (installer/naina_setup.py):**
