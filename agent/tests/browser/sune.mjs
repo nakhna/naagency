@@ -145,7 +145,7 @@ async function chalao(k, { jarvis }) {
   ok(!!v && !r.out.some((m) => m.t === "voice_text"), "A: 🎤 ke baad awaaz recording ban kar server ko gayi");
   ok(r.hear.length === 1 && r.hear[0].rate === 16000 && r.hear[0].ch === 1 && r.hear[0].bits === 16, `A: Gemini ko 16 kHz mono WAV (${JSON.stringify(r.hear[0] && { rate: r.hear[0].rate, ch: r.hear[0].ch })})`);
   ok(r.mic && r.mic.maxLive === 1, `A: ek hi mic khula, do nahi (ek saath chalu: ${r.mic && r.mic.maxLive}, kul baar: ${r.mic && r.mic.calls})`);
-  ok(r.hear[0] && r.hear[0].pehchan === 9, `A: poori awaaz pahunchi — ${r.hear[0] && r.hear[0].count} mein se 9 shabd, ${r.hear[0] && r.hear[0].lambai} s (pehla/aakhri kata nahi)`);
+  ok(r.hear[0] && r.hear[0].pehchan === 9, `A: poori awaaz pahunchi — boli ${r.hear[0] && r.hear[0].lambai} s, chahiye 3.8 s (aakhri shabd kata nahi)`);
   ok(r.hear[0] && r.hear[0].aage >= 0.05 && r.hear[0].aage <= 0.9 && r.hear[0].peeche <= 1.3, `A: shuru se pehle ${r.hear[0] && r.hear[0].aage.toFixed(2)} s, baad mein ${r.hear[0] && r.hear[0].peeche.toFixed(2)} s chuppi (pehla shabd bacha, jaldi bheja)`);
   ok(h && h.via === "gemini", `A: server: Gemini ne suna (${h && h.via})`);
   ok(u && u.text === "abhi kitni trade khuli hain", `A: suna hua sawal chat mein: "${u && u.text}"`);
