@@ -1,5 +1,5 @@
-// Naina — AI se jawab: pehle Gemini, free khatam ho to Workers AI
-// Version 27 (v65: jawab bante bante (stream), halki baat ke liye tez model)
+// Naina — AI se jawab: pehle Gemini, free khatam ho to Groq (admin ne chaabi di ho), phir Workers AI
+// Version 28 (v73: Gemini ke baad Groq backup)
 
 export interface ChatTurn {
   role: "user" | "assistant";
@@ -13,6 +13,9 @@ export interface AiEnv {
   GEMINI_FAST_MODEL?: string; // v65: halki baat-cheet ka tez model
   GEMINI_BASE?: string; // v65: sirf jaanch (NAINA_TEST) — nakli Gemini ka pata; asli mein khaali
   WORKERS_AI_MODEL?: string;
+  GROQ_API_KEY?: string; // v73: admin panel ki Groq chaabi (khaali = Groq backup band)
+  GROQ_MODEL?: string;
+  GROQ_BASE?: string; // v73: sirf jaanch (NAINA_TEST) — nakli Groq ka pata
 }
 
 /** v65: ek sawal ke liye khaas: kaunsa model, aur jawab bante bante (onText = ab tak ka poora jawab) */
@@ -180,6 +183,72 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
 /** Jab search na ho (backup AI): taaza bhav/khabar/aankde apne se kabhi na banaye */
 const NO_SEARCH_RULE = "\n\nZAROORI: Is jawab ke liye tumhare paas khabar dhoondhne ka tool / internet NAHI hai. Koi bhi taaza khabar, bhav (gold, currency), aankda ya aaj ki ghatna apne se mat banao aur koi source ka naam mat lo — saaf kaho ki abhi search nahi ho pa raha, thodi der baad poochhiye. Trade/account wala data (jo upar diya hai) bata sakti ho.";
 
+/** v73: Groq ko itna samay (pehle chakkar se aakhri tak) — atke to Workers AI */
+export const GROQ_MAX_MS = 10000;
+/** Gemini ke tool-schema mein type BADE akshar ("OBJECT", "STRING") — OpenAI/Groq chhote ("object") maangta hai */
+export function oaSchema(x: unknown): unknown {
+  if (Array.isArray(x)) return x.map(oaSchema);
+  if (!x || typeof x !== "object") return x;
+  const o: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(x as Record<string, unknown>)) o[k] = k === "type" && typeof v === "string" ? v.toLowerCase() : k === "nullable" ? undefined : oaSchema(v);
+  for (const k of Object.keys(o)) if (o[k] === undefined) delete o[k];
+  return o;
+}
+type OaMsg = { role: string; content?: string | null; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }>; tool_call_id?: string; name?: string };
+/** v73: Gemini ruke (limit / der / band) to Groq — OpenAI jaisa raasta, wahi tools (data ke sawal bhi chalein), 2 chakkar */
+async function askGroq(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = []): Promise<AiAnswer> {
+  const model = env.GROQ_MODEL || "openai/gpt-oss-120b";
+  const url = `${env.GROQ_BASE || "https://api.groq.com"}/openai/v1/chat/completions`;
+  const messages: OaMsg[] = [{ role: "system", content: system }, ...history.map((t) => ({ role: t.role, content: t.text }))];
+  const decl = tools.length ? tools.map((t) => ({ type: "function", function: { ...t.decl, parameters: oaSchema(t.decl.parameters) } })) : null;
+  const deadline = Date.now() + GROQ_MAX_MS, used: string[] = [];
+  let lowEffort = /gpt-oss/.test(model);
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const left = deadline - Date.now();
+    if (left < 1000) throw new Error(`groq: ${GROQ_MAX_MS / 1000} sec mein jawab nahi`);
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), left);
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        signal: ctl.signal, method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${env.GROQ_API_KEY || ""}` },
+        body: JSON.stringify({
+          model, messages, temperature: 0.4, max_completion_tokens: 2048,
+          ...(lowEffort ? { reasoning_effort: "low" } : {}),
+          ...(decl ? { tools: decl, tool_choice: round >= MAX_ROUNDS - 1 ? "none" : "auto" } : {}),
+        }),
+      });
+    } catch (e) { clearTimeout(tm); throw new Error(`groq: ${/abort|timeout/i.test(String(e)) ? `${GROQ_MAX_MS / 1000} sec mein jawab nahi` : String(e).slice(0, 80)}`); }
+    let data: { choices?: Array<{ message?: OaMsg }> };
+    try {
+      const body = await res.text();
+      if (!res.ok) {
+        if (res.status === 400 && lowEffort && /reasoning/i.test(body)) { lowEffort = false; round--; continue; } // setting nahi maani — bina setting dobara
+        throw new Error(`groq ${res.status}: ${body.slice(0, 200)}`);
+      }
+      data = JSON.parse(body);
+    } finally { clearTimeout(tm); }
+    const msg = data.choices?.[0]?.message;
+    const calls = msg?.tool_calls || [];
+    if (calls.length && tools.length && round < MAX_ROUNDS - 1) {
+      messages.push({ role: "assistant", content: msg?.content ?? null, tool_calls: calls });
+      for (const c of calls) {
+        const t = tools.find((x) => x.decl.name === c.function?.name);
+        let args: Record<string, unknown> = {}; try { args = JSON.parse(c.function?.arguments || "{}"); } catch { /* */ }
+        let result: unknown;
+        try { result = t ? await t.run(args) : { error: "unknown tool" }; } catch (e) { result = { error: String(e).slice(0, 100) }; }
+        used.push(String(c.function?.name) + (args.kaam ? ":" + String(args.kaam) : ""));
+        messages.push({ role: "tool", tool_call_id: c.id, name: c.function?.name, content: JSON.stringify(result ?? null).slice(0, 30000) });
+      }
+      continue;
+    }
+    const text = String(msg?.content || "").trim();
+    if (!text) throw new Error("groq: khaali jawab");
+    return { text, model: `Groq (${model})`, rounds: round + 1, tools: used };
+  }
+  throw new Error("groq: tool loop");
+}
+
 async function askWorkersAi(env: AiEnv, system: string, history: ChatTurn[]): Promise<AiAnswer> {
   if (!env.AI) throw new Error("Workers AI binding (AI) nahi mila");
   const model = env.WORKERS_AI_MODEL || "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -214,14 +283,17 @@ export async function askAi(env: AiEnv, system: string, history: ChatTurn[], too
         throw e;
       }
     } catch (e) {
-      opts.onReset?.(); // jo aadha dikhaya tha woh mita do — Workers AI ka poora jawab aayega
+      opts.onReset?.(); // jo aadha dikhaya tha woh mita do — backup ka poora jawab aayega
       const err = e as Error & { fallback?: boolean };
+      const why = /sec mein jawab nahi/.test(err.message) ? "Gemini ne der ki" : err.fallback ? "Gemini ka free khatam/limit par tha" : `Gemini mein dikkat (${err.message.slice(0, 120)})`;
+      // v73: pehle Groq (admin ne chaabi di ho) — tools ke saath, to data wale sawal bhi; Groq bhi na chale to Workers AI
+      let groqErr = "";
+      if (env.GROQ_API_KEY) {
+        try { const g = await askGroq(env, system, history, tools); g.note = `${why}, isliye Groq se jawab aaya.`; return g; }
+        catch (ge) { groqErr = String((ge as Error)?.message || ge).slice(0, 120); }
+      }
       const ans = await askWorkersAi(env, system, history);
-      ans.note = /sec mein jawab nahi/.test(err.message)
-        ? "Gemini ne der ki, isliye Workers AI se jawab aaya."
-        : err.fallback
-        ? "Gemini ka free khatam/limit par tha, isliye Workers AI se jawab aaya."
-        : `Gemini mein dikkat (${err.message.slice(0, 120)}), isliye Workers AI se jawab aaya.`;
+      ans.note = `${why}${groqErr ? `, Groq bhi nahi chala (${groqErr})` : ""}, isliye Workers AI se jawab aaya.`;
       return ans;
     }
   }

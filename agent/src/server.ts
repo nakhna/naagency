@@ -100,6 +100,7 @@ interface Env {
   GEMINI_MODEL?: string;
   GEMINI_FAST_MODEL?: string; // v65
   GEMINI_BASE?: string; // v65: sirf jaanch (NAINA_TEST=1) mein maana jaata hai — nakli Gemini
+  GROQ_BASE?: string; // v73: sirf jaanch (NAINA_TEST=1) — nakli Groq
   WORKERS_AI_MODEL?: string;
   GEMINI_LIVE_MODEL?: string; // saaf awaaz ke liye (Jarvis jaisa), jaise "gemini-3.8-live"
   GEMINI_VOICE?: string; // Gemini ki ladki ki awaaz, jaise "Kore"
@@ -400,7 +401,7 @@ export class MonitorHub extends Agent<Env> {
     return id.split("@")[0];
   }
   // ---------- Admin ke tick (features) — is hub (client) ke liye ----------
-  private planCache: { features: Record<string, boolean>; active: boolean; name: string; gkey: string } | null = null;
+  private planCache: { features: Record<string, boolean>; active: boolean; name: string; gkey: string; qkey: string; qmodel: string } | null = null; // v73: qkey = Groq backup ki chaabi (admin, sab clients ki ek)
   /** v62 (sirf test): DO kis Cloudflare data-center mein hai */
   private coloCache = "";
   private async coloCheck() {
@@ -411,14 +412,14 @@ export class MonitorHub extends Agent<Env> {
   private skin(): Skin { return getSkin(this.env.NAINA_SKIN); }
   private plan() {
     if (!this.planCache) {
-      let p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string } | null = null;
+      let p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string; qkey?: string; qmodel?: string } | null = null;
       try { p = JSON.parse(this.kvGet("plan") || "null"); } catch { /* */ }
-      this.planCache = { features: skinFeatures(this.skin(), fullFeatures(p?.features)), active: p?.active !== false, name: String(p?.name || ""), gkey: String(p?.gkey || "") }; // v61: roop ke hisaab se
+      this.planCache = { features: skinFeatures(this.skin(), fullFeatures(p?.features)), active: p?.active !== false, name: String(p?.name || ""), gkey: String(p?.gkey || ""), qkey: String(p?.qkey || ""), qmodel: String(p?.qmodel || "") }; // v61: roop ke hisaab se
     }
     return this.planCache;
   }
-  private setPlan(p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string }) {
-    const next = { features: fullFeatures(p.features), active: p.active !== false, name: String(p.name || ""), gkey: String(p.gkey || "") };
+  private setPlan(p: { features?: Record<string, unknown>; active?: boolean; name?: string; gkey?: string; qkey?: string; qmodel?: string }) {
+    const next = { features: fullFeatures(p.features), active: p.active !== false, name: String(p.name || ""), gkey: String(p.gkey || ""), qkey: String(p.qkey || "").slice(0, 200), qmodel: String(p.qmodel || "").slice(0, 80) };
     this.kvSet("plan", JSON.stringify(next));
     this.planCache = { ...next, features: skinFeatures(this.skin(), next.features) }; // v61
     return this.planCache;
@@ -432,7 +433,12 @@ export class MonitorHub extends Agent<Env> {
   /** Naina ka apna dimaag chale? (Auto mode chalu, ya Gemini band — tab to sirf yahi) */
   private autoOn(): boolean { return this.plan().features.n_auto !== false || !this.gemOn(); }
   /** askAi/geminiJson ke liye env jisme is client ki apni key lagi ho */
-  private aiEnv(): Env { return { ...this.env, GEMINI_API_KEY: this.gkey(), GEMINI_BASE: this.env.NAINA_TEST === "1" ? this.env.GEMINI_BASE : undefined } as Env; } // v65: nakli Gemini sirf jaanch mein
+  private aiEnv(): Env {
+    const test = this.env.NAINA_TEST === "1";
+    // v73: Groq backup sirf jab Gemini chalu ho (admin ne "Gemini istemaal" band kiya to koi bahar ka AI nahi) aur chaabi lagi ho
+    return { ...this.env, GEMINI_API_KEY: this.gkey(), GEMINI_BASE: test ? this.env.GEMINI_BASE : undefined,
+      GROQ_API_KEY: this.gemOn() ? this.plan().qkey || "" : "", GROQ_MODEL: this.plan().qmodel || undefined, GROQ_BASE: test ? this.env.GROQ_BASE : undefined } as Env;
+  } // v65: nakli Gemini/Groq sirf jaanch mein
 
   private send(c: Connection, msg: unknown) {
     try {
@@ -4450,7 +4456,7 @@ export default {
     if (url.pathname === "/ws") {
       const r = await reg.resolve(url.searchParams.get("token") || "", "app");
       if (!r.ok) return new Response(r.error, { status: r.status || 401 });
-      const plan = JSON.stringify({ features: r.features, active: true, name: r.name, gkey: r.gkey || "" });
+      const plan = JSON.stringify({ features: r.features, active: true, name: r.name, gkey: r.gkey || "", qkey: r.qkey || "", qmodel: r.qmodel || "" });
       return (await toHub(env, request, r.hub, "", { "x-naina-plan": plan })) ?? new Response("Not found", { status: 404 });
     }
 
@@ -4458,7 +4464,7 @@ export default {
     if (url.pathname === "/rws") {
       const r = await reg.resolve(url.searchParams.get("token") || "", "reporter");
       if (!r.ok) return new Response(r.error, { status: r.status || 401 });
-      const plan = JSON.stringify({ features: r.features, active: true, name: r.name, gkey: r.gkey || "" });
+      const plan = JSON.stringify({ features: r.features, active: true, name: r.name, gkey: r.gkey || "", qkey: r.qkey || "", qmodel: r.qmodel || "" });
       return (await toHub(env, request, r.hub, "", { "x-naina-plan": plan, "x-naina-role": "reporter", "x-naina-rid": (url.searchParams.get("rid") || "").slice(0, 80) })) ?? new Response("Not found", { status: 404 });
     }
     // ----- Reporter: POST /api/ingest (login token) -----
@@ -4514,6 +4520,8 @@ export default {
         case "news_info": r = await reg.newsInfo(tok); break;
         case "qa_hide": r = await reg.adminQAHide(tok, Array.isArray(b.refs) ? (b.refs as Array<{ c?: unknown; id?: unknown }>) : [], !!b.all, S("id")); break; // v55: sawal hatao
         case "active": r = await reg.setActive(tok, S("id"), !!b.active); break;
+        case "groq_get": r = await reg.groqGet(tok); break; // v73: Groq backup — chaabi lagi hai? (poori chaabi kabhi wapas nahi)
+        case "groq_set": r = await reg.groqSet(tok, S("key"), b.model !== undefined ? S("model") : undefined); break; // khaali key = hatao
         default: r = { ok: false, error: "op?" };
       }
       } catch (e) {

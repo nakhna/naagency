@@ -1,14 +1,20 @@
 # Naina — Changelog
 
-## Version 73 — 2026-12-13 (Do mic wali galti theek, har build par browser mein asli awaaz jaanch, alert insaan jaise)
-- **User ki maang (13 Dec):** "1 2 3 kar do" — v72 live + Playwright jaanch; Naina ke alert/jawab insaan jaise (Humanizer); OmniRoute (us par faisla abhi baaki, is version mein nahi)
+## Version 73 — 2026-12-13 (Do mic wali galti theek, har build par browser jaanch, alert insaan jaise, Gemini ke baad Groq backup)
+- **User ki maang (13 Dec):** "1 2 3 kar do" — v72 live + Playwright jaanch; Naina ke alert/jawab insaan jaise (Humanizer); OmniRoute ke saath doosra AI. Phir: "jo tumhe sahi lage lagao" (Groq), aur "Server par" (OmniRoute har laptop par ~2.4 GB leta, isliye wahi kaam server par)
 - **Asli galti mili aur theek ki (laptop par sunne ki galti ki ek wajah):** page par pehla click aur 🎤 dabana — dono ek saath "sunna shuru" chala dete the. Do mic khulte, dono ki recording mil jaati, Gemini/Whisper ko do baar mili-juli awaaz jaati. Misal: aap "abhi kitni trade khuli hain" bole, Naina ko jaise "abhi abhi kitni trade trade..." pahuncha. Ab ek waqt mein ek hi baar sunna shuru hota hai (`LS.starting`). Ye galti v72 aur usse pehle ke live mein thi
-- **Playwright browser jaanch (naya, `tests/browser`):** har build par asli Chromium mein Naina khulti hai, nakli mic mein ladki jaisi awaaz ki recording bajti hai (9 "shabd"), aur jaancha jaata hai:
-  - Recording raasta: poori baat pahunchi (pehla/aakhri shabd nahi kata), 16 kHz awaaz, Gemini ne suna, sahi jawab aaya, koi JS galti nahi
+- **Playwright browser jaanch (naya, `tests/browser`):** har build par asli Chromium mein Naina khulti hai, nakli mic mein ladki jaisi awaaz ki recording bajti hai (9 "shabd", 3.8 sec), aur jaancha jaata hai:
+  - Recording raasta: **ek hi mic khula** (seedhi ginti), poori baat pahunchi (lambai 3.8 sec, pehla/aakhri shabd nahi kata), 16 kHz awaaz, Gemini ne suna, sahi jawab aaya, koi JS galti nahi
   - Jarvis raasta: browser ka likha sawal 1.2 sec ke andar gaya, recording nahi gayi, "Naina" naam hata
-  - Ye jaanch pass na ho to build naina-ready tak nahi jaata. Purana (bina theek kiye) code is jaanch mein FAIL hua (11 shabd pahunche, 9 ki jagah) — yaani jaanch ye galti pakadti hai
+  - Ye jaanch pass na ho to build naina-ready tak nahi jaata. Purana (bina theek kiye) code is jaanch mein FAIL hua: 2 mic ek saath khule, aur 3.8 sec ki baat 9.8 sec ki mili-juli awaaz ban kar pahunchi
+  - Sirf jaanch mein Chrome ka shor-hatana band: woh nakli (ek jaisi pitch wali) awaaz ke shabd daba deta tha. App mein shor-hatana pehle jaisa chalu
+- **Gemini ke baad Groq backup (server par, `src/ai.ts`):** Gemini ki limit khatam ho, woh der kare ya band ho to Naina ka server **Groq** se jawab leta hai (model openai/gpt-oss-120b, kam sochna = tez), wahi tools ke saath — data wale sawal bhi (trade, cycle). Misal: Gemini ka free khatam -> "pichhle hafte trade kaisi rahi" -> Groq ne data tool chala kar jawab diya. Groq bhi na chale (10 sec / galti) to pehle jaisa Workers AI
+  - **Chaabi sirf server par:** admin panel mein naya hissa "Backup AI (Groq)" — chaabi chipkao, sab clients tak turant. Panel sirf aakhri 4 akshar dikhata hai, poori chaabi kabhi wapas nahi. Khaali karke lagao = backup band. Model badalna ho to wahin
+  - Admin ne kisi client ka "Gemini istemaal" band kiya ho to us client ka kuch Groq tak bhi nahi jaata (koi bahar ka AI nahi)
+  - Laptop par kuch naya nahi (OmniRoute nahi lagaya). Laptop ka Ollama apne sawal pehle jaisa deta hai
+  - Groq ko bhi trade data jaata hai (Gemini ki tarah), jab Groq jawab deta hai
 - **Alert insaan jaise (Humanizer):** wahi baat, wahi number, bas bolne layak vaakya. Misal: pehle "Gold: Sell (S3) opened, lot 0.04, XAUUSD at 2650", ab "Gold: new Sell trade (S3) on XAUUSD at 2650, lot 0.04."; pehle "cycle closed — 2 steps, 2h 5m, biggest lot 0.02, plus 18 dollars", ab "cycle finished, plus 18 dollars. 2 steps in 2 hours 5 minutes, biggest lot 0.02". MT5 band, broker connection, AutoTrading, floating limit, trade khuli/band, stop-out, health, news, data na aana — sab badle. Awaaz ladki wali hi (koi badlaav nahi)
-- App asset v73 (APP_VERSION 46), sw v73. APK v31, Reporter, Setup, MQL5 mein badlaav nahi
+- Nayi jaanch: e2e 20_groq_backup (nakli Gemini 429 + nakli Groq, 18 PASS), browser jaanch 17. App asset v73 (APP_VERSION 46), sw v73, admin panel v29, ai.ts v28, registry v31. APK v31, Reporter, Setup, MQL5 mein badlaav nahi
 
 ## Version 72 — 2026-12-13 (Naina sahi sune: laptop par Jarvis wala tareeqa, recording par Gemini sunta hai)
 - **User ki maang (13 Dec):** "Naina sunne mein galti kar rahi hai, isko sahi karo"; "jo client bole wo Gemini sune aur text mein jawab de"; "time kam rakho, Jarvis itna fast kaise hai"

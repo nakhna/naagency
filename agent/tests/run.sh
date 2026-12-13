@@ -28,7 +28,7 @@ PORT=${NAINA_PORT:-8799}
 for f in tests/e2e/*.mjs; do
   stop_srv
   P=$(mktemp -d)
-  EXTRA=""; case "$f" in *skin_jarvis*) EXTRA="--var NAINA_SKIN:jarvis";; *tez_baat*|*gemini_sune*) EXTRA="--var GEMINI_API_KEY:jaanch --var GEMINI_BASE:http://127.0.0.1:8797";; esac  # v61: roop wala test; v65: nakli Gemini
+  EXTRA=""; case "$f" in *skin_jarvis*) EXTRA="--var NAINA_SKIN:jarvis";; *tez_baat*|*gemini_sune*) EXTRA="--var GEMINI_API_KEY:jaanch --var GEMINI_BASE:http://127.0.0.1:8797";; *groq_backup*) EXTRA="--var GEMINI_API_KEY:jaanch --var GEMINI_BASE:http://127.0.0.1:8797 --var GROQ_BASE:http://127.0.0.1:8797";; esac  # v61: roop wala test; v65: nakli Gemini; v73: nakli Groq
   npx wrangler dev --local --port "$PORT" --ip 127.0.0.1 --persist-to "$P" --var NAINA_TEST:1 $EXTRA > "$P/wd.log" 2>&1 &
   up=0; for i in $(seq 1 90); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && { up=1; break; }; sleep 1; done
   if [ $up -eq 0 ]; then note "FAIL $(basename "$f") (server nahi chala)"; tail -20 "$P/wd.log"; FAIL=1; rm -rf "$P"; continue; fi

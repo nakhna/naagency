@@ -1,4 +1,4 @@
-// Naina — Admin register (Version 30)
+// Naina — Admin register (Version 31, v73: Groq backup ki chaabi)
 // Ek hi jagah: admin ka login, saare clients (naam, email = username, mobile, password, features ke tick),
 // aur login ke "token" (ek lambi gupt chaabi jo app/Reporter ek baar login ke baad yaad rakhta hai).
 // Client ko kabhi Hub Code ya server nahi dikhta — hub andar hi andar client se juda rehta hai.
@@ -91,7 +91,7 @@ export interface ClientView {
   id: string; name: string; email: string; mobile: string; active: boolean; features: Record<string, boolean>;
   created: number; lastSeen: number; linkedOld: boolean; gkey: string;
 }
-export interface Resolved { hub: string; features: Record<string, boolean>; name: string; email: string; clientId: string; gkey?: string }
+export interface Resolved { hub: string; features: Record<string, boolean>; name: string; email: string; clientId: string; gkey?: string; qkey?: string; qmodel?: string }
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string; status?: number };
 
 function rand(n: number, abc: string): string {
@@ -359,7 +359,7 @@ export class Registry extends DurableObject<RegEnv> {
     if (Date.now() - Number(s.seen) > 10 * 60000) this.sql.exec(`UPDATE sessions SET seen = ? WHERE th = ?`, Date.now(), s.th);
     let f: Record<string, unknown> = {};
     try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
-    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id), gkey: String(r.gkey || "") };
+    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id), gkey: String(r.gkey || ""), ...this.groq() };
   }
 
   // ---------- Seekhne ke liye sawal: saare (ya ek) client ki baat-cheet se ----------
@@ -467,7 +467,31 @@ export class Registry extends DurableObject<RegEnv> {
   }
 
   /** Client ke hub ko naye tick / band-chalu ki khabar (khule apps turant badal jaate hain) */
+  /** v73: Groq backup ki chaabi aur model — sab clients ki ek (admin panel se) */
+  private groq(): { qkey: string; qmodel: string } { return { qkey: this.kvGet("groq_key") || "", qmodel: this.kvGet("groq_model") || "" }; }
+  async groqGet(token: string): Promise<Result<{ set: boolean; tail: string; model: string }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    const { qkey, qmodel } = this.groq();
+    return { ok: true, set: !!qkey, tail: qkey ? qkey.slice(-4) : "", model: qmodel };
+  }
+  /** Chaabi lagao / hatao (khaali). Sab clients ke hub ko turant khabar — agle sawal se lagu */
+  async groqSet(token: string, key: string, model?: string): Promise<Result<{ set: boolean; tail: string; model: string; pushed: number }>> {
+    if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
+    key = String(key || "").trim();
+    if (key && !/^[\x21-\x7e]{20,200}$/.test(key)) return { ok: false, error: "Chaabi sahi nahi lagti — Groq ki poori chaabi (gsk_ se shuru) chipkao" };
+    if (key) this.kvSet("groq_key", key); else this.sql.exec(`DELETE FROM kv WHERE k = 'groq_key'`);
+    if (model !== undefined) { const m = String(model).trim().slice(0, 80); if (m && !/^[\w.\/:-]+$/.test(m)) return { ok: false, error: "Model ka naam sahi nahi" }; if (m) this.kvSet("groq_model", m); else this.sql.exec(`DELETE FROM kv WHERE k = 'groq_model'`); }
+    let pushed = 0;
+    for (const r of this.sql.exec(`SELECT * FROM clients`).toArray() as Row[]) {
+      let f: Record<string, unknown> = {}; try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
+      await this.push(String(r.hub), { features: fullFeatures(f), active: !!Number(r.active), name: String(r.name), gkey: String(r.gkey || "") }); pushed++;
+    }
+    const g = this.groq();
+    return { ok: true, set: !!g.qkey, tail: g.qkey ? g.qkey.slice(-4) : "", model: g.qmodel, pushed };
+  }
+
   private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string; gkey?: string }) {
+    plan = { ...plan, ...this.groq() }; // v73: har push mein Groq chaabi bhi (hub ka plan poora badalta hai)
     try {
       const req = new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hubPath(this.env, hub))}/plan`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan),

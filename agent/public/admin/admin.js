@@ -1,4 +1,4 @@
-// Naina Admin panel — Version 28
+// Naina Admin panel — Version 29
 // Ek jagah se sab: clients banana (naam, email = username, mobile), password banana/dikhana,
 // har client ke features ke tick, client band/chalu. Paisa/keemat ka hissa yahan nahi.
 {
@@ -38,6 +38,7 @@ async function loadMain() {
   if (!l.ok) { if (!$("vLogin").hidden) return; show("vLogin"); return; }
   A.features = f.features || []; A.clients = l.clients || [];
   nhInfo(); // v56
+  gqInfo(); // v73
   show("vMain"); renderList();
   const cur = $("qaClient").value;
   $("qaClient").innerHTML = '<option value="">Saare clients</option>' + A.clients.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
@@ -261,6 +262,22 @@ $("nhUp").onclick = async () => {
   const r = await api("news_upload", { text });
   $("nhUp").disabled = false;
   $("nhMsg").textContent = r.ok ? `Ho gaya ✓ ${r.rows} news (${r.from} se ${r.to} tak). Naina ab inka hisaab batayegi.` : (r.error || "Nahi hua");
+};
+
+// v73: Backup AI (Groq) — chaabi sirf server par; yahan sirf aakhri 4 akshar dikhte hain
+async function gqInfo() {
+  const r = await api("groq_get");
+  if (!r.ok) return;
+  $("gqModel").value = r.model || "";
+  $("gqMsg").textContent = r.set ? `Chaabi lagi hai (…${r.tail}). Gemini ruke to Groq jawab dega.` : "Abhi koi chaabi nahi — Gemini ruke to Workers AI jawab deta hai.";
+}
+$("gqSave").onclick = async () => {
+  const key = $("gqKey").value.trim();
+  if (!key && !confirm("Chaabi khaali hai — Groq backup band kar dein?")) return;
+  $("gqSave").disabled = true; $("gqMsg").textContent = "Laga raha hoon…";
+  const r = await api("groq_set", { key, model: $("gqModel").value.trim() });
+  $("gqSave").disabled = false; $("gqKey").value = "";
+  $("gqMsg").textContent = r.ok ? (r.set ? `Ho gaya ✓ Chaabi lagi (…${r.tail}), ${r.pushed} client tak pahunchi.` : "Groq backup band ✓") : (r.error || "Nahi hua");
 };
 
 boot();

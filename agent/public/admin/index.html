@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Naina — Admin</title>
-<!-- Naina Admin panel — Version 28 -->
+<!-- Naina Admin panel — Version 29 -->
 <style>
 :root{color-scheme:dark;--bg:#040a12;--card:#081624;--card2:#0b1d2e;--ink:#d8f3ff;--soft:#6f93a8;--line:#12324a;--acc:#22d3ee;--ok:#22c55e;--bad:#f87171;--warn:#fbbf24}
 *{box-sizing:border-box}
@@ -161,6 +161,14 @@ button.dng{border-color:#7f1d1d;color:var(--bad)}
     </section>
 
     <section class="card">
+      <h2>Backup AI (Groq) <span class="muted small">(saare clients ke liye)</span></h2>
+      <p class="muted small">Gemini ki limit khatam ho jaaye ya woh der kare, to Naina ka server Groq se jawab lega. <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> par apni chaabi banao aur yahan chipkao. Chaabi sirf server par rehti hai, kisi client ke phone/laptop par nahi jaati. Chaabi khaali chhodkar "Lagao" dabaoge to backup band ho jaayega.</p>
+      <div class="row" style="margin-top:4px"><input type="password" id="gqKey" placeholder="gsk_..." autocomplete="off" style="flex:1"><button class="pri" id="gqSave">Lagao</button></div>
+      <div class="row"><input id="gqModel" placeholder="Model (khaali = openai/gpt-oss-120b)" autocomplete="off" style="flex:1"></div>
+      <div id="gqMsg" class="muted small" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card">
       <h2>Clients <span id="cCount" class="muted small"></span></h2>
       <ul id="cList" class="list"></ul>
     </section>
@@ -186,6 +194,6 @@ button.dng{border-color:#7f1d1d;color:var(--bad)}
   </div>
 </main>
 <div id="toast" hidden></div>
-<script src="/admin/admin.js?v=46"></script>
+<script src="/admin/admin.js?v=47"></script>
 </body>
 </html>
