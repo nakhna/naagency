@@ -247,7 +247,7 @@ def set_user_env(name, value):
         return
     import ctypes
     import winreg
-    k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE)
+    k = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_SET_VALUE)
     try:
         winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
     finally:
@@ -301,7 +301,7 @@ def set_run_baaki(on):
     if not IS_WIN:
         return
     import winreg
-    k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)
+    k = winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_SET_VALUE)  # kuch PC par ye key hoti hi nahi
     try:
         if on:
             me = os.path.join(APP_DIR, "Naina_Setup.exe")

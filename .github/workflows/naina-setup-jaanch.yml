@@ -61,10 +61,13 @@ jobs:
           $t = Measure-Command { $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -Wait -PassThru }
           "exit $($p.ExitCode), $([int]$t.TotalSeconds) sec"
           if ($p.ExitCode -ne 0 -or $t.TotalSeconds -gt 90) { throw "dobara chalana dheema/fail" }
+      - name: Log saath rakho
+        if: always()
+        run: Copy-Item "$env:LOCALAPPDATA\Naina\setup.log" installer\dist\ -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Naina_Setup_jaanch
           path: |
             installer/dist/Naina_Setup.exe
-            ~/AppData/Local/Naina/setup.log
+            installer/dist/setup.log
