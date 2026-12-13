@@ -1,4 +1,4 @@
-// Naina Admin panel — Version 29
+// Naina Admin panel — Version 30
 // Ek jagah se sab: clients banana (naam, email = username, mobile), password banana/dikhana,
 // har client ke features ke tick, client band/chalu. Paisa/keemat ka hissa yahan nahi.
 {
@@ -110,12 +110,12 @@ document.addEventListener("click", async (e) => {
 // ---------- Naya client ----------
 $("ncGo").onclick = async () => {
   $("ncGo").disabled = true; $("ncCreds").innerHTML = "";
-  const r = await api("create", { name: $("ncName").value.trim(), email: $("ncEmail").value.trim(), mobile: $("ncMobile").value.trim(), hub: $("ncHub").value.trim(), gkey: $("ncGkey").value.trim() });
+  const r = await api("create", { name: $("ncName").value.trim(), email: $("ncEmail").value.trim(), mobile: $("ncMobile").value.trim(), hub: $("ncHub").value.trim(), gkey: $("ncGkey").value.trim(), qkey: $("ncQkey").value.trim() });
   $("ncGo").disabled = false;
   if (!r.ok) { msg("ncMsg", r.error); return; }
   msg("ncMsg", `${r.client.name} ban gaya ✓ — saare features par tick laga hai; neeche list mein click karke badal sakte ho.`, true);
   $("ncCreds").innerHTML = credsHtml(r.client, r.password);
-  $("ncName").value = $("ncEmail").value = $("ncMobile").value = $("ncHub").value = $("ncGkey").value = "";
+  $("ncName").value = $("ncEmail").value = $("ncMobile").value = $("ncHub").value = $("ncGkey").value = $("ncQkey").value = "";
   A.clients.unshift(r.client); renderList();
 };
 
@@ -137,6 +137,8 @@ function openClient(id) {
   A.open = c; $("vClient").hidden = false;
   $("cdTitle").textContent = c.name;
   $("cdName").value = c.name; $("cdEmail").value = c.email; $("cdMobile").value = c.mobile; $("cdGkey").value = c.gkey || "";
+  $("cdQkey").value = ""; $("cdQdel").checked = false; $("cdQdelRow").hidden = !c.qset; // v74: poori chaabi kabhi page par nahi aati
+  $("cdQinfo").textContent = c.qset ? `Is client ki apni Groq chaabi lagi hai (…${c.qtail}). Nayi chipkaoge to badal jaayegi.` : "Is client ki apni Groq chaabi nahi — Backup AI (Groq) wali chalegi.";
   $("cdState").textContent = c.active ? "Chalu" : "Band"; $("cdState").className = "chip " + (c.active ? "on" : "off");
   $("cdActive").textContent = c.active ? "Band karo" : "Chalu karo"; $("cdActive").className = c.active ? "bad" : "ok";
   $("cdInfo").textContent = `Bana: ${new Date(c.created).toLocaleDateString("en-IN")} · ${ago(c.lastSeen)}${c.linkedOld ? " · purane Hub Code se juda" : ""}`;
@@ -155,11 +157,17 @@ $("cdSave").onclick = async () => {
   const features = {};
   for (const i of $("cdFeats").querySelectorAll("input")) features[i.dataset.f] = i.checked;
   $("cdSave").disabled = true;
-  const r = await api("update", { id: c.id, name: $("cdName").value.trim(), email: $("cdEmail").value.trim(), mobile: $("cdMobile").value.trim(), features, gkey: $("cdGkey").value.trim() });
+  const r = await api("update", { id: c.id, name: $("cdName").value.trim(), email: $("cdEmail").value.trim(), mobile: $("cdMobile").value.trim(), features, gkey: $("cdGkey").value.trim(), ...qkeyField() });
   $("cdSave").disabled = false;
   if (!r.ok) { msg("cdMsg", r.error); return; }
   replace(r.client); openClient(r.client.id); msg("cdMsg", "Save ho gaya ✓ — client ke app mein turant badal jaayega", true);
 };
+// v74: Groq chaabi — khaali = jaisi thi; nayi = badlo; "hatao" tick = hatao
+function qkeyField() {
+  if ($("cdQdel").checked) return { qkey: "" };
+  const k = $("cdQkey").value.trim();
+  return k ? { qkey: k } : {};
+}
 $("cdReset").onclick = async () => {
   const c = A.open; if (!c) return;
   if (!confirm(`${c.name} ka naya password banana hai? Purana password kaam nahi karega (jo device pehle se login hain, woh chalte rahenge).`)) return;

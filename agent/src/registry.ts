@@ -1,4 +1,4 @@
-// Naina — Admin register (Version 31, v73: Groq backup ki chaabi)
+// Naina — Admin register (Version 32, v74: har client ki apni Groq chaabi bhi; v73: Groq backup ki chaabi)
 // Ek hi jagah: admin ka login, saare clients (naam, email = username, mobile, password, features ke tick),
 // aur login ke "token" (ek lambi gupt chaabi jo app/Reporter ek baar login ke baad yaad rakhta hai).
 // Client ko kabhi Hub Code ya server nahi dikhta — hub andar hi andar client se juda rehta hai.
@@ -87,9 +87,12 @@ interface RegEnv {
   RESEND_API_URL?: string; // sirf jaanch ke liye (khaali = asli Resend)
 }
 type Row = Record<string, SqlStorageValue>;
+const QKEY_RE = /^[\x21-\x7e]{20,200}$/; // Groq chaabi: 20-200 saaf akshar (v73 jaisa)
+const QKEY_ERR = "Chaabi sahi nahi lagti — Groq ki poori chaabi (gsk_ se shuru) chipkao";
 export interface ClientView {
   id: string; name: string; email: string; mobile: string; active: boolean; features: Record<string, boolean>;
   created: number; lastSeen: number; linkedOld: boolean; gkey: string;
+  qset: boolean; qtail: string; // v74: client ki apni Groq chaabi lagi hai? (poori chaabi kabhi bahar nahi, sirf aakhri 4 akshar)
 }
 export interface Resolved { hub: string; features: Record<string, boolean>; name: string; email: string; clientId: string; gkey?: string; qkey?: string; qmodel?: string }
 export type Result<T> = ({ ok: true } & T) | { ok: false; error: string; status?: number };
@@ -131,6 +134,7 @@ export class Registry extends DurableObject<RegEnv> {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, name TEXT, email TEXT UNIQUE, mobile TEXT, salt TEXT, hash TEXT,
       hub TEXT UNIQUE, features TEXT, active INTEGER, created INTEGER, updated INTEGER, linked_old INTEGER DEFAULT 0, gkey TEXT)`);
     try { this.sql.exec(`ALTER TABLE clients ADD COLUMN gkey TEXT`); } catch { /* pehle se hai */ } // purane table ke liye
+    try { this.sql.exec(`ALTER TABLE clients ADD COLUMN qkey TEXT`); } catch { /* pehle se hai */ } // v74: client ki apni Groq chaabi
     this.sql.exec(`CREATE TABLE IF NOT EXISTS sessions (th TEXT PRIMARY KEY, kind TEXT, client_id TEXT, created INTEGER, seen INTEGER)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS fails (k TEXT PRIMARY KEY, n INTEGER, until INTEGER)`);
   }
@@ -271,6 +275,7 @@ export class Registry extends DurableObject<RegEnv> {
       id: String(r.id), name: String(r.name || ""), email: String(r.email || ""), mobile: String(r.mobile || ""),
       active: !!Number(r.active), features: fullFeatures(f), created: Number(r.created) || 0,
       lastSeen: Number(seen[0]?.s) || 0, linkedOld: !!Number(r.linked_old), gkey: String(r.gkey || ""),
+      qset: !!String(r.qkey || ""), qtail: String(r.qkey || "").slice(-4),
     };
   }
   async features(): Promise<typeof FEATURES> { return FEATURES; }
@@ -278,7 +283,7 @@ export class Registry extends DurableObject<RegEnv> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     return { ok: true, clients: this.sql.exec(`SELECT * FROM clients ORDER BY created DESC`).toArray().map((r) => this.view(r as Row)) };
   }
-  async createClient(token: string, d: { name?: string; email?: string; mobile?: string; hub?: string; gkey?: string }): Promise<Result<{ client: ClientView; password: string }>> {
+  async createClient(token: string, d: { name?: string; email?: string; mobile?: string; hub?: string; gkey?: string; qkey?: string }): Promise<Result<{ client: ClientView; password: string }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const name = String(d.name || "").trim().slice(0, 60);
     const email = String(d.email || "").trim().toLowerCase().slice(0, 120);
@@ -294,12 +299,14 @@ export class Registry extends DurableObject<RegEnv> {
     const password = newPassword(), salt = rand(16, PASS_ABC);
     const features = fullFeatures(null);
     const gkey = String(d.gkey || "").trim().slice(0, 200);
-    this.sql.exec(`INSERT INTO clients (id, name, email, mobile, salt, hash, hub, features, active, created, updated, linked_old, gkey) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-      id, name, email, mobile, salt, await fastHash(password, salt), hub, JSON.stringify(features), Date.now(), Date.now(), oldHub ? 1 : 0, gkey);
-    await this.push(hub, { features, active: true, name, gkey });
+    const qkey = String(d.qkey || "").trim();
+    if (qkey && !QKEY_RE.test(qkey)) return { ok: false, error: QKEY_ERR };
+    this.sql.exec(`INSERT INTO clients (id, name, email, mobile, salt, hash, hub, features, active, created, updated, linked_old, gkey, qkey) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?)`,
+      id, name, email, mobile, salt, await fastHash(password, salt), hub, JSON.stringify(features), Date.now(), Date.now(), oldHub ? 1 : 0, gkey, qkey);
+    await this.push(hub, { features, active: true, name, gkey }, qkey);
     return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row), password };
   }
-  async updateClient(token: string, id: string, d: { name?: string; email?: string; mobile?: string; features?: Record<string, unknown>; gkey?: string }): Promise<Result<{ client: ClientView }>> {
+  async updateClient(token: string, id: string, d: { name?: string; email?: string; mobile?: string; features?: Record<string, unknown>; gkey?: string; qkey?: string }): Promise<Result<{ client: ClientView }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const r = this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row | undefined;
     if (!r) return { ok: false, error: "Client nahi mila" };
@@ -312,8 +319,10 @@ export class Registry extends DurableObject<RegEnv> {
     let features: Record<string, boolean>;
     try { features = fullFeatures(d.features !== undefined ? d.features : JSON.parse(String(r.features || "{}"))); } catch { features = fullFeatures(null); }
     const gkey = d.gkey !== undefined ? String(d.gkey).trim().slice(0, 200) : String(r.gkey || "");
-    this.sql.exec(`UPDATE clients SET name = ?, email = ?, mobile = ?, features = ?, gkey = ?, updated = ? WHERE id = ?`, name, email, mobile, JSON.stringify(features), gkey, Date.now(), id);
-    await this.push(String(r.hub), { features, active: !!Number(r.active), name, gkey });
+    const qkey = d.qkey !== undefined ? String(d.qkey).trim() : String(r.qkey || ""); // v74: undefined = jaisi thi; "" = hatao
+    if (qkey && d.qkey !== undefined && !QKEY_RE.test(qkey)) return { ok: false, error: QKEY_ERR };
+    this.sql.exec(`UPDATE clients SET name = ?, email = ?, mobile = ?, features = ?, gkey = ?, qkey = ?, updated = ? WHERE id = ?`, name, email, mobile, JSON.stringify(features), gkey, qkey, Date.now(), id);
+    await this.push(String(r.hub), { features, active: !!Number(r.active), name, gkey }, qkey);
     return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row) };
   }
   /** Naya password (bhool gaya). Chalu devices log out nahi hote. */
@@ -334,7 +343,7 @@ export class Registry extends DurableObject<RegEnv> {
     this.sql.exec(`UPDATE clients SET active = ?, updated = ? WHERE id = ?`, active ? 1 : 0, Date.now(), id);
     let f: Record<string, unknown> = {};
     try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
-    await this.push(String(r.hub), { features: fullFeatures(f), active, name: String(r.name), gkey: String(r.gkey || "") });
+    await this.push(String(r.hub), { features: fullFeatures(f), active, name: String(r.name), gkey: String(r.gkey || "") }, String(r.qkey || ""));
     return { ok: true, client: this.view(this.sql.exec(`SELECT * FROM clients WHERE id = ?`, id).toArray()[0] as Row) };
   }
 
@@ -359,7 +368,7 @@ export class Registry extends DurableObject<RegEnv> {
     if (Date.now() - Number(s.seen) > 10 * 60000) this.sql.exec(`UPDATE sessions SET seen = ? WHERE th = ?`, Date.now(), s.th);
     let f: Record<string, unknown> = {};
     try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
-    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id), gkey: String(r.gkey || ""), ...this.groq() };
+    return { ok: true, hub: String(r.hub), features: fullFeatures(f), name: String(r.name), email: String(r.email), clientId: String(r.id), gkey: String(r.gkey || ""), ...this.groq(String(r.qkey || "")) };
   }
 
   // ---------- Seekhne ke liye sawal: saare (ya ek) client ki baat-cheet se ----------
@@ -467,8 +476,9 @@ export class Registry extends DurableObject<RegEnv> {
   }
 
   /** Client ke hub ko naye tick / band-chalu ki khabar (khule apps turant badal jaate hain) */
-  /** v73: Groq backup ki chaabi aur model — sab clients ki ek (admin panel se) */
-  private groq(): { qkey: string; qmodel: string } { return { qkey: this.kvGet("groq_key") || "", qmodel: this.kvGet("groq_model") || "" }; }
+  /** v73: Groq backup ki chaabi aur model — sab clients ki ek (admin panel se).
+   *  v74: client ki apni chaabi ho (cq) to wahi, warna sab wali. Model sab ka ek. */
+  private groq(cq = ""): { qkey: string; qmodel: string } { return { qkey: cq || this.kvGet("groq_key") || "", qmodel: this.kvGet("groq_model") || "" }; }
   async groqGet(token: string): Promise<Result<{ set: boolean; tail: string; model: string }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     const { qkey, qmodel } = this.groq();
@@ -478,20 +488,20 @@ export class Registry extends DurableObject<RegEnv> {
   async groqSet(token: string, key: string, model?: string): Promise<Result<{ set: boolean; tail: string; model: string; pushed: number }>> {
     if (!(await this.isAdmin(token))) return { ok: false, error: "login", status: 401 };
     key = String(key || "").trim();
-    if (key && !/^[\x21-\x7e]{20,200}$/.test(key)) return { ok: false, error: "Chaabi sahi nahi lagti — Groq ki poori chaabi (gsk_ se shuru) chipkao" };
+    if (key && !QKEY_RE.test(key)) return { ok: false, error: QKEY_ERR };
     if (key) this.kvSet("groq_key", key); else this.sql.exec(`DELETE FROM kv WHERE k = 'groq_key'`);
     if (model !== undefined) { const m = String(model).trim().slice(0, 80); if (m && !/^[\w.\/:-]+$/.test(m)) return { ok: false, error: "Model ka naam sahi nahi" }; if (m) this.kvSet("groq_model", m); else this.sql.exec(`DELETE FROM kv WHERE k = 'groq_model'`); }
     let pushed = 0;
     for (const r of this.sql.exec(`SELECT * FROM clients`).toArray() as Row[]) {
       let f: Record<string, unknown> = {}; try { f = JSON.parse(String(r.features || "{}")); } catch { /* */ }
-      await this.push(String(r.hub), { features: fullFeatures(f), active: !!Number(r.active), name: String(r.name), gkey: String(r.gkey || "") }); pushed++;
+      await this.push(String(r.hub), { features: fullFeatures(f), active: !!Number(r.active), name: String(r.name), gkey: String(r.gkey || "") }, String(r.qkey || "")); pushed++;
     }
     const g = this.groq();
     return { ok: true, set: !!g.qkey, tail: g.qkey ? g.qkey.slice(-4) : "", model: g.qmodel, pushed };
   }
 
-  private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string; gkey?: string }) {
-    plan = { ...plan, ...this.groq() }; // v73: har push mein Groq chaabi bhi (hub ka plan poora badalta hai)
+  private async push(hub: string, plan: { features: Record<string, boolean>; active: boolean; name: string; gkey?: string }, cq = "") {
+    plan = { ...plan, ...this.groq(cq) }; // v73: har push mein Groq chaabi bhi (hub ka plan poora badalta hai); v74: client ki apni pehle
     try {
       const req = new Request(`https://naina.internal/agents/monitor-hub/${encodeURIComponent(hubPath(this.env, hub))}/plan`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan),

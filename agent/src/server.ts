@@ -1,5 +1,5 @@
 // Naina Agent — Cloudflare Agents SDK
-// Version 41
+// Version 42
 //
 // Ek "Hub" = ek client ka poora system (us ke saare VPS, accounts, apps). Har hub ka apna alag database hota hai.
 // v19: client email + password se login karta hai (admin panel se bana). Hub ka naam andar hi rehta hai —
@@ -4507,12 +4507,13 @@ export default {
         case "reset_otp": r = await reg.adminResetOtp(S("otp"), S("password")); break;
         case "features": r = { ok: true, features: await reg.features() }; break;
         case "list": r = await reg.listClients(tok); break;
-        case "create": r = await reg.createClient(tok, { name: S("name"), email: S("email"), mobile: S("mobile"), hub: S("hub"), gkey: S("gkey") }); break;
+        case "create": r = await reg.createClient(tok, { name: S("name"), email: S("email"), mobile: S("mobile"), hub: S("hub"), gkey: S("gkey"), qkey: S("qkey") }); break; // v74: qkey = client ki apni Groq chaabi
         case "update": r = await reg.updateClient(tok, S("id"), {
           name: b.name !== undefined ? S("name") : undefined, email: b.email !== undefined ? S("email") : undefined,
           mobile: b.mobile !== undefined ? S("mobile") : undefined,
           features: b.features && typeof b.features === "object" ? (b.features as Record<string, unknown>) : undefined,
           gkey: b.gkey !== undefined ? S("gkey") : undefined,
+          qkey: b.qkey !== undefined ? S("qkey") : undefined, // v74: na bheja = jaisi thi, "" = hatao
         }); break;
         case "reset": r = await reg.resetPassword(tok, S("id")); break;
         case "qa": r = await reg.adminQA(tok, S("id")); break; // seekhne ke liye sawal-jawab

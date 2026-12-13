@@ -1,5 +1,17 @@
 # Naina — Changelog
 
+## Version 74 — 2026-12-13 (Admin panel: har client ki apni Groq chaabi, Gemini key jaisi)
+- **User ki maang (13 Dec):** "Jaise isme option hai Gemini ka waise hi Groq ka bhi bana do"; "jo client pahle se bane hue hain usme bhi Groq wala option daal do jisme add kiya ja sake"
+- **Naya client:** Gemini API key ke neeche naya box "Groq API key (is client ki apni)". Khaali chhodo to Backup AI (Groq) wali sab ki chaabi chalegi
+- **Purane client (client ke page par):** wahi box. Misal: Raju ki apni chaabi daali -> Gemini ruke to Raju ke sawal Raju ki chaabi se Groq jaate hain; Sonu ki nahi daali -> Sonu ke sawal Backup AI wali chaabi se
+  - Page par sirf "chaabi lagi hai (…AB12)" dikhta hai, box khaali rehta hai — poori chaabi kabhi wapas page par nahi aati (Gemini key se alag, woh pehle jaisi dikhti hai)
+  - Box khaali chhod kar Save (jaise sirf naam badla) = chaabi jaisi thi waisi. Nayi chipkao = badal jaati hai. "Apni Groq chaabi hatao" tick + Save = hatti hai, phir Backup AI wali chalti hai
+  - Badlaav turant client ke agle sawal se lagu (app dobara kholna nahi padta)
+- **Kaunsi pehle (maana hua, Gemini key jaisa):** client ki apni chaabi pehle, na ho to Backup AI (Groq) wali. Backup AI wali hatai to bhi apni chaabi wale client ko Groq milta rahta hai. Model sab ke liye ek (Backup AI wale hisse se)
+- Admin ne kisi client ka "Gemini istemaal" band kiya ho to us client ko Groq bhi nahi — pehle jaisa
+- Galat (chhoti) chaabi naye aur purane dono client par mana; galat chaabi dene se purani nahi hatti
+- Nayi jaanch: e2e 21_groq_backup_client (16 PASS), browser jaanch mein admin panel (Playwright: naya client, purane mein daalna, hatao, poori chaabi page par nahi; browser jaanch ab 26). Admin panel v30, registry v32, server v42. App (phone/laptop), APK, Reporter, Setup, MQL5 mein badlaav nahi — app asset v73 hi
+
 ## Version 73 — 2026-12-13 (Do mic wali galti theek, har build par browser jaanch, alert insaan jaise, Gemini ke baad Groq backup)
 - **User ki maang (13 Dec):** "1 2 3 kar do" — v72 live + Playwright jaanch; Naina ke alert/jawab insaan jaise (Humanizer); OmniRoute ke saath doosra AI. Phir: "jo tumhe sahi lage lagao" (Groq), aur "Server par" (OmniRoute har laptop par ~2.4 GB leta, isliye wahi kaam server par)
 - **Asli galti mili aur theek ki (laptop par sunne ki galti ki ek wajah):** page par pehla click aur 🎤 dabana — dono ek saath "sunna shuru" chala dete the. Do mic khulte, dono ki recording mil jaati, Gemini/Whisper ko do baar mili-juli awaaz jaati. Misal: aap "abhi kitni trade khuli hain" bole, Naina ko jaise "abhi abhi kitni trade trade..." pahuncha. Ab ek waqt mein ek hi baar sunna shuru hota hai (`LS.starting`). Ye galti v72 aur usse pehle ke live mein thi

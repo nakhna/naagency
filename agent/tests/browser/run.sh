@@ -12,6 +12,7 @@ up=0; for i in $(seq 1 90); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" &&
 if [ $up -eq 0 ]; then echo "FAIL browser jaanch (server nahi chala)"; tail -20 "$P/wd.log"; exit 1; fi
 sleep 2
 NAINA_PORT=$PORT timeout 300 node tests/browser/sune.mjs 2>&1 | tee "$P/out.log"; rc=${PIPESTATUS[0]}
+if [ $rc -eq 0 ]; then NAINA_PORT=$PORT timeout 120 node tests/browser/admin_groq.mjs 2>&1 | tee -a "$P/out.log"; rc=${PIPESTATUS[0]}; fi  # v74: admin panel ki Groq chaabi
 pkill -f "wrangler dev" >/dev/null 2>&1; pkill -f workerd >/dev/null 2>&1
 if [ $rc -ne 0 ] || grep -q "^FAIL" "$P/out.log" || ! grep -q "^PASS" "$P/out.log"; then echo "---- server ki aakhri lines:"; tail -30 "$P/wd.log"; rm -rf "$P"; echo "KUCH FAIL"; exit 1; fi
 n=$(grep -c "^PASS" "$P/out.log"); rm -rf "$P"; echo "BROWSER JAANCH PASS ($n)"
