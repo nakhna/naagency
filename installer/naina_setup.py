@@ -204,7 +204,8 @@ NOWIN = 0x08000000 if IS_WIN else 0  # CREATE_NO_WINDOW
 def ps(script, env_extra=None, timeout=120):
     """PowerShell chalao. Values hamesha env se jaati hain (script mein jodi nahi jaatin)."""
     env = dict(os.environ, **(env_extra or {}))
-    env.pop("PSModulePath", None)  # PowerShell 7 se chalaya ho to purana PowerShell apne module nahi dhoondh pata
+    for k in [k for k in env if k.upper() == "PSMODULEPATH"]:  # PowerShell 7 se chalaya ho to purana PowerShell apne module nahi dhoondh pata
+        env.pop(k)
     return subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
                           env=env, capture_output=True, text=True, timeout=timeout, creationflags=NOWIN)
 
