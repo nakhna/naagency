@@ -26,8 +26,10 @@ jobs:
         run: |
           if (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") { throw "Ollama pehle se hai — jaanch bekaar" } else { "theek: Ollama nahi hai" }
       - name: Naina Setup chalao (jaise client chalata, bas bina khidki)
+        timeout-minutes: 25
         run: |
-          $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -Wait -PassThru
+          $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -PassThru
+          $p.WaitForExit()  # -Wait nahi: woh chalu reh jaane wale Ollama ka bhi intezaar karta
           "exit: $($p.ExitCode)"
           Get-Content "$env:LOCALAPPDATA\Naina\setup.log"
           if ($p.ExitCode -ne 0) { throw "Naina Setup fail" }
@@ -58,12 +60,14 @@ jobs:
           if ($bad -gt 0) { throw "$bad FAIL" } else { "SAB PASS" }
       - name: Dobara chalao — kuch dobara download na ho
         run: |
-          $t = Measure-Command { $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -Wait -PassThru }
+          $t = Measure-Command { $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -PassThru; $p.WaitForExit() }
           "exit $($p.ExitCode), $([int]$t.TotalSeconds) sec"
           if ($p.ExitCode -ne 0 -or $t.TotalSeconds -gt 90) { throw "dobara chalana dheema/fail" }
       - name: Log saath rakho
         if: always()
-        run: Copy-Item "$env:LOCALAPPDATA\Naina\setup.log" installer\dist\ -ErrorAction SilentlyContinue
+        run: |
+          Get-Content "$env:LOCALAPPDATA\Naina\setup.log" -ErrorAction SilentlyContinue
+          Copy-Item "$env:LOCALAPPDATA\Naina\setup.log" installer\dist\ -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
