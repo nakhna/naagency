@@ -72,7 +72,7 @@ await sleep(500);
 const alerts = appMsgs.filter((m) => m.t === "alert").map((m) => m.alert);
 for (const x of alerts) console.log("   alert:", x.kind, "|", x.text);
 ok(alerts.some((x) => /partially closed, lot 0\.1 \(0\.1 of 0\.2 still open\)/.test(x.text)), "partial close alert sahi");
-ok(alerts.some((x) => x.kind === "cycle" && /cycle closed — 2 steps/.test(x.text) && /plus 18 dollars/.test(x.text)), "cycle band alert: 2 step, +18 munafa");
+ok(alerts.some((x) => x.kind === "cycle" && /cycle finished, plus 18 dollars\. 2 steps in \d+ minutes?/.test(x.text)), "cycle band alert: 2 step, +18 munafa");
 ok(repMsgs.slice(before).every((m) => m.t === "ack"), "Reporter ko app ke sandesh (alert/account) nahi gaye");
 
 // 7) Naina se sawal (text chat) — aaj ka (trades se)

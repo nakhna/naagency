@@ -1845,7 +1845,7 @@ $("rate").onchange = () => { sendWs({ t: "set_settings", settings: { voiceRate: 
 $("testVoice").onclick = () => {
   if (!isAndroid) { S.voiceUnlocked = true; $("unlock").hidden = true; }
   gemAudioCtx();
-  speak("Gold account: Sell S3 opened, lot 0.04. Floating is minus 85 dollars.", "en-IN", true);
+  speak("Gold account: new Sell trade (S3) on XAUUSD at 2650, lot 0.04. Floating is minus 85 dollars.", "en-IN", true);
   speak("नमस्ते, मैं नैना हूँ, आपके ट्रेड की आँख।", "hi-IN", true);
 };
 

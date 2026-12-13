@@ -757,7 +757,7 @@ export class MonitorHub extends Agent<Env> {
       // Data wapas aaya to "data ruka" waala nishaan hatao
       if (prev && Number(prev.down_alerted)) {
         this.sql`UPDATE accounts SET down_alerted = 0 WHERE id = ${id}`;
-        if (s.alertMt5) this.addAlert(id, "mt5", "back", `${this.accName(id, s)}: data is coming in again`);
+        if (s.alertMt5) this.addAlert(id, "mt5", "back", `${this.accName(id, s)}: data is coming in again.`);
       }
       this.connectionChecks(id, t, prev, s);
 
@@ -773,7 +773,7 @@ export class MonitorHub extends Agent<Env> {
       // Reporter 29: log khamosh (Reporter ne computer par dekha) — purana minute wala tareeqa iske liye nahi chalta
       if ((t as { log_silent?: boolean }).log_silent && s.logSilenceMin > 0) {
         const r = this.sql<Row>`SELECT silence_alerted AS sa FROM accounts WHERE id = ${id}`[0];
-        if (r && !Number(r.sa)) { this.sql`UPDATE accounts SET silence_alerted = 1 WHERE id = ${id}`; this.addAlert(id, "mt5", "log_silence", `${this.accName(id, s)}: no new log line for ${s.logSilenceMin} minutes`); }
+        if (r && !Number(r.sa)) { this.sql`UPDATE accounts SET silence_alerted = 1 WHERE id = ${id}`; this.addAlert(id, "mt5", "log_silence", `${this.accName(id, s)}: the log has been quiet for ${s.logSilenceMin} minutes.`); }
       }
       try { this.riskCheck(id, s); } catch (e) { console.log("riskCheck", String(e)); }
       if (t.presets?.length) {
@@ -809,7 +809,7 @@ export class MonitorHub extends Agent<Env> {
     if (mem) { mem.running = t.terminal.running ? 1 : 0; mem.connected = 0; mem.last_seen = now; }
     if (!t.terminal.running && !Number(r.down_alerted)) {
       this.sql`UPDATE accounts SET down_alerted = 1 WHERE id = ${id}`;
-      if (s.alertMt5) this.addAlert(id, "mt5", "down", `Warning! ${this.accName(id, s)}: MT5 has stopped`, t.terminal.path);
+      if (s.alertMt5) this.addAlert(id, "mt5", "down", `Warning! ${this.accName(id, s)}: MT5 has stopped.`, t.terminal.path);
     }
     const row = this.accRow(id);
     if (row && this.feat("live")) this.all({ t: "account", account: this.accountView(row) });
@@ -822,18 +822,18 @@ export class MonitorHub extends Agent<Env> {
     const connAlerted = Number(prev?.conn_alerted || 0);
     if (!t.terminal.connected && !connAlerted) {
       this.sql`UPDATE accounts SET conn_alerted = 1 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "conn", `Warning! ${name}: connection to broker lost`);
+      this.addAlert(id, "mt5", "conn", `Warning! ${name}: MT5 lost its connection to the broker.`);
     } else if (t.terminal.connected && connAlerted) {
       this.sql`UPDATE accounts SET conn_alerted = 0 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "conn_back", `${name}: broker connection restored`);
+      this.addAlert(id, "mt5", "conn_back", `${name}: the broker connection is back.`);
     }
     const algoAlerted = Number(prev?.algo_alerted || 0);
     if (!t.terminal.trade_allowed && !algoAlerted) {
       this.sql`UPDATE accounts SET algo_alerted = 1 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "algo_off", `Warning! ${name}: AutoTrading is off in MT5`);
+      this.addAlert(id, "mt5", "algo_off", `Warning! ${name}: AutoTrading is off in MT5, so the EAs can't place trades.`);
     } else if (t.terminal.trade_allowed && algoAlerted) {
       this.sql`UPDATE accounts SET algo_alerted = 0 WHERE id = ${id}`;
-      this.addAlert(id, "mt5", "algo_on", `${name}: AutoTrading is on again`);
+      this.addAlert(id, "mt5", "algo_on", `${name}: AutoTrading is on again.`);
     }
   }
 
@@ -846,7 +846,7 @@ export class MonitorHub extends Agent<Env> {
     const alerted = Number(r?.float_alerted || 0);
     if (floating <= limit && !alerted) {
       this.sql`UPDATE accounts SET float_alerted = 1 WHERE id = ${id}`;
-      this.addAlert(id, "float", "limit", `Warning! ${this.accName(id, s)}: floating ${fmtMoney(floating)}, crossed the limit of ${fmtMoney(limit)}`);
+      this.addAlert(id, "float", "limit", `Warning! ${this.accName(id, s)}: floating is ${fmtMoney(floating)}, past the limit of ${fmtMoney(limit)}.`);
     } else if (floating > limit && alerted) {
       this.sql`UPDATE accounts SET float_alerted = 0 WHERE id = ${id}`;
     }
@@ -903,13 +903,13 @@ export class MonitorHub extends Agent<Env> {
     if (s.alertTradeOpen && opens.length) {
       if (opens.length > s.burstGroup) {
         const lots = opens.reduce((a, d) => a + d.volume, 0);
-        this.addAlert(id, "open", "burst", `${name}: ${opens.length} trades opened, total lot ${round2(lots)}`);
+        this.addAlert(id, "open", "burst", `${name}: ${opens.length} new trades opened, ${round2(lots)} lot in total.`);
       } else {
         for (const d of opens) {
           // Deal mein side us order ki hai jisse trade khuli (Buy deal = Buy trade)
           const side = d.type === 0 ? "Buy" : "Sell";
           const tag = d.comment ? ` (${d.comment})` : "";
-          this.addAlert(id, "open", "open", `${name}: ${side}${tag} opened, lot ${d.volume}, ${d.symbol} at ${d.price}`, this.magicName(d.magic, s));
+          this.addAlert(id, "open", "open", `${name}: new ${side} trade${tag} on ${d.symbol} at ${d.price}, lot ${d.volume}.`, this.magicName(d.magic, s));
         }
       }
     }
@@ -918,7 +918,7 @@ export class MonitorHub extends Agent<Env> {
       const pl = (d: InDeal) => d.profit + d.swap + d.commission;
       if (closes.length > s.burstGroup) {
         const total = closes.reduce((a, d) => a + pl(d), 0);
-        this.addAlert(id, "close", "burst", `${name}: ${closes.length} trades closed, total ${fmtMoney(total)}`);
+        this.addAlert(id, "close", "burst", `${name}: ${closes.length} trades closed, ${fmtMoney(total)} in total.`);
       } else {
         for (const d of closes) {
           // Band karne wala deal ulta hota hai: Sell deal = Buy trade band hui
@@ -930,8 +930,8 @@ export class MonitorHub extends Agent<Env> {
           const stillOpen = vin > 0 ? vout + 1e-9 < vin : !!(livePos || []).some((p) => Number(p.ticket) === Number(d.position_id));
           if (stillOpen) {
             const left = vin > 0 ? ` (${round2(vin - vout)} of ${round2(vin)} still open)` : " (rest still open)";
-            this.addAlert(id, "close", "partial", `${name}: ${side}${tag} partially closed, lot ${d.volume}${left}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
-          } else this.addAlert(id, "close", "close", `${name}: ${side}${tag} closed, lot ${d.volume}, ${fmtMoney(pl(d))}`, this.magicName(d.magic, s));
+            this.addAlert(id, "close", "partial", `${name}: ${side} trade${tag} partially closed, lot ${d.volume}${left}, ${fmtMoney(pl(d))}.`, this.magicName(d.magic, s));
+          } else this.addAlert(id, "close", "close", `${name}: ${side} trade${tag} closed, ${fmtMoney(pl(d))}, lot ${d.volume}.`, this.magicName(d.magic, s));
         }
       }
     }
@@ -948,8 +948,8 @@ export class MonitorHub extends Agent<Env> {
           const c = cs[cs.length - 1];
           if (!c || nowS - (c.end as number) > 3600) continue;
           const mins = Math.max(1, Math.round(c.minutes));
-          const dur = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
-          this.addAlert(id, "cycle", `${d.magic}|${d.symbol}`, `${name}: ${c.ea} ${c.symbol} cycle closed — ${c.entries} step${c.entries === 1 ? "" : "s"}, ${dur}, biggest lot ${c.biggestLot}, ${fmtMoney(c.pnl)}${c.partial ? " (start data missing)" : ""}`, c.ea);
+          const dur = durWords(mins); // v73: "2 hours 5 minutes" (awaaz mein "2h 5m" ajeeb lagta tha)
+          this.addAlert(id, "cycle", `${d.magic}|${d.symbol}`, `${name}: ${c.ea} ${c.symbol} cycle finished, ${fmtMoney(c.pnl)}. ${c.entries} step${c.entries === 1 ? "" : "s"} in ${dur}, biggest lot ${c.biggestLot}${c.partial ? " (start data missing)" : ""}.`, c.ea);
         } catch (e) { console.log("cycleAlert", String(e)); }
       }
     }
@@ -968,7 +968,7 @@ export class MonitorHub extends Agent<Env> {
       // v51: sirf kaam ki lines jama (error / khaas shabd) — baaki log MT5 mein hai hi
       if (err || kw) { this.sql`INSERT INTO logs (account, ts, day, src, line) VALUES (${id}, ${ts}, ${this.dayOf(ts, s)}, ${l.src}, ${l.line})`; this.sumTouch(id); } // v64
       if (err) this.errorAlert(id, name, err.key, err.meaning, l.line, s);
-      if (kw && s.alertKeyword) this.addAlert(id, "keyword", kw, `${name}: log shows "${kw}"`, l.line.slice(0, 300));
+      if (kw && s.alertKeyword) this.addAlert(id, "keyword", kw, `${name}: the log says "${kw}".`, l.line.slice(0, 300));
     }
     if (last) {
       const m = this.accMem.get(id); if (m) m.last_log = last; // v51: memory mein (har baar database nahi)
@@ -1003,7 +1003,7 @@ export class MonitorHub extends Agent<Env> {
       const name = this.accName(id, s);
       if (!Number(r.down_alerted) && this.repSilent(r, now, s.silentMin * 60)) {
         this.sql`UPDATE accounts SET down_alerted = 1 WHERE id = ${id}`;
-        this.addAlert(id, "mt5", "silent", `Warning! ${name}: no data for ${s.silentMin} minutes. Check the VPS or the reporter app`);
+        this.addAlert(id, "mt5", "silent", `Warning! ${name}: no data for ${s.silentMin} minutes. Please check the VPS or the Reporter app.`);
       }
       // Log khamoshi: sirf hafte ke kaam ke dino mein (Shanivaar/Itvaar market band)
       const wd = new Date((now + s.tzOffsetMin * 60) * 1000).getUTCDay();
@@ -1011,7 +1011,7 @@ export class MonitorHub extends Agent<Env> {
       if (s.logSilenceMin > 0 && weekday && Number(r.running) && !Number(r.silence_alerted) && Number(r.rver || 0) < 29
           && now - Number(r.last_log || now) > s.logSilenceMin * 60) {
         this.sql`UPDATE accounts SET silence_alerted = 1 WHERE id = ${id}`;
-        this.addAlert(id, "mt5", "log_silence", `${name}: no new log line for ${s.logSilenceMin} minutes`);
+        this.addAlert(id, "mt5", "log_silence", `${name}: the log has been quiet for ${s.logSilenceMin} minutes.`);
       }
     }
     // v30: EA ka aam, badi news se pehle khatra, sehat (data ruka ho tab bhi)
@@ -3733,7 +3733,7 @@ export class MonitorHub extends Agent<Env> {
       if (next > prev && w && s.alertStopout) {
         const lvl = next === 3 ? "Danger, act now" : next === 2 ? "Danger" : "Warning";
         this.addAlert(id, "stopout", `so${next}`,
-          `${lvl}! ${name}: stop-out if ${w.symbol} ${w.side === "down" ? "falls" : "rises"} ${w.points} more points, about ${w.ratio} days of normal movement${w.pending ? `, after ${w.pending} pending orders fill` : ""}.`);
+          `${lvl}! ${name}: stop-out if ${w.symbol} ${w.side === "down" ? "falls" : "rises"} ${w.points} more points. That is about ${w.ratio} days of normal movement${w.pending ? `, once ${w.pending} pending orders fill` : ""}.`);
       }
     }
     this.healthAlert(r, so, s);
@@ -3744,7 +3744,7 @@ export class MonitorHub extends Agent<Env> {
     const ha = Number(r.health_alerted || 0);
     if (h.score < 40 && !ha) {
       this.sql`UPDATE accounts SET health_alerted = 1 WHERE id = ${id}`;
-      if (s.alertHealth) this.addAlert(id, "health", "red", `Warning! ${this.accName(id, s)}: health score ${h.score}, danger. ${h.reasons.slice(0, 2).map((x) => x.en).join("; ")}.`);
+      if (s.alertHealth) this.addAlert(id, "health", "red", `Warning! ${this.accName(id, s)}: health score is ${h.score}, in the danger zone. ${h.reasons.slice(0, 2).map((x) => x.en).join("; ")}.`);
     } else if (h.score >= 50 && ha) this.sql`UPDATE accounts SET health_alerted = 0 WHERE id = ${id}`;
   }
 
@@ -3843,7 +3843,7 @@ export class MonitorHub extends Agent<Env> {
         return `${x.sym}: ${x.trades} open trades${x.accs.size > 1 ? ` in ${x.accs.size} accounts` : ""}, floating ${round2(x.floating)}${x.pending ? `, ${x.pending} pending orders` : ""}`
           + (st ? `. Past ${st.n} releases: usually ${st.range30.typ} points in 30 minutes, 1 in 10 times more than ${st.range30.p90}` : mv !== null ? `. Last time ${x.sym} moved ${mv} points in 30 minutes` : "") + risk;
       });
-      if (s.alertNewsRisk) this.addAlert("", "news_risk", "pre", `Heads up: ${e.title}, high impact, in ${mins} minutes. ${parts.join(". ")}.`);
+      if (s.alertNewsRisk) this.addAlert("", "news_risk", "pre", `Heads up: ${e.title} comes out in ${mins} minutes, high impact. ${parts.join(". ")}.`);
     }
     this.kvSet("nr_told", JSON.stringify(told.slice(-100)));
   }
@@ -4387,6 +4387,11 @@ function sanitizeSettings(x: Settings): Settings {
 
 function round2(n: number) {
   return Math.round(n * 100) / 100;
+}
+/** v73: "2 hours 5 minutes", "1 hour", "45 minutes" */
+function durWords(mins: number) {
+  const h = Math.floor(mins / 60), m = mins % 60, hs = `${h} hour${h === 1 ? "" : "s"}`, ms = `${m} minute${m === 1 ? "" : "s"}`;
+  return h ? (m ? `${hs} ${ms}` : hs) : ms;
 }
 function fmtMoney(n: number) {
   const v = round2(n);

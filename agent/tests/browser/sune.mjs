@@ -55,7 +55,7 @@ for (const k of Object.keys(SAWAL)) { const w = bolneJaisi(SAWAL[k].jhonke); fil
 async function chalao(k, { jarvis }) {
   const f = files[k];
   const browser = await chromium.launch({ args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-audio-capture=${f.file}%noloop`, "--autoplay-policy=no-user-gesture-required"] });
-  const ctx = await browser.newContext({ permissions: ["microphone"], viewport: { width: 1280, height: 860 } });
+  const ctx = await browser.newContext({ permissions: ["microphone"], viewport: { width: 1280, height: 860 }, serviceWorkers: "block" });
   const l = await post("/api/login", { email: "bb73@test.com", password: c.password, kind: "app" });
   await post("/api/terms", { v: 1, at: Date.now(), device: "windows" }, l.token);
   await ctx.addInitScript(({ tok, who, jarvis, text, aage, speech }) => {
@@ -88,9 +88,14 @@ async function chalao(k, { jarvis }) {
     window.SpeechRecognition = FakeRec; window.webkitSpeechRecognition = FakeRec;
   }, { tok: l.token, who: "bb73@test.com", jarvis, text: SAWAL[k].text, aage: f.aage, speech: f.speech });
   const page = await ctx.newPage();
-  const errs = []; page.on("pageerror", (e) => errs.push(String(e)));
+  const errs = [], logs = []; page.on("pageerror", (e) => errs.push(String(e))); page.on("console", (m) => logs.push(m.type() + ": " + m.text()));
   await page.goto(B + "/", { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => typeof S !== "undefined" && S.ws && S.ws.readyState === 1 && window.__in.length > 0, null, { timeout: 20000 });
+  try { await page.waitForFunction(() => typeof S !== "undefined" && S.ws && S.ws.readyState === 1, null, { timeout: 20000 }); }
+  catch (e) {
+    const st = await page.evaluate(() => ({ url: location.href, S: typeof S, ws: typeof S !== "undefined" && S.ws ? S.ws.readyState : "nahi", tok: typeof S !== "undefined" ? !!S.tok : "?", app: !document.getElementById("app")?.hidden, terms: !document.getElementById("terms")?.hidden, inn: window.__in && window.__in.length, out: window.__out && window.__out.length })).catch((x) => String(x));
+    console.log("FAIL page taiyaar nahi hua: " + JSON.stringify(st) + " | " + errs.concat(logs).slice(0, 8).join(" | "));
+    await browser.close(); throw e;
+  }
   await sleep(800);
   // Gemini Live (seedhi baat) nahi — saadha raasta (jahan ye galti thi): Live ka judaav fail jaisa
   await page.evaluate(() => { LIVE.failUntil = Date.now() + 3600000; });
@@ -103,6 +108,7 @@ async function chalao(k, { jarvis }) {
   await page.waitForFunction(() => window.__in.some((m) => m.t === "chat" && m.role === "assistant"), null, { timeout: end + 8000 }).catch(() => {});
   await sleep(1500);
   const out = await page.evaluate(() => window.__out), inn = await page.evaluate(() => window.__in);
+  if (!inn.some((m) => m.t === "chat" && m.role === "assistant")) console.log("  (jaankari) bheja: " + out.map((m) => m.t).join(",") + " | aaya: " + inn.map((m) => m.t).slice(-15).join(",") + " | " + logs.slice(-6).join(" | "));
   const rec = await page.evaluate(() => ({ recog: !!LS.recog, running: LS.running }));
   await browser.close();
   return { out, inn, hear: HEAR.slice(k0), errs, rec };
