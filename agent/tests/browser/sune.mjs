@@ -108,8 +108,9 @@ async function chalao(k, { jarvis }) {
   const k0 = HEAR.length;
   // Jarvis: page par pehla click hi awaaz chalu karta hai (mic + pehchaan shuru), phir "Naina" bolne par baat.
   // ("Awaaz chalu karo" button nahi — woh khud ek line bolta hai aur us waqt Naina sunti nahi.)
-  if (jarvis) await page.click("#chatLang").catch(async () => { await page.mouse.click(640, 430); });
-  else await page.click("#micBtn"); // 🎤 -> mic khula, bina naam baat
+  // (page ke button jaise "Naina se baat karo" bhi andar se 🎤 hi dabate hain — isliye seedha 🎤, chahe kisi tab mein ho)
+  if (jarvis) await page.evaluate(() => document.body.click());
+  else await page.evaluate(() => document.getElementById("micBtn").click()); // 🎤 -> mic khula, bina naam baat
   const end = (f.aage + f.speech + 6) * 1000;
   await page.waitForFunction(() => window.__in.some((m) => m.t === "chat" && m.role === "assistant"), null, { timeout: end + 8000 }).catch(() => {});
   await sleep(1500);
