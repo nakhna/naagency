@@ -3,7 +3,7 @@
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 42;
+const APP_VERSION = 43;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -266,7 +266,7 @@ function onMsg(m) {
     case "piper_get": piperDownload(m.lang, true); break; // v66: "Tamil awaaz download karo" — Naina khud download kare
     case "local_ctx": if (window.LocalAI) LocalAI.ctx(m); break; // v66: laptop ke Ollama ke liye taaza saar (pehle se garam)
     case "chat_local": localAsk(m); break; // v66: is sawal ka jawab laptop par banao
-    case "chat_part": // v65: jawab bante bante dikhao; pehla vakya poora hote hi bolna shuru (baaki poora jawab aane par)
+    case "chat_part": // v65: jawab bante bante dikhao; v67: text aate hi tukdon mein bolna (vakya poora hone ka intezaar nahi)
       ttPath(String(m.sid || "")[0] === "l" ? "ollama" : "gemini");
       if (m.reset) { if (STREAM.sid === m.sid) { STREAM.text = ""; renderChat(); } break; }
       if (STREAM.sid !== m.sid) {
@@ -275,11 +275,16 @@ function onMsg(m) {
       }
       STREAM.text = String(m.text || ""); STREAM.lang = m.lang || "hi";
       renderChat();
-      if (!STREAM.spoken && S.mode === "voice" && !liveConvo() && window.VoicePath && window.VoicePath.firstChunk) { // v65: phone par bhi
-        const cut = window.VoicePath.firstChunk(STREAM.text);
-        if (cut > 0) {
-          const first = STREAM.text.slice(0, cut);
-          if (vpSpeakOk(first, "reply")) { STREAM.spoken = first; speak(first, LANG_BCP[STREAM.lang] || "hi-IN"); }
+      if (S.mode === "voice" && !liveConvo() && window.VoicePath && window.VoicePath.nextChunk && STREAM.text.startsWith(STREAM.spoken)) {
+        // v67: text aate hi bolna — vakya poora hone ka intezaar nahi. Pehla tukda ~5 shabd par, phir har tukda aate hi line mein
+        // (pichhla bol hi raha hota hai). Laptop: Piper; phone: phone ki ladki wali awaaz; warna Gemini Kore. Jo bola, dobara nahi.
+        for (let k = 0; k < 30; k++) {
+          const from = STREAM.spoken.length;
+          const cut = window.VoicePath.nextChunk(STREAM.text, from);
+          if (cut <= from) break;
+          const piece = STREAM.text.slice(from, cut).trim();
+          STREAM.spoken = STREAM.text.slice(0, cut);
+          if (piece && vpSpeakOk(piece, "reply")) speak(piece, LANG_BCP[STREAM.lang] || "hi-IN");
         }
       }
       if (S.mode !== "voice") ttHit("likha");
@@ -397,6 +402,9 @@ function voicesFor(bcp47) {
   const lang = bcp47.slice(0, 2).toLowerCase();
   return S.voices.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang));
 }
+// v67: Gemini ki sirf ladki wali awaazein (server bhi yahi deta hai; yahan dobara pakka). Koi aur naam = "Kore". Mard ki awaaz kabhi nahi.
+const GEM_FEMALE = ["Kore", "Aoede", "Leda", "Zephyr", "Callirrhoe", "Autonoe", "Despina", "Erinome", "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat"];
+function gemFemale(v) { const x = String(v || "").toLowerCase(); return GEM_FEMALE.find((f) => f.toLowerCase() === x) || "Kore"; }
 const isFemaleVoice = (v) => FEMALE.test(v.name) && !(MALE.test(v.name) && !/female/i.test(v.name)); // v66: sirf ladki
 function pickVoice(bcp47) {
   const list = voicesFor(bcp47).filter(isFemaleVoice); // v66: mard ki awaaz kabhi nahi — na mile to null (tab Gemini Kore)
@@ -506,7 +514,7 @@ function ttsOpen() {
     const t = setTimeout(() => { rej(new Error("setup timeout")); ttsClose(s); }, 15000);
     ws.onopen = () => ws.send(JSON.stringify({ setup: {
       model: "models/" + tk.model,
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voice || "Kore" } } } },
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: gemFemale(tk.voice) } } } },
       systemInstruction: { parts: [{ text: ttsSys() }] },
     } }));
     ws.onmessage = async (e) => {
@@ -662,7 +670,7 @@ function liveOpen() {
     const setupTimer = setTimeout(() => { if (!s.ready) liveFail(s, new Error("setup timeout")); }, 15000);
     ws.onopen = () => ws.send(JSON.stringify({ setup: {
       model: "models/" + tk.model,
-      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: tk.voice || "Kore" } } } },
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: gemFemale(tk.voice) } } } },
       systemInstruction: { parts: [{ text: tk.system || "Tum Naina ho, trader ki sahayika." }] },
       // Aap ~0.55 sec chup hue = aapki baat poori (END_SENSITIVITY_HIGH = khamoshi jaldi pakdo) — aapke Mark-LVI Jarvis jaisi setting
       realtimeInputConfig: { automaticActivityDetection: { disabled: false, endOfSpeechSensitivity: "END_SENSITIVITY_HIGH", silenceDurationMs: 550, prefixPaddingMs: 150 } },
@@ -1643,6 +1651,9 @@ function speak(text, bcp47 = "en-IN", force = false) {
   text = skinT(text); // v61: roop ka naam
   const clean = String(text).replace(/```[\s\S]*?```/g, " ").replace(/[*#|_`>]/g, " ").trim();
   if (!clean || (S.mode !== "voice" && !force)) { vfShow(); return; }
+  // v67: phone (APK v31+) mein is bhasha ki ladki wali awaaz ho to wahi turant bole — Kore ke liye internet par awaaz banne ka intezaar nahi.
+  // Na ho to neeche Gemini Kore. Purane APK (hasVoice nahi) par pehle jaisa. Mard ki awaaz kabhi nahi (VoicePick mard ko "awaaz nahi" maanta hai).
+  if (isAndroid && phoneVoiceOk(bcp47)) { deviceSpeak(clean, bcp47); return; }
   // v66: pehle is laptop ki apni ladki wali awaaz (Piper) — Gemini sirf likhta hai, bolna yahin. Na chale to neeche wala raasta.
   if (piperOn() && S.voiceUnlocked) {
     const pl = Piper.voiceLang(clean, bcp47.slice(0, 2));
@@ -1664,6 +1675,8 @@ function speak(text, bcp47 = "en-IN", force = false) {
   }
   speakOnline(clean, bcp47);
 }
+/** v67: phone mein is bhasha ki ladki wali awaaz hai? (sirf naya APK batata hai; purana = false = pehle jaisa Kore) */
+function phoneVoiceOk(bcp47) { try { return !!(bridge && typeof bridge.hasVoice === "function" && bridge.hasVoice(bcp47)); } catch { return false; } }
 /** Gemini (Kore) ya device ki awaaz — Piper na ho / na chale tab */
 function speakOnline(clean, bcp47) {
   if (!Fon("n_autovoice") && S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) { // Auto voice: bolna bhi phone ki apni awaaz se (Gemini TTS nahi)

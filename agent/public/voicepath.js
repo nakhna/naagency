@@ -45,22 +45,32 @@
       return true;
     },
     /**
-     * v65: jawab bante bante — pehla bolne layak tukda kahan khatam hota hai? (-1 = abhi nahi)
-     * Pehla poora vakya (kam se kam 20 akshar); bahut lamba vakya ho to ~180 par comma/space se.
-     * .set file (```) wale jawab ko tukdon mein nahi bolte (-1).
+     * v67: jawab bante bante — agla bolne layak tukda kahan khatam hota hai? from = jitna bol chuke (akshar). -1 = abhi nahi.
+     * Vakya poora hone ka intezaar nahi: pehla tukda poore vakya (20+ akshar) par, warna comma par (15+), warna ~5 shabd (30+ akshar)
+     * aate hi aakhri poore shabd tak. Baad ke tukde vakya / comma (40+) par, ya bina viram 90+ akshar par shabd tak — tab tak pichhla
+     * tukda bol hi raha hota hai. Misal: "Aaj aapka munafa 200 dollar raha aur" aate hi "Aaj aapka munafa 200 dollar raha" bolna shuru.
+     * Bindu/comma ke baad khali jagah zaroori (1.5 ya 1,234 beech se nahi kat-te). .set file (```) wale jawab ko tukdon mein nahi bolte.
      */
-    firstChunk(text) {
+    nextChunk(text, from) {
       const t = String(text || "");
+      const f = Math.max(0, Number(from) || 0);
       if (t.includes("```")) return -1;
+      const rest = t.slice(f);
+      const first = f === 0;
       const re = /[।.!?\n](?=\s)/g;
       let m;
-      while ((m = re.exec(t))) { if (m.index + 1 >= 20) return m.index + 1; }
-      if (t.length > 200) {
-        const cut = Math.max(t.lastIndexOf(",", 180), t.lastIndexOf(" ", 180));
-        return cut >= 60 ? cut + 1 : -1;
+      while ((m = re.exec(rest))) { if (m.index + 1 >= 20) return f + m.index + 1; }
+      const rc = /[,;:–—](?=\s)/g;
+      while ((m = rc.exec(rest))) { if (m.index + 1 >= (first ? 15 : 40)) return f + m.index + 1; }
+      const lim = first ? 30 : 90;
+      if (rest.length > lim) {
+        const cut = rest.lastIndexOf(" ");
+        if (cut >= lim - 6) return f + cut;
       }
       return -1;
     },
+    /** v65 naam (pehla tukda) — ab nextChunk(text, 0) */
+    firstChunk(text) { return VP.nextChunk(text, 0); },
     label(path) { return path === "live" ? "LIVE BAAT" : path === "basic" ? "SAADHI AWAAZ" : "BAND"; },
   };
   root.VoicePath = VP;

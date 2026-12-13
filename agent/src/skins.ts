@@ -23,7 +23,7 @@ export const SKINS: Record<string, Skin> = {
   jarvis: {
     key: "jarvis", name: "Jarvis", nameHi: "जार्विस",
     wake: ["jarvis", "jarvish", "jaarvis", "जार्विस", "जारविस", "जार्विश"],
-    voice: "Charon", greeting: "Namaste, main Jarvis hoon. Bataiye kya madad karun?",
+    voice: "Aoede", greeting: "Namaste, main Jarvis hoon. Bataiye kya madad karun?",
     persona: "TUMHARA ROOP: tum Jarvis ho — ek samajhdaar, tez aur vinamra aam madadgaar. Tum baat-cheet, khabrein, yaad rakhna aur roz ke sawalon mein madad karte ho. Trading account ya MT5 ka data tumhare paas nahi hai — uske baare mein poochhe to saaf kaho ki ye suvidha is roop mein nahi hai.",
     general: true,
   },
@@ -35,6 +35,14 @@ export const SKINS: Record<string, Skin> = {
     general: true,
   },
 };
+
+/** v67: Gemini ki sirf ladki wali awaazein. Inke alawa koi naam (Charon, Puck, Fenrir… sab mard) aaye to "Kore".
+ *  Misal: admin galti se GEMINI_VOICE mein Puck rakh de to bhi Naina "Kore" (ladki) mein hi bolegi. */
+export const FEMALE_GEMINI_VOICES = ["Kore", "Aoede", "Leda", "Zephyr", "Callirrhoe", "Autonoe", "Despina", "Erinome", "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat"];
+export function femaleVoice(v?: string | null): string {
+  const x = String(v || "").trim();
+  return FEMALE_GEMINI_VOICES.find((f) => f.toLowerCase() === x.toLowerCase()) || "Kore";
+}
 
 export function getSkin(key?: string | null): Skin {
   return SKINS[String(key || "").trim().toLowerCase()] || SKINS.naina;

@@ -1,5 +1,21 @@
 # Naina — Changelog
 
+## Version 67 — 2026-12-13 (Text aate hi bolna — vakya poora hone ka intezaar nahi; phone par phone ki ladki wali awaaz pehle; mard ki awaaz kahin nahi, Jarvis bhi ladki ki awaaz)
+- **Text aate hi bolna (laptop aur phone dono):** pehle Naina jawab ka **pehla poora vakya** aane ka intezaar karti thi, aur baaki hissa **poora jawab** aane par bolti thi. Ab Gemini ka text jaise-jaise aata hai, waise-waise tukdon mein bolti hai
+  - Pehla tukda: vakya poora ho to wahin, warna comma par, warna **~5 shabd** aate hi aakhri poore shabd tak. Misal: Gemini ne abhi "Aaj aapka munafa 200 dollar raha aur" bheja — Naina turant "Aaj aapka munafa 200 dollar raha" bolne lagti hai, baaki aata rehta hai
+  - Baad ke tukde har vakya (ya lambe comma wale hisse) ke aate hi line mein — pichhla tukda bol hi raha hota hai, isliye beech mein chuppi nahi. Jo bola ja chuka, dobara nahi
+  - "1.5" ya "1,234" beech se nahi kat-te; .set file wala jawab tukdon mein nahi
+  - Laptop par tukde Piper (laptop ki apni ladki ki awaaz) bolta hai
+- **Phone (APK v31): phone ki apni ladki wali awaaz pehle:** pehle phone par Gemini ka likha text dobara internet par Gemini "Kore" se awaaz banwata tha (~1–3 sec extra, andaza). Ab phone mein us bhasha ki ladki wali awaaz ho to text aate hi **phone khud turant bolta hai**; Kore sirf tab jab phone mein us bhasha ki ladki ki awaaz na ho
+  - Naya `AndroidBridge.hasVoice(bhasha)`: phone batata hai ladki wali awaaz hai ya nahi (sirf mard ki awaaz = "nahi")
+  - Purane APK (v30 tak) par pehle jaisa (Kore pehle) — iske liye naya APK v31 chahiye
+- **Mard ki awaaz kahin nahi:**
+  - **Jarvis skin:** Gemini ki awaaz "Charon" (mard) thi — ab **"Aoede" (ladki)**
+  - Gemini ki awaaz ab sirf ladki wali list se (Kore, Aoede, Leda, Zephyr…). Koi aur naam aaye — chahe admin galti se `GEMINI_VOICE` mein mard ki awaaz rakh de — to "Kore". Server aur browser dono jagah ye jaanch
+  - Jaancha har raasta: Gemini (Live + likha jawab ki awaaz, teeno skin), laptop Piper (sirf ladki ke model), computer ki awaaz (sirf ladki wali, na ho to Kore ya sirf likha), phone (VoicePick: mard = awaaz nahi), phone ke alerts (en-IN/en-GB/en-US ladki)
+- Nayi jaanch: unit v67 (26). sw unit v67 ke hisaab se
+- App asset v67 (APP_VERSION 43), voicepath v3, APK v31 (yahan banaya nahi). Reporter / MQL5 mein koi badlaav nahi
+
 ## Version 66 — 2026-12-13 (Jawab ke 3 raaste, chhota saar, kam tool; laptop ki apni ladki wali awaaz (Piper); har raaste par sirf ladki ki awaaz)
 - **3 raaste (router, `src/route.ts` `localKind`):** sawal aate hi tay hota hai jawab kaun dega
   - **Code (turant):** 15–20 aam sawal (aaj ka munafa/floating, khuli trades, kis EA ki kitni trade, account balance, gold ki trade…) ka jawab Naina ka apna code deta hai, Gemini nahi. Naap: **2–5 ms**. Misal: "gold mein kitni trade khuli hain" → "Gold mein 3 trade khuli hain." turant

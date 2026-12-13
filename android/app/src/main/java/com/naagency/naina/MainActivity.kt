@@ -1,4 +1,4 @@
-// Naina Android — Version 24
+// Naina Android — Version 25
 package com.naagency.naina
 
 import android.annotation.SuppressLint
@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private var fileCb: ValueCallback<Array<Uri>>? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private val voiceOk = java.util.concurrent.ConcurrentHashMap<String, Boolean>() // v67: bhasha -> ladki ki awaaz hai?
     private var pendingMic: PermissionRequest? = null
     private var pendingCam: PermissionRequest? = null
     private var engine: VoiceEngine? = null
@@ -337,6 +338,14 @@ class MainActivity : Activity() {
         @JavascriptInterface fun setRate(r: Float) {
             Prefs.setRate(this@MainActivity, r)
             runOnUiThread { tts?.setSpeechRate(Prefs.rate(this@MainActivity)) }
+        }
+
+        /** v67: page poochhe — is bhasha mein phone ki ladki wali awaaz hai? Hai to Gemini ka text aate hi phone khud bolta hai
+         *  (Kore ke liye internet par awaaz banne ka intezaar nahi). Nahi to page Gemini Kore se bulvata hai. Mard ki awaaz kabhi nahi. */
+        @JavascriptInterface fun hasVoice(bcp47: String): Boolean {
+            val t = tts ?: return false
+            if (!ttsReady) return false
+            return voiceOk.getOrPut(bcp47) { try { VoicePick.has(t, bcp47) } catch (_: Exception) { false } }
         }
 
         @JavascriptInterface fun speak(text: String, bcp47: String) {

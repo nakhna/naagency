@@ -15,7 +15,7 @@ import { Registry, FEATURES, fullFeatures, hubPath, hubOpts } from "./registry";
 import { classifyChat, countSecret, type ChatRow } from "./qa";
 import { snapText, symBase, whisperHint } from "./vocab";
 import { parseRange } from "./dates";
-import { getSkin, skinFeatures, skinPrompt, skinText, type Skin } from "./skins";
+import { getSkin, skinFeatures, skinPrompt, skinText, femaleVoice, type Skin } from "./skins";
 import { parseSetFile, parseCodeInputs, meaningOf, eaKind, mismatches, overlap, cardText, type InputMeaning } from "./eacard";
 import { histToSummary, accountStory, storyText, type HistDay, type BalOp } from "./history";
 import { cyclesOf, patternOf, valuePerLotOf, whatIf, matchInputs, readinessOf, bestOption, inputMeanings, virtualLadder, type CDeal, type PxPath } from "./doctor";
@@ -30,7 +30,7 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 66;
+const VERSION = 67;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
 /** v66: laptop ke Ollama ka saar kitni der mein naya (ms) — har 2 min; zyada baar = Cloudflare ki zyada padhai */
@@ -1575,7 +1575,7 @@ export class MonitorHub extends Agent<Env> {
           detail,
         };
       }
-      const out: Record<string, unknown> = { token: d.name, model, voice: this.skin().key !== "naina" ? this.skin().voice : this.env.GEMINI_VOICE || "Kore" }; // v61: roop ki awaaz
+      const out: Record<string, unknown> = { token: d.name, model, voice: femaleVoice(this.skin().key !== "naina" ? this.skin().voice : this.env.GEMINI_VOICE) }; // v61: roop ki awaaz; v67: sirf ladki ki (mard ka naam aaye to Kore)
       // Seedhi awaaz wali baat-cheet: Naina ki poori jaankari (trade data, bhasha ke qaide, pichhli baat)
       if (conversation) {
         out.system = this.buildLivePrompt();
