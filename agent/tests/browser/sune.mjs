@@ -9,7 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
-import { bolneJaisi, wav16, jhonkeGino, SAWAL } from "./awaaz.mjs";
+import { bolneJaisi, wav16, jhonkeGino, pehchano, SAWAL } from "./awaaz.mjs";
 
 const PORT = process.env.NAINA_PORT || "8799"; const B = "http://127.0.0.1:" + PORT, HUB = "TESTHUB_BROWSER73";
 const post = async (p, b, t) => (await fetch(B + p, { method: "POST", headers: { "content-type": "application/json", ...(t ? { authorization: "Bearer " + t } : {}) }, body: JSON.stringify(b) })).json();
@@ -25,9 +25,9 @@ const fake = http.createServer((req, res) => {
     if (audio) {
       const g = jhonkeGino(Buffer.from(audio.inlineData.data, "base64"));
       HEAR.push(g);
-      if (!SAWAL[g.count]) console.log("JHONKE (galat ginti):", JSON.stringify(g.seg), "peak", g.peak.toFixed(4));
-      const s = SAWAL[g.count];
-      const out = s ? { text: s.text, lang: "hi" } : { text: `galat suna ${g.count} jhonke`, lang: "hi" };
+      const s = pehchano(g); g.pehchan = s ? s.k : 0;
+      console.log("JHONKE:", g.count, "lambai", g.lambai, JSON.stringify(g.seg));
+      const out = s ? { text: s.text, lang: "hi" } : { text: `galat suna ${g.lambai} sec`, lang: "hi" };
       res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] })); return;
     }
     const stream = /streamGenerateContent/.test(req.url || "");
@@ -62,7 +62,21 @@ async function chalao(k, { jarvis }) {
   await ctx.addInitScript(({ tok, who, jarvis, text, aage, speech }) => {
     localStorage.setItem("tok", tok); localStorage.setItem("who", who); localStorage.setItem("termsOk:" + who, String(Date.now()));
     localStorage.setItem("mode", "voice"); localStorage.setItem("listen", "1");
-    window.__out = []; window.__in = [];
+    window.__out = []; window.__in = []; window.__mic = { calls: 0, live: 0, maxLive: 0 };
+    // Kitni baar mic khula, aur ek saath kitne chalu (do mic wali galti seedhe pakadne ke liye)
+    const md = navigator.mediaDevices, gum = md.getUserMedia.bind(md);
+    md.getUserMedia = async (c) => {
+      const st = await gum(c);
+      if (c && c.audio) {
+        window.__mic.calls++;
+        st.getAudioTracks().forEach((t) => {
+          window.__mic.live++; window.__mic.maxLive = Math.max(window.__mic.maxLive, window.__mic.live);
+          const stop = t.stop.bind(t); let done = false; const off = () => { if (!done) { done = true; window.__mic.live--; } };
+          t.stop = () => { off(); stop(); }; t.addEventListener("ended", off);
+        });
+      }
+      return st;
+    };
     const WS = window.WebSocket;
     window.WebSocket = class extends WS {
       constructor(...x) {
@@ -115,10 +129,10 @@ async function chalao(k, { jarvis }) {
   const end = (f.aage + f.speech + 6) * 1000;
   await page.waitForFunction(() => window.__in.some((m) => m.t === "chat" && m.role === "assistant"), null, { timeout: end + 8000 }).catch(() => {});
   await sleep(1500);
-  const out = await page.evaluate(() => window.__out), inn = await page.evaluate(() => window.__in);
+  const out = await page.evaluate(() => window.__out), inn = await page.evaluate(() => window.__in), mic = await page.evaluate(() => window.__mic);
   if (!inn.some((m) => m.t === "chat" && m.role === "assistant")) console.log("  (jaankari) bheja: " + out.map((m) => m.t).join(",") + " | aaya: " + inn.map((m) => m.t).slice(-15).join(",") + " | " + logs.slice(-6).join(" | "));
   await browser.close();
-  return { out, inn, hear: HEAR.slice(k0), errs };
+  return { out, inn, mic, hear: HEAR.slice(k0), errs };
 }
 
 // A. recording ka raasta (browser ka likha nahi)
@@ -127,7 +141,8 @@ async function chalao(k, { jarvis }) {
   const v = r.out.find((m) => m.t === "voice"), h = r.inn.find((m) => m.t === "heard"), u = r.inn.find((m) => m.t === "chat" && m.role === "user"), ans = r.inn.find((m) => m.t === "chat" && m.role === "assistant");
   ok(!!v && !r.out.some((m) => m.t === "voice_text"), "A: 🎤 ke baad awaaz recording ban kar server ko gayi");
   ok(r.hear.length === 1 && r.hear[0].rate === 16000 && r.hear[0].ch === 1 && r.hear[0].bits === 16, `A: Gemini ko 16 kHz mono WAV (${JSON.stringify(r.hear[0] && { rate: r.hear[0].rate, ch: r.hear[0].ch })})`);
-  ok(r.hear[0] && r.hear[0].count === 9, `A: poori awaaz pahunchi — 9 mein se ${r.hear[0] && r.hear[0].count} shabd (pehla/aakhri kata nahi)`);
+  ok(r.mic && r.mic.maxLive === 1, `A: ek hi mic khula, do nahi (ek saath chalu: ${r.mic && r.mic.maxLive}, kul baar: ${r.mic && r.mic.calls})`);
+  ok(r.hear[0] && r.hear[0].pehchan === 9, `A: poori awaaz pahunchi — boli ${r.hear[0] && r.hear[0].lambai} s, chahiye ~3.8 s (pehla/aakhri kata nahi)`);
   ok(r.hear[0] && r.hear[0].aage >= 0.05 && r.hear[0].aage <= 0.9 && r.hear[0].peeche <= 1.3, `A: shuru se pehle ${r.hear[0] && r.hear[0].aage.toFixed(2)} s, baad mein ${r.hear[0] && r.hear[0].peeche.toFixed(2)} s chuppi (pehla shabd bacha, jaldi bheja)`);
   ok(h && h.via === "gemini", `A: server: Gemini ne suna (${h && h.via})`);
   ok(u && u.text === "abhi kitni trade khuli hain", `A: suna hua sawal chat mein: "${u && u.text}"`);
