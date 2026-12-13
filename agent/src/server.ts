@@ -21,7 +21,8 @@ import { histToSummary, accountStory, storyText, type HistDay, type BalOp } from
 import { cyclesOf, patternOf, valuePerLotOf, whatIf, matchInputs, readinessOf, bestOption, inputMeanings, virtualLadder, type CDeal, type PxPath } from "./doctor";
 import { eventStats, numOf, type NewsHist } from "./newshist";
 import { SETTING_DEFS, parseSettingCmd, fmt, rateWord, type SetCmd } from "./settingcmd";
-import { isDataQuestion, wantsEaFiles } from "./route"; // v65: tez baat-cheet ke raaste
+import { isDataQuestion, wantsEaFiles, smallTalk, localKind } from "./route"; // v65: tez baat-cheet ke raaste
+import { piperAsk, piperAck, piperDone, piperOffer, piperFail, piperKore, piperLangOk, KORE_LANGS } from "./piper"; // v66: laptop ki ladki wali awaaz
 import { computeCycles, cycleStats, cycleGroups, examineCycles, tradeStats, type Cycle, type DealRow } from "./analysis";
 import {
   stopoutDistances, soNextStage, healthScore, eaBaselines, eaCheck, settingsDiff, currencyOfTitle, symbolCurrencies, slipPoints,
@@ -29,9 +30,11 @@ import {
 } from "./insights";
 export { Registry };
 
-const VERSION = 65;
+const VERSION = 66;
 /** v51: kachcha data (trades, floating, log, alerts) kitne din — din ka saar hamesha rehta hai */
 const KEEP_DAYS = 7;
+/** v66: laptop ke Ollama ka saar kitni der mein naya (ms) — har 2 min; zyada baar = Cloudflare ki zyada padhai */
+const LOCAL_EVERY_MS = 120000;
 const OLD_NONE = "Itne purane din ka hisaab mere paas nahi hai — roz ka saar jis din se ban raha hai, usse pehle ka data nahi.";
 
 // ---------- Naina ke tools (chat aur awaaz dono mein ek jaise) ----------
@@ -52,105 +55,41 @@ const SETTING_TOOL = {
     account: { type: "STRING", description: "Sirf floatLimit (ek account ki alag had), accountName (account number) ya magicName (magic number) ke liye" },
   }, required: ["key", "value"] },
 };
-// v58: Reporter se abhi ka data
-const TAAZA_TOOL = {
-  name: "data_taaza",
-  description: "SIRF tab bulao jab client saaf kahe 'taaza karo / refresh / abhi ka data lao' ya kahe ki dikh raha hisaab galat hai. Aam sawalon (aaj ka munafa, floating, trades) ke liye mat bulao — jo data hai usi se turant jawab do.",
-  parameters: { type: "OBJECT", properties: {} },
-};
-// v65: EA ki files (.set / preset ke inputs, user ki di hui EA jaankari) — ab har sawal mein nahi, zaroorat par yahan se
-const EAFILES_TOOL = {
-  name: "ea_files",
-  description: "Haal ki .set files (EA ke inputs, naam=value) aur user ki di hui EA / strategy ki jaankari (qaide, SSD) lao. .set file banane / jaanchne, kisi input ka naam ya EA ke qaide ke sawal par bulao.",
-  parameters: { type: "OBJECT", properties: { khoj: { type: "STRING", description: "Kis cheez ki zaroorat: 'set' (sirf .set files), 'qaide' (sirf EA ki jaankari) ya khaali (dono)" } } },
-};
-// v57: EA ki apni diary (EA jo khud CSV mein likhta hai)
-const DIARY_TOOL = {
-  name: "ea_diary",
-  description: "EA ki apni diary (pichhle 7 din): EA khud jo likhta hai — kaunsi trade kis hisse (module) ne kaati, kab kaunsi setting ON/OFF thi, build, cycle number, munafa waghera. Pehli line mein columns ke naam hote hain, unse matlab samjho. Jab client poochhe 'ye trade kisne kaati', 'partial kyun nahi chala', 'cycle 49 mein kya hua', 'kab kya ON tha'. Jawab sirf nateeja — diary/file/CSV ka zikr kabhi nahi.",
+// v66: likh kar baat mein 16 ki jagah 5 tools (chhoti jaankari = Gemini jaldi tay karta hai). Live (awaaz) ke tools app.js mein, pehle jaise.
+const KAAM = (vals: string[], about: string) => ({ type: "STRING", enum: vals, description: about });
+const dataTool = (kaam: string[]) => ({
+  name: "data",
+  description: "Account ka byora jo saar mein nahi: cycles (har cycle, ladder, drawdown), trades (kisi din/daayre ki trades, munafa, lot), purane_din (7 din se purana hisaab), kahani (account shuru se: deposit, nikasi, mahine-wise), taaza (sirf jab client 'taaza karo' kahe ya hisaab galat bataye). Filter zaroor lagao.",
+  parameters: { type: "OBJECT", properties: { kaam: KAAM(kaam, "Kya chahiye"), ...DATA_FILTERS, sirf: { type: "STRING", description: "cycles ke liye: 'munafa' / 'nuksaan' / 'chal rahi' (khaali = sab)" } }, required: ["kaam"] },
+});
+const eaTool = (kaam: string[]) => ({
+  name: "ea",
+  description: "EA ke baare mein: jaanch (setting, bachne ki doori, salah — salahTayyar false ho to salahNahiTo bolo), samajh (EA kis jaat ka, setting ka matlab, gadbad; kyaDaalein ho to pyaar se file maango), ghatna ('kyun kaati / kyun nahi chala' — sabse pehle yahi, EA ki apni pakki baat), diary (ghatna mein na mile to; khoj mein cycle number ya shabd), files (.set ke inputs ya EA ke qaide).",
   parameters: { type: "OBJECT", properties: {
-    khoj: { type: "STRING", description: "Jo shabd/number line mein hone chahiye (sab ek saath), jaise '49' ya 'Partial' ya '49 Chakki'. Khaali = aakhri lines" },
-    from: { type: "STRING", description: "Kis din se (YYYY-MM-DD ya 'aaj'/'kal')" }, to: { type: "STRING", description: "Kis din tak" },
-    account: { type: "STRING", description: "Account (khaali = sab)" },
-  } },
+    kaam: KAAM(kaam, "Kya chahiye"), ea: { type: "STRING", description: "EA ka naam ya magic (khaali = sab)" }, account: { type: "STRING", description: "Account (khaali = sab)" },
+    cycle: { type: "NUMBER", description: "ghatna: cycle number" }, khoj: { type: "STRING", description: "ghatna/diary: shabd ya number; files: 'set' ya 'qaide' (khaali = dono)" },
+    kind: { type: "STRING", description: "ghatna: open / close / skip / decision / warn" }, from: DATA_FILTERS.from, to: DATA_FILTERS.to,
+  }, required: ["kaam"] },
+});
+const khabarTool = (kaam: string[]) => ({
+  name: "khabar",
+  description: "Trading ki khabar: dhundo (taaza khabar ya bhav — query English mein, jaise 'gold price today'), sunao (aam news, har baar nayi), itihaas (badi news par bhav pehle kitna hila). Jo mile sirf wahi batao.",
+  parameters: { type: "OBJECT", properties: { kaam: KAAM(kaam, "Kya chahiye"), query: { type: "STRING", description: "dhundo: English search shabd" }, news: { type: "STRING", description: "itihaas: news ka naam (khaali = agli badi)" }, pair: { type: "STRING", description: "itihaas: pair (khaali = gold)" } }, required: ["kaam"] },
+});
+const YAAD_TOOL = {
+  name: "yaad",
+  description: "Owner ki baatein (1 hafte tak): rakho (jab saaf kahe 'yaad rakhna'), dekho (sirf jab khud poochhe), hatao (jab kahe bhool jao).",
+  parameters: { type: "OBJECT", properties: { kaam: KAAM(["rakho", "dekho", "hatao"], "Kya karna hai"), baat: { type: "STRING", description: "rakho: jo yaad rakhni hai" } }, required: ["kaam"] },
 };
-// v61: EA ki apni ghatnayein (EA khud batata hai — andaza nahi, pakki baat)
-const EVENTS_TOOL = {
-  name: "ea_ghatna",
-  description: "EA ne khud jo bataya (pichhle 14 din): kaunsi trade kyun kholi/kaati, koi hissa (jaise Partial) kyun nahi chala, kis cycle mein kya hua, us waqt kaunsi setting ON/OFF thi. Ye EA ki apni pakki baat hai — 'kyun' wale sawal par SABSE PEHLE yahi dekho, na mile tab ea_diary. Jawab sirf nateeja, kahan se pata chala ye kabhi nahi.",
-  parameters: { type: "OBJECT", properties: {
-    cycle: { type: "NUMBER", description: "Cycle number (jaise 49)" },
-    khoj: { type: "STRING", description: "Shabd jo ghatna mein hon (sab ek saath), jaise 'Partial' ya 'Chakki'" },
-    kind: { type: "STRING", description: "open / close / skip / decision / warn (khaali = sab)" },
-    from: { type: "STRING", description: "Kis din se (YYYY-MM-DD ya 'aaj'/'kal')" }, to: { type: "STRING", description: "Kis din tak" },
-    account: { type: "STRING", description: "Account (khaali = sab)" },
-  } },
-};
-// v62: EA Card — Naina EA ko khud samajhti hai (jo mile usi se)
-const EACARD_TOOL = {
-  name: "ea_samajh",
-  description: "Client ke EA ki poori samajh: EA kis jaat ka hai (grid / martingale / dono taraf / ek trade), har setting ka matlab, khatra, setting aur asli bartaav mein farq (gadbad), EA ke usool (agar pata hon), aur Naina ko aur samajhne ke liye kaunsi file chahiye. Jab client poochhe 'mera EA kya karta hai / kaise kaam karta hai / ye setting kya hai / kuch gadbad to nahi'. 'kyaDaalein' ho to client ko pyaar se batao ki wo file app mein daal de. Kahan se pata chala — kabhi mat batao.",
-  parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "EA ka naam ya magic number (khaali = sab)" }, account: { type: "STRING", description: "Account (khaali = sab)" } } },
-};
-// v56: setting doctor / kahani / news ka itihaas
-const DOCTOR_TOOL = {
-  name: "ea_jaanch",
-  description: "Kisi EA (magic number ya naam) ki setting, uska bartaav, bachne ki doori (EA aage jo trades kholega unhe milakar stop-out tak kitne points) aur setting behtar karne ki salah. Jab client EA ki setting poochhe, setting sudhaarne / behtar karne ki salah maange, ya poochhe account kitna jhel sakta hai. 'salahTayyar' false ho to salah mat do — 'salahNahiTo' wala jawab bolo. 'pakkiJaanch' mein nateeja ho to batao ki pakki jaanch mein bhi kya nikla (kaise hui ye nahi). Kabhi mat batao ki ye sab kaise ya kahan se pata chala.",
-  parameters: { type: "OBJECT", properties: { ea: { type: "STRING", description: "Magic number ya EA ka naam" }, account: { type: "STRING", description: "Account number ya naam (khaali = sab)" } } },
-};
-const STORY_TOOL = {
-  name: "account_kahani",
-  description: "Account ki poori kahani shuru se: pehla deposit kab/kitna, kul deposit/nikasi, kitne din trade nahi hui (khaali daur), sabse neeche kab gaya, kab se munafe mein aana shuru hua, mahine-wise munafa. Jab client account ki history, deposit, shuruaat, ya 'kab se profit' poochhe.",
-  parameters: { type: "OBJECT", properties: { account: { type: "STRING", description: "Account number ya naam (khaali = sab)" } } },
-};
-const NEWSHIST_TOOL = {
-  name: "news_itihaas",
-  description: "Kisi badi news (NFP, CPI, byaaj dar...) ke pichhle saalon ke aankde: 30 minute mein bhav aam taur par kitna hilta hai, kabhi-kabhi kitna, aur aankda andaze se upar/neeche aane par pehle kidhar gaya. Jab client poochhe news par market kitna hil sakta hai / kitne pips / kidhar ja sakta hai.",
-  parameters: { type: "OBJECT", properties: { news: { type: "STRING", description: "News ka naam (khaali = agli badi news)" }, pair: { type: "STRING", description: "Pair, jaise XAUUSD (khaali = gold)" } } },
-};
-// v51: trades sirf 7 din rehti hain — usse purane din ka hisaab roz ke saar se
-const SAAR_TOOL = {
-  name: "din_saar",
-  description: "Purane dino (7 din se pehle bhi) ka hisaab roz ke saar se: kul munafa/nuksaan, kitni trade khuli/band, EA-wise aur pair-wise munafa, jeet/haar. Hafte/mahine/kisi tareekh ka profit ya trades poochhe aur din 7 din se purana ho to yeh bulao (trade_data sirf pichhle 7 din ki trades jaanta hai). Cycle-wise byora purane din ka nahi milta.",
-  parameters: { type: "OBJECT", properties: { from: DATA_FILTERS.from, to: DATA_FILTERS.to, pair: DATA_FILTERS.pair, ea: DATA_FILTERS.ea } },
-};
-const NEWS_TOOL = {
-  name: "khabar_dhundo",
-  description: "Trading ki taaza khabar dhoondho: forex (dollar, pound, euro…), gold/silver, Bharat ka bazaar (Sensex, Nifty, RBI, rupaya), aarthik aankde (CPI, NFP, GDP, byaaj dar) aur bazaar hilaane wali fundamental khabrein. Jab user aisi khabar ya bhav poochhe.",
-  parameters: { type: "OBJECT", properties: { query: { type: "STRING", description: "English search shabd, jaise 'gold price today' ya 'US CPI December'" } }, required: ["query"] },
-};
-const CYCLE_TOOL = {
-  name: "cycle_data",
-  description: "EA ki cycles ka poora data: har cycle kab shuru/khatam, kitni der, kitni trades (ladder ke step), buy/sell, pehla/sabse bada lot, ek saath khule lot, bhav ka daayra, munafa/nuksaan, drawdown — aur saar (ginti, ausat, sabse badi/lambi/gehri, EA-wise). Cycle, ladder, basket, baari, round ya kisi din/EA/pair/account ke performance ka koi bhi sawal ho to bulao. Bahut accounts/pair hon to filter (account, ea, pair, din) zaroor lagao.",
-  parameters: { type: "OBJECT", properties: { ...DATA_FILTERS, sirf: { type: "STRING", description: "Sirf 'munafa' / 'nuksaan' / 'chal rahi' wali cycles (khaali = sab)" } } },
-};
-const TRADE_TOOL = {
-  name: "trade_data",
-  description: "Kisi bhi din ya din-daayre ki trades ka hisaab: kitni khuli/band, lot, munafa — din-wise, EA-wise, pair-wise; sabse badi jeet/haar; aakhri trades ki list. Trades, lot, munafa/nuksaan, pair ya account ke hisaab ka koi bhi sawal ho to bulao; filter (account, ea, pair, din) lagao.",
-  parameters: { type: "OBJECT", properties: DATA_FILTERS },
-};
-// Baatein yaad rakhna (text chat = owner ki). Voice mein alag tool (app.js) jo bolne wale ki pehchaan se jude.
-const YAAD_RAKHO = {
-  name: "yaad_rakho",
-  description: "Owner ki ek baat yaad rakho — jab owner saaf kahe 'yeh yaad rakhna' / 'note kar lo' / 'yaad rakhlo'. Yeh baatein 1 hafte baad apne aap mit jaati hain.",
-  parameters: { type: "OBJECT", properties: { baat: { type: "STRING", description: "Jo yaad rakhni hai, chhote shabdon mein" } }, required: ["baat"] },
-};
-const YAAD_DEKHO = {
-  name: "yaad_dekho",
-  description: "Owner ki yaad rakhi hui baatein wapas lao — jab owner khud poochhe 'maine kya yaad rakhne ko kaha tha' / 'meri baatein / notes batao'. Bina poochhe mat bulao.",
-  parameters: { type: "OBJECT", properties: {} },
-};
-const YAAD_HATAO = {
-  name: "yaad_hatao",
-  description: "Owner ki yaad rakhi baatein hata do — jab owner kahe bhool jao / delete kar do / hata do.",
-  parameters: { type: "OBJECT", properties: {} },
-};
-// Saari news (economics, GDP, Indian business) — store se, har baar nayi
-const KHABAR_SUNAO = {
-  name: "khabar_sunao",
-  description: "Aam news sunao — economics, GDP, Indian business. Jab client general news maange ya 'aur sunao / aur koi khabar / kya chal raha hai' kahe. Har baar NAYI khabrein aati hain. Jo mile sirf wahi Hindi mein chhote mein sunao — apne se khabar mat banao.",
-  parameters: { type: "OBJECT", properties: {} },
-};
+// v66: hidayat ke qaidon mein purane tool naam — likh kar wale raaste par naye naam (Live mein purane hi)
+const TOOL_NAAM: Array<[RegExp, string]> = [
+  [/\bcycle_data\b/g, "data (kaam: cycles)"], [/\btrade_data\b/g, "data (kaam: trades)"], [/\bdin_saar\b/g, "data (kaam: purane_din)"],
+  [/\bdata_taaza\b/g, "data (kaam: taaza)"], [/\baccount_kahani\b/g, "data (kaam: kahani)"],
+  [/\bea_jaanch\b/g, "ea (kaam: jaanch)"], [/\bea_samajh\b/g, "ea (kaam: samajh)"], [/\bea_ghatna\b/g, "ea (kaam: ghatna)"],
+  [/\bea_diary\b/g, "ea (kaam: diary)"], [/\bea_files\b/g, "ea (kaam: files)"],
+  [/\bkhabar_dhundo\b/g, "khabar (kaam: dhundo)"], [/\bkhabar_sunao\b/g, "khabar (kaam: sunao)"], [/\bnews_itihaas\b/g, "khabar (kaam: itihaas)"],
+];
+function naayeToolNaam(t: string): string { for (const [r, n] of TOOL_NAAM) t = t.replace(r, n); return t; }
 
 interface Env {
   MonitorHub: DurableObjectNamespace<MonitorHub>;
@@ -855,6 +794,7 @@ export class MonitorHub extends Agent<Env> {
         if (!keep.has(String(r.id).split("@")[0])) { this.removeAccount(String(r.id)); removed++; }
       }
     }
+    this.localPushMaybe(); // v66: laptop ke Ollama ko taaza saar (2 min mein ek baar)
     return { accepted, removed };
   }
 
@@ -1428,8 +1368,65 @@ export class MonitorHub extends Agent<Env> {
         break;
       case "chat":
         this.curConn = c;
-        try { await this.chat(String(m.text || "").slice(0, 4000), null, false); } finally { this.curConn = null; }
+        try { await this.chat(String(m.text || "").slice(0, 4000), null, false, "", m.noLocal === true); } finally { this.curConn = null; }
         break;
+      case "piper": { // v66: is laptop par Piper (apni awaaz) chal sakti hai? kaunsi bhashayein download hain
+        if (this.isRep(c)) break;
+        const have = Array.isArray(m.have) ? (m.have as unknown[]).filter(piperLangOk).slice(0, 12) : [];
+        c.setState({ ...((c.state as Record<string, unknown> | null) || {}), piper: { ok: m.ok === true, have } });
+        break;
+      }
+      case "piper_offer": { // v66: client is bhasha mein baat kar raha, uski laptop awaaz nahi — usi bhasha mein batao (sirf is device ko)
+        if (this.isRep(c) || !this.feat("n_piper") || !piperLangOk(m.lang)) break;
+        const st = (c.state as { piper?: { ok?: boolean; have?: string[] }; piperOffer?: { lang: string; ts: number } } | null) || {};
+        if (!st.piper?.ok || (st.piper.have || []).includes(m.lang)) break;
+        if (st.piperOffer && st.piperOffer.lang === m.lang && Date.now() - st.piperOffer.ts < 600000) break; // 10 min mein ek baar
+        const o = piperOffer(m.lang);
+        if (!o) break;
+        c.setState({ ...(st as Record<string, unknown>), piperOffer: { lang: m.lang, ts: Date.now() } });
+        this.send(c, { t: "chat", role: "assistant", text: skinText(this.skin(), o.text), model: "Naina", lang: o.lang, speak: true, ts: Date.now() });
+        break;
+      }
+      case "piper_done": case "piper_fail": { // v66: Naina ne khud download kiya — kin bhashaon mein ab bol sakti hai (usi nayi bhasha mein)
+        if (this.isRep(c) || !piperLangOk(m.lang)) break;
+        const st = (c.state as { piper?: { ok?: boolean; have?: string[] }; piperGet?: { lang: string; reply: string } } | null) || {};
+        if (!st.piperGet || st.piperGet.lang !== m.lang) break; // sirf jo Naina se kaha gaya tha
+        const have = m.t === "piper_done" && Array.isArray(m.have) ? (m.have as unknown[]).filter(piperLangOk).slice(0, 12) : st.piper?.have || [];
+        c.setState({ ...(st as Record<string, unknown>), piper: { ok: !!st.piper?.ok, have }, piperGet: null });
+        const r = m.t === "piper_done" ? piperDone(m.lang, have) : piperFail(m.lang, st.piperGet.reply);
+        this.send(c, { t: "chat", role: "assistant", text: skinText(this.skin(), r.text), model: "Naina", lang: r.lang, speak: true, ts: Date.now() });
+        break;
+      }
+      case "local_ai": { // v66: is laptop par Ollama hai? (app khud jaanch kar batati hai)
+        if (this.isRep(c)) break;
+        const ok = m.ok === true && typeof m.model === "string" && m.model.length < 80;
+        c.setState({ ...((c.state as Record<string, unknown> | null) || {}), local: ok ? String(m.model) : "" });
+        if (ok) this.localPushMaybe(c);
+        break;
+      }
+      case "chat_local_done": { // v66: laptop ke Ollama ka jawab aa gaya — sabko dikhao, history mein rakho
+        const p = this.localPend.get(String(m.sid || ""));
+        if (!p || p.conn !== c.id) break;
+        this.localPend.delete(p.sid);
+        const txt = String(m.text || "").trim().slice(0, 2000);
+        if (!txt) break;
+        const ts = Date.now(), model = `Laptop (${String((c.state as { local?: string } | null)?.local || "Ollama").slice(0, 40)})`;
+        this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${txt}, ${model}, ${p.lang})`;
+        if (this.env.NAINA_STAGE === "test") console.log(JSON.stringify({ naina: "chat_local", ms: Number(m.ms) || 0, first: Number(m.first) || 0, model }));
+        this.all({ t: "chat", role: "assistant", text: txt, model, lang: p.lang, speak: true, ts, sid: p.sid, ...(this.env.NAINA_STAGE === "test" ? { note: `jaanch: laptop ${Number(m.first) || 0} ms pehla shabd, ${Number(m.ms) || 0} ms poora` } : {}) });
+        if (p.seq === this.chatSeq) this.all({ t: "thinking", on: false });
+        break;
+      }
+      case "ttfw": { // v66: sawal se awaaz shuru hone tak ka samay (har raaste ka)
+        if (this.isRep(c)) break;
+        const ms = Math.round(Number(m.ms) || 0), path = String(m.path || "?").slice(0, 24);
+        if (ms <= 0 || ms > 120000) break;
+        let list: Array<{ ts: number; ms: number; path: string; q: string }> = []; try { list = JSON.parse(this.kvGet("ttfw") || "[]"); } catch { list = []; }
+        list.push({ ts: Date.now(), ms, path, q: String(m.q || "").slice(0, 60) });
+        this.kvSet("ttfw", JSON.stringify(list.slice(-200)));
+        if (this.env.NAINA_STAGE === "test") console.log(JSON.stringify({ naina: "ttfw", ms, path }));
+        break;
+      }
       case "setting_cmd": { // v52: seedhi baat (Live) ka setting_badlo tool
         const wr = m.who && typeof m.who === "object" ? (m.who as { name?: unknown; role?: unknown }) : null;
         const who = wr && wr.name ? { name: String(wr.name).slice(0, 40), role: String(wr.role || "") } : null;
@@ -2080,13 +2077,17 @@ export class MonitorHub extends Agent<Env> {
 
   /** detected: awaaz se pehchaani bhasha (likhe text mein null — tab lipi/shabdon se pehchaan) */
   private chatSeq = 0; // v62: naya sawal aaye to purane ka (der se aaya) jawab chhodo
-  private async chat(text: string, detectedFromSpeech: string | null, spoken: boolean, confirm = "") {
+  private async chat(text: string, detectedFromSpeech: string | null, spoken: boolean, confirm = "", noLocal = false) {
     if (!text.trim()) return;
     const mySeq = ++this.chatSeq;
     const now = Date.now();
     const detected = spoken ? detectedFromSpeech : detectTextLang(text).lang;
-    this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${now}, 'user', ${text}, ${spoken ? "voice" : ""}, ${detected ?? ""})`;
-    this.all({ t: "chat", role: "user", text, ts: now, model: spoken ? "voice" : "" });
+    // v66: laptop ka Ollama na chala to wahi sawal dobara (noLocal) — sawal dobara likha/dikhaya nahi jaata
+    const again = noLocal && (() => { const r = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 1`[0]; return !!r && r.role === "user" && String(r.text) === text; })();
+    if (!again) {
+      this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${now}, 'user', ${text}, ${spoken ? "voice" : ""}, ${detected ?? ""})`;
+      this.all({ t: "chat", role: "user", text, ts: now, model: spoken ? "voice" : "" });
+    }
 
     const d = decide(this.langState(), text, detected);
     this.kvSet("chat_lang", JSON.stringify(d.state));
@@ -2099,6 +2100,25 @@ export class MonitorHub extends Agent<Env> {
       this.all({ t: "chat", role: "assistant", text: d.text, model: "Naina", lang: d.lang, speak: true, ts });
       this.all({ t: "thinking", on: false });
       return;
+    }
+
+    // v66: "Tamil awaaz download kar lo" (ya Naina ke poochhne par "haan kar lo") — isi laptop par ladki ki awaaz download
+    if (this.curConn && this.feat("n_piper")) {
+      const c = this.curConn;
+      const st = (c.state as { piper?: { ok?: boolean; have?: string[] }; piperOffer?: { lang: string; ts: number } } | null) || {};
+      const ask = st.piper?.ok ? piperAsk(text, st.piperOffer) : null;
+      if (ask) {
+        const kore = (KORE_LANGS as readonly string[]).includes(ask.lang);
+        const already = !kore && (st.piper?.have || []).includes(ask.lang);
+        const r = kore ? piperKore(ask.lang, d.lang) : already ? piperDone(ask.lang, st.piper?.have || []) : piperAck(ask.lang, d.lang);
+        c.setState({ ...(st as Record<string, unknown>), piperOffer: null, ...(kore || already ? {} : { piperGet: { lang: ask.lang, reply: d.lang } }) });
+        const ts = Date.now(), shown = skinText(this.skin(), r.text);
+        this.sql`INSERT INTO chat (ts, role, text, model, lang) VALUES (${ts}, 'assistant', ${shown}, 'Naina', ${r.lang})`;
+        this.all({ t: "chat", role: "assistant", text: shown, model: "Naina", lang: r.lang, speak: true, ts });
+        if (!kore && !already) this.send(c, { t: "piper_get", lang: ask.lang });
+        this.all({ t: "thinking", on: false });
+        return;
+      }
     }
 
     // v59: jawab KABHI nahi rokna — data 90 sec se purana ho to sirf peeche se "abhi bhejo" (agle sawal tak taaza). Rukna sirf "taaza karo" par
@@ -2117,6 +2137,23 @@ export class MonitorHub extends Agent<Env> {
       return;
     }
 
+    // v66: teen raaste — (1) code ke taiyar jawab upar ho gaye; (2) data ka seedha sawal = is laptop ka Ollama (data laptop par, muft, tez);
+    // (3) naya / gehra sawal (salah, khabar, .set, setting, purane din) = Gemini. Ollama na ho / na chale to app wahi sawal Gemini ko bhejti hai.
+    if (!noLocal && this.curConn && this.feat("n_laptop") && (d.lang === "hi" || d.lang === "en") && d.question === text) {
+      const model = String((this.curConn.state as { local?: string } | null)?.local || "");
+      const v = this.vocab();
+      if (model && localKind(d.question, [...v.syms, ...v.eas])) {
+        const sid = `l${now}`;
+        const ctx = this.localCtx();
+        const sent = (this.curConn.state as { lv?: string } | null)?.lv === ctx.v; // laptop ke paas yahi saar pehle se (garam)
+        const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 3`.reverse().slice(0, -1).map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", content: String(h.text).slice(0, 150) })); // chhota: laptop par har shabd padhne mein samay
+        this.localPend.set(sid, { sid, conn: this.curConn.id, lang: d.lang, seq: mySeq, at: now });
+        for (const [k, x] of this.localPend) if (now - x.at > 120000) this.localPend.delete(k);
+        this.all({ t: "thinking", on: true });
+        this.send(this.curConn, { t: "chat_local", sid, q: d.question, lang: d.lang, hist, v: ctx.v, ...(sent ? {} : { system: ctx.system }), confirm });
+        return;
+      }
+    }
     if (!this.gemOn()) { // v49: Gemini band — Naina samajh na paayi to seedha bata do (Gemini/kisi AI ko nahi bhejte)
       const ts = Date.now();
       const msg = confirm + "Ye sawal main abhi nahi samajh paayi — aap profit, trades, floating, balance, khuli trades ya account ka haal poochh sakte hain (aaj, kal, is hafte, pichhle mahine, 5 December jaise).";
@@ -2135,7 +2172,7 @@ export class MonitorHub extends Agent<Env> {
       // v65: halki baat-cheet (namaste, kaisi ho…) = tez model + chhoti hidayat; data wala sawal = poora dimaag + zaroori data
       const v = this.vocab();
       const light = !isDataQuestion(d.question, [...v.syms, ...v.eas]);
-      const system = this.buildSystemPrompt(d.lang, d.question, light);
+      const system = naayeToolNaam(this.buildSystemPrompt(d.lang, d.question, light)); // v66: likh kar raaste ke 5 tools ke naam
       const hist = this.sql<Row>`SELECT role, text FROM chat ORDER BY id DESC LIMIT 16`.reverse();
       const history: ChatTurn[] = hist.map((h) => ({ role: h.role === "assistant" ? "assistant" : "user", text: String(h.text) }));
       // Switch ke jawab ("haan"/"nahi") ke baad asli sawal ka jawab dena hai
@@ -2228,9 +2265,9 @@ export class MonitorHub extends Agent<Env> {
   }
 
   private async localAnswer(text: string, _lang: string): Promise<{ text: string } | null> {
-    try { const r = await this.localAnswerInner(text); return r ? { ...r, text: skinText(this.skin(), r.text) } : r; } catch { return null; } // koi bhi dikkat -> chup se Gemini par; v61: roop ka naam
+    try { const r = await this.localAnswerInner(text, _lang); return r ? { ...r, text: skinText(this.skin(), r.text) } : r; } catch { return null; } // koi bhi dikkat -> chup se Gemini par; v61: roop ka naam
   }
-  private async localAnswerInner(text: string): Promise<{ text: string } | null> {
+  private async localAnswerInner(text: string, _lang = "hi"): Promise<{ text: string } | null> {
     if (!this.autoOn()) return null; // admin ne auto mode band kiya ho (aur Gemini chalu) to Gemini
     const q = " " + String(text || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim() + " "; // v49: \p{M} = Hindi ki maatra bhi rahe
     // v49: Baatein yaad rakhna — Naina khud (Gemini nahi). Lambi baat bhi chalegi, isliye lambai ki jaanch se pehle
@@ -2304,6 +2341,8 @@ export class MonitorHub extends Agent<Env> {
     const has = (...w: string[]) => w.some((x) => q.includes(" " + x + " ") || q.includes(" " + x) || q.includes(x + " "));
     const money = (n: number) => (n >= 0 ? "plus " : "minus ") + Math.abs(round2(n)) + " dollar";
 
+    // v66: haal-chaal / shukriya / parichay — taiyar jawab (AI nahi bulana, turant). Sirf poori baat yahi ho tab (koi data ka shabd nahi)
+    { const sm = smallTalk(q, _lang); if (sm) return { text: sm }; }
     // Seekhi hui baatein bhula do
     if (has("seekhi", "seekh", "learned") && has("bhula", "bhul", "hata", "clear", "mita")) { this.kvSet("learned", "[]"); return { text: "Seekhi hui baatein bhula di." }; }
 
@@ -2343,8 +2382,12 @@ export class MonitorHub extends Agent<Env> {
       if (has("bura", "kharab", "worst", "ghatiya") && ea.length > 1) return { text: `${dayName} sabse kam: ${worst.k} (${money(worst.pnl)}${jh(worst)}).${r.note}` };
       return { text: `${dayName} sabse achha: ${best.k} (${money(best.pnl)}${jh(best)}).` + (ea.length > 1 ? ` Sabse kam: ${worst.k} (${money(worst.pnl)}).` : "") + r.note };
     }
+    // v66: "kis pair / kaunse account / sabse zyada" jaisi tulna — kul P&L wala taiyar jawab sawal ka jawab nahi (laptop / Gemini dekhe)
+    // "555 magic wale EA ki…" / "1065 ki…" — khaas number jo pair/EA naam nahi: kul wala jawab galat hoga, laptop / Gemini dekhe
+    const tulna = (/\b(kis|kaun|kaunsa|kaunse|kaunsi|which|sabse)\b/.test(q) && /\b(pair|pairs|symbol|account|accounts|khata|khate|ea|bot)\b/.test(q))
+      || (/\b\d{3,}\b/.test(q.replace(/\d{4}-\d\d-\d\d|\b20\d\d\b/g, " ")) && !pair && !eaName);
     // Aaj ka profit / P&L
-    if (has("profit", "munafa", "faida", "pnl", "p n l", "kamaya", "kamai", "nuksan", "nuksaan", "loss", "ghata")) {
+    if (!tulna && has("profit", "munafa", "faida", "pnl", "p n l", "kamaya", "kamai", "nuksan", "nuksaan", "loss", "ghata")) {
       if (wide) return null;
       const r = this.rangeStats(rg.from, rg.to, pair, eaName);
       if (!r) return null;
@@ -2363,7 +2406,8 @@ export class MonitorHub extends Agent<Env> {
       return { text: `${dayName}${rg.today ? " ab tak" : ""} kul P&L${tagS}: ${money(r.kulPnl)}. ${r.band} trade band, ${r.khuli} khuli.${r.note}` };
     }
     // v48: Abhi khuli trades (positions) — "abhi kitni trade khuli hain"
-    if (has("trade", "trades", "sauda", "saude", "position", "positions") && word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe") && !word("tak", "hui", "huin", "hue", "band", "lagi", "lagin")) { // "abhi tak kitni hui" = ginti, khuli nahi
+    const khuliAbhi = /\b(khuli|khule|open) (hain|hai|he)\b/.test(q); // v66: "XAUUSD mein kitni trade khuli hain" = abhi khuli (aaj kitni khuli thi nahi)
+    if (!tulna && has("trade", "trades", "sauda", "saude", "position", "positions") && (khuliAbhi || word("abhi", "position", "positions", "running", "chalu", "chal rahi", "chal rahe")) && !word("tak", "hui", "huin", "hue", "band", "lagi", "lagin")) { // "abhi tak kitni hui" = ginti, khuli nahi
       const accs = this.accountRows().map((r) => this.accountView(r));
       if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
       const want = pair && pair !== "gold" && pair !== "silver" ? pair : pair === "gold" ? "XAUUSD" : pair === "silver" ? "XAGUSD" : "";
@@ -2372,7 +2416,7 @@ export class MonitorHub extends Agent<Env> {
       return { text: `Abhi${tagS} kul ${tot} trade khuli hain.` + (accs.length > 1 && tot ? " (" + accs.map((a) => `${a.name}: ${cnt(a)}`).slice(0, 5).join(", ") + ")" : "") };
     }
     // Aaj kitni trade
-    if (has("trade", "trades", "sauda", "saude") && has("kitni", "kitne", "kitna", "count", "ginti", "aaj")) {
+    if (!tulna && has("trade", "trades", "sauda", "saude") && has("kitni", "kitne", "kitna", "count", "ginti", "aaj") && !/\b(minus|plus|loss|profit|nuksan|nuksaan|ghate|ghata|faide|munafe)\b/.test(q)) { // v66: "kitni trades minus mein" = ginti nahi
       if (wide) return null;
       const r = this.rangeStats(rg.from, rg.to, pair, eaName);
       if (!r) return null;
@@ -2395,8 +2439,25 @@ export class MonitorHub extends Agent<Env> {
       return { text: accs.slice(0, 5).map((a) => `${a.name}: balance ${n(a.balance)}, equity ${n(a.equity)} ${a.currency || ""}`.trim()).join(". ") + "." };
     }
     // v61: "abhi kya ho raha hai" — 10 second ka saar (har account: khuli trades, floating, aaj band, margin, khatra)
-    if (has("health", "sehat", "status", "haalat", "haal", "theek", "kaisa", "kaisi", "chal raha", "chal rahe", "ho raha", "saar", "update", "situation") && this.feat("live")) {
+    // v66: "haal / theek / kaisa / kaisi" akele = haal-chaal ("namaste, kaisi ho?") — saar tabhi jab account/trade ki baat ho ("account ka kya haal", "sab theek hai?")
+    const statusWord = has("health", "sehat", "status", "haalat", "chal raha", "chal rahe", "ho raha", "saar", "update", "situation");
+    const vagueWord = word("haal", "theek", "thik", "kaisa", "kaisi", "kaise");
+    const aboutAcc = word("account", "accounts", "khata", "khaata", "khate", "trade", "trades", "ea", "bot", "market", "mt5", "sab", "portfolio", "position", "positions");
+    if ((statusWord || (vagueWord && aboutAcc)) && this.feat("live")) {
       return { text: this.nowSummary() };
+    }
+    // v66: margin — har account ka margin level (sabse kam pehle)
+    if (word("margin") && !word("call", "matlab", "kya hota", "samjhao")) {
+      const accs = this.accountRows().map((r) => this.accountView(r));
+      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
+      const ml = accs.map((a) => ({ n: a.name, m: Number(a.marginLevel) || 0, pos: (a.positions || []).length })).sort((x, y) => (x.m || 1e9) - (y.m || 1e9));
+      return { text: ml.slice(0, 5).map((x) => x.pos && x.m ? `${x.n}: margin level ${Math.round(x.m)}%${x.m < 200 ? " — kam hai, dhyan dijiye" : ""}` : `${x.n}: koi trade khuli nahi, margin khaali`).join(". ") + "." };
+    }
+    // v66: kitne account jude hain
+    if (word("account", "accounts", "khate", "khata") && word("kitne", "kitna", "kaun", "kaunse", "list", "jude", "juda")) {
+      const accs = this.accountRows().map((r) => this.accountView(r));
+      if (!accs.length) return { text: "Abhi koi account juda nahi dikh raha." };
+      return { text: `${accs.length === 1 ? "1 account juda hai" : accs.length + " account jude hain"}: ${accs.slice(0, 8).map((a) => a.name + (a.running ? "" : " (MT5 band)")).join(", ")}.` };
     }
     // Pehle Gemini se seekhi hui sthir baat (milta-julta sawal) — to khud jawab
     const learned = this.learnedFind(this.learnNorm(text)); // seekhte waqt jaisa hi saaf kiya sawal
@@ -2550,31 +2611,48 @@ export class MonitorHub extends Agent<Env> {
   private chatTools(): ToolSpec[] {
     const f = (k: string) => this.feat(k);
     const t: ToolSpec[] = [];
-    if (f("k_search")) t.push({ decl: NEWS_TOOL, run: (a) => this.newsSearch(String(a.query || "")) });
-    if (f("report") || f("trades")) {
-      t.push({ decl: CYCLE_TOOL, run: async (a) => this.dataQuery("cycle_data", a) });
-      t.push({ decl: TRADE_TOOL, run: async (a) => this.dataQuery("trade_data", a) });
-      t.push({ decl: SETTING_TOOL, run: async (a) => {
-        const r = this.settingChange({ key: String(a.key || ""), value: String(a.value ?? ""), account: a.account ? String(a.account) : undefined });
-        if (r.client && this.curConn) this.send(this.curConn, { t: "client_setting", ...r.client }); // Meeting mode: sirf poochhne wale device par
-        return { ok: r.ok, text: r.text };
-      } });
-      t.push({ decl: SAAR_TOOL, run: async (a) => this.dinSaar(a) });
-    }
-    if (f("n_notes")) { // text chat = owner ki baatein
-      t.push({ decl: YAAD_RAKHO, run: async (a) => { const w = this.curWho; return this.ownerNotesAdd((w && w.role !== "malik" ? `${w.name} ne kaha: ` : "") + String(a.baat || "")); } });
-      t.push({ decl: YAAD_DEKHO, run: async () => ({ baatein: this.ownerNotesGet() }) });
-      t.push({ decl: YAAD_HATAO, run: async () => this.ownerNotesClear() });
-    }
-    if (f("k_allnews")) t.push({ decl: KHABAR_SUNAO, run: async () => ({ khabrein: await this.allNewsNext(3) }) });
-    if (f("h_doctor")) t.push({ decl: DOCTOR_TOOL, run: async (a) => this.eaDoctor(a) });
-    if (f("h_doctor")) t.push({ decl: EACARD_TOOL, run: async (a) => this.eaCard(a) }); // v62
-    if (f("h_story")) t.push({ decl: STORY_TOOL, run: async (a) => this.storyOf(a.account) });
-    if (f("h_events")) t.push({ decl: EVENTS_TOOL, run: async (a) => this.eaEvents(a) }); // v61
-    if (f("h_csv")) t.push({ decl: DIARY_TOOL, run: async (a) => this.eaDiary(a) });
-    if (f("live")) t.push({ decl: TAAZA_TOOL, run: async () => this.taazaResult() });
-    if (f("k_newshist")) t.push({ decl: NEWSHIST_TOOL, run: async (a) => this.newsHistQuery(a) });
-    if (f("h_setfile") || f("h_setcheck") || f("h_docs")) t.push({ decl: EAFILES_TOOL, run: async (a) => this.eaFiles(String(a.khoj || "")) }); // v65
+    const band = { error: "Ye suvidha aapke plan mein band hai" };
+    // data
+    const dk: string[] = [];
+    if (f("report") || f("trades")) dk.push("cycles", "trades", "purane_din");
+    if (f("h_story")) dk.push("kahani");
+    if (f("live")) dk.push("taaza");
+    if (dk.length) t.push({ decl: dataTool(dk), run: async (a) => {
+      const k = String(a.kaam || ""); if (!dk.includes(k)) return band;
+      return k === "cycles" ? this.dataQuery("cycle_data", a) : k === "trades" ? this.dataQuery("trade_data", a) : k === "purane_din" ? this.dinSaar(a)
+        : k === "kahani" ? this.storyOf(a.account) : await this.taazaResult();
+    } });
+    // ea
+    const ek: string[] = [];
+    if (f("h_doctor")) ek.push("jaanch", "samajh");
+    if (f("h_events")) ek.push("ghatna");
+    if (f("h_csv")) ek.push("diary");
+    if (f("h_setfile") || f("h_setcheck") || f("h_docs")) ek.push("files");
+    if (ek.length) t.push({ decl: eaTool(ek), run: async (a) => {
+      const k = String(a.kaam || ""); if (!ek.includes(k)) return band;
+      return k === "jaanch" ? this.eaDoctor(a) : k === "samajh" ? this.eaCard(a) : k === "ghatna" ? this.eaEvents(a) : k === "diary" ? this.eaDiary(a) : this.eaFiles(String(a.khoj || ""));
+    } });
+    // khabar
+    const kk: string[] = [];
+    if (f("k_search")) kk.push("dhundo");
+    if (f("k_allnews")) kk.push("sunao");
+    if (f("k_newshist")) kk.push("itihaas");
+    if (kk.length) t.push({ decl: khabarTool(kk), run: async (a) => {
+      const k = String(a.kaam || ""); if (!kk.includes(k)) return band;
+      return k === "dhundo" ? this.newsSearch(String(a.query || "")) : k === "sunao" ? { khabrein: await this.allNewsNext(3) } : this.newsHistQuery(a);
+    } });
+    if (f("n_notes")) t.push({ decl: YAAD_TOOL, run: async (a) => { // text chat = owner ki baatein
+      const k = String(a.kaam || "");
+      if (k === "rakho") { const w = this.curWho; return this.ownerNotesAdd((w && w.role !== "malik" ? `${w.name} ne kaha: ` : "") + String(a.baat || "")); }
+      if (k === "dekho") return { baatein: this.ownerNotesGet() };
+      if (k === "hatao") return this.ownerNotesClear();
+      return { error: "kaam: rakho / dekho / hatao" };
+    } });
+    if (f("report") || f("trades")) t.push({ decl: SETTING_TOOL, run: async (a) => {
+      const r = this.settingChange({ key: String(a.key || ""), value: String(a.value ?? ""), account: a.account ? String(a.account) : undefined });
+      if (r.client && this.curConn) this.send(this.curConn, { t: "client_setting", ...r.client }); // Meeting mode: sirf poochhne wale device par
+      return { ok: r.ok, text: r.text };
+    } });
     return t;
   }
 
@@ -3898,6 +3976,155 @@ export class MonitorHub extends Agent<Env> {
     return out;
   }
 
+  // ---------- v66: laptop ka Ollama — chhoti hidayat + saar; laptop ise pehle se "garam" rakhta hai (sawal par sirf sawal padhna) ----------
+  private localPend = new Map<string, { sid: string; conn: string; lang: string; seq: number; at: number }>();
+  private lcCache: { at: number; v: string; system: string } | null = null;
+  private localCtx(): { v: string; system: string } {
+    const now = Date.now();
+    if (this.lcCache && now - this.lcCache.at < LOCAL_EVERY_MS) return this.lcCache;
+    const s = this.settings(), nowSec = Math.floor(now / 1000), today = this.dayOf(nowSec, s);
+    // (laptop par jaanch: qaide DATA ke BAAD rakhne se chhota model zyada sahi bolta hai — 7B: 9 mein 7 sahi, 3B: 9 mein 4)
+    const rules = ["\n\n## Jawab kaise dena hai",
+      "1. Sawal se milti DATA ki line dhundo aur wahi aankda/naam bolo. Khud jod-ghatao mat karo.",
+      "2. Jawab hamesha ek poora chhota vakya ho, jisme sawal ki cheez ka naam bhi ho (jaise: '1065 ka floating minus 315.3 hai.'). Yeh bol kar sunaya jaayega: list, * ya # nahi. Apne liye stri-ling (main dekh rahi hoon).",
+      "3. Hinglish sawal ka jawab Hinglish (roman) mein, English sawal ka English mein.",
+      "4. Kabhi mat batao ki data kahan se aaya ya tum kaise kaam karti ho. Tum MT5 mein kuch nahi badal sakti.",
+      "5. Agar jawab DATA mein seedha likha nahi hai, ya sawal salah/kyun/kaise/khabar/setting/.set file ka hai, to sirf likho: GEMINI"].join("\n");
+    const saar = this.localSaar().slice(0, 4500);
+    const system = `Tum Naina ho, ek trader ki account assistant (ladki). Neeche us trader ka DATA hai. Aaj ${today}.\n\nDATA:${saar}${rules}`;
+    let h = 0; for (const ch of system) h = (h * 31 + ch.charCodeAt(0)) | 0;
+    this.lcCache = { at: now, v: (h >>> 0).toString(36), system };
+    return this.lcCache;
+  }
+  /** v66: laptop ke chhote model ke liye seedhi-saadi lines — har aankda pehle se jodkar ("sabse zyada", "loss mein kitni") taaki model
+   *  sirf padh kar bole, khud hisaab na lagaye (chhota model jod-ghatao mein galti karta hai). Misal: "1065 khuli: XAUUSD Buy 2 trade (magic 555), kul -330.5". */
+  private localSaar(): string {
+    const s = this.settings(), nowSec = Math.floor(Date.now() / 1000), today = this.dayOf(nowSec, s);
+    const r2 = (n: unknown) => Math.round((Number(n) || 0) * 100) / 100;
+    const sg = (n: unknown) => { const v = r2(n); return (v > 0 ? "+" : "") + v; };
+    const out: string[] = [];
+    const rows = this.accountRows();
+    if (this.feat("live")) {
+      const g = this.dataAgeSec();
+      out.push(`\n## Accounts abhi${g === null ? "" : ` (data ${g < 120 ? g + " second" : Math.round(g / 60) + " minute"} pehle ka)`}`);
+      let totFl = 0, totOpen = 0, totLoss = 0;
+      for (const r of rows) {
+        const a = this.accountView(r);
+        const pos = (a.positions || []) as InPosition[];
+        const loss = pos.filter((p) => (Number(p.profit) || 0) < 0).length;
+        totFl += Number(a.floating) || 0; totOpen += pos.length; totLoss += loss;
+        const st = !a.running ? ", MT5 BAND" : !a.connected ? ", broker se juda NAHI" : !a.tradeAllowed ? ", AutoTrading BAND" : "";
+        out.push(`${a.name}: balance ${r2(a.balance)}, equity ${r2(a.equity)}, floating ${sg(a.floating)} (had ${r2(a.floatLimit)}), margin level ${pos.length && Number(a.marginLevel) ? Math.round(Number(a.marginLevel)) + "%" : "khaali"}, khuli trades ${pos.length} (loss mein ${loss}, profit mein ${pos.length - loss})${Number(a.ordersCount) ? `, pending ${a.ordersCount}` : ""}${st}.`);
+        const grp = new Map<string, { n: number; lot: number; pnl: number }>();
+        for (const p of pos) {
+          const k = `${p.symbol} ${p.type === 0 ? "Buy" : "Sell"} (${this.magicName(p.magic, s) || "manual"})`;
+          const x = grp.get(k) || { n: 0, lot: 0, pnl: 0 }; x.n++; x.lot += Number(p.volume) || 0; x.pnl += Number(p.profit) || 0; grp.set(k, x);
+        }
+        if (grp.size) out.push(`${a.name} ki khuli trades: ` + [...grp].slice(0, 8).map(([k, x]) => `${k} ${x.n} trade, lot ${r2(x.lot)}, kul ${sg(x.pnl)}`).join("; ") + ".");
+      }
+      out.push(`Sab account milakar: floating ${sg(totFl)}, abhi khuli trades ${totOpen}, inme loss (minus) mein ${totLoss} aur profit (plus) mein ${totOpen - totLoss}.`);
+    }
+    if (this.feat("report")) {
+      const rep = this.report(today) as Array<{ name?: string; realized?: number; opens?: number; closes?: number; byStrategy?: Record<string, { realized: number }>; bySymbol?: Record<string, { realized: number; closes: number }> }>;
+      const tot = rep.reduce((x, a) => x + (Number(a.realized) || 0), 0), cl = rep.reduce((x, a) => x + (Number(a.closes) || 0), 0), op = rep.reduce((x, a) => x + (Number(a.opens) || 0), 0);
+      const ea = new Map<string, number>(), sym = new Map<string, number>();
+      for (const a of rep) {
+        for (const [k, v] of Object.entries(a.byStrategy || {})) ea.set(k, (ea.get(k) || 0) + (Number(v.realized) || 0));
+        for (const [k, v] of Object.entries(a.bySymbol || {})) sym.set(k, (sym.get(k) || 0) + (Number(v.realized) || 0));
+      }
+      const line = (m: Map<string, number>) => [...m].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k, v]) => `${k} ${sg(v)}`).join(", ");
+      const top = (m: Map<string, number>, what: string) => { const l = [...m].sort((x, y) => y[1] - x[1]); return l.length > 1 ? [`Aaj sabse zyada munafa wala ${what} = ${l[0][0]} (${sg(l[0][1])}).`, `Aaj sabse kam munafa wala ${what} = ${l[l.length - 1][0]} (${sg(l[l.length - 1][1])}).`] : []; };
+      out.push("\n## Aaj ab tak (band hui trades)", `Aaj band munafa kul ${sg(tot)}, ${cl} trade band, ${op} nayi khuli.`,
+        ...(sym.size ? [`Aaj pair-wise band munafa: ${line(sym)}.`, ...top(sym, "pair")] : []),
+        ...(ea.size ? [`Aaj EA-wise band munafa: ${line(ea)}.`, ...top(ea, "EA")] : []),
+        ...(rep.length > 1 ? [`Aaj account-wise band munafa: ${rep.map((a) => `${a.name} ${sg(a.realized)}`).slice(0, 8).join(", ")}.`] : []));
+      const yday = this.dayOf(nowSec - 86400, s);
+      let y = 0, has = false;
+      for (const x of this.sql<Row>`SELECT data FROM summaries WHERE day = ${yday}`) { try { y += Number(JSON.parse(String(x.data)).realized) || 0; has = true; } catch { /* */ } }
+      if (has) out.push(`Kal (${yday}) ka band munafa: ${sg(y)}.`);
+    }
+    const al = this.sql<Row>`SELECT ts, text FROM alerts ORDER BY id DESC LIMIT 3`.reverse().map((a) => `${new Date((Number(a.ts) + s.tzOffsetMin * 60) * 1000).toISOString().slice(11, 16)} ${a.text}`);
+    if (al.length) out.push("\n## Haal ke alerts\n" + al.join("\n"));
+    return out.join("\n");
+  }
+  /** Reporter ka naya data aaya / laptop judi: jin laptops par Ollama hai unhe naya saar (2 min mein ek baar — Cloudflare ki padhai kam) */
+  private localPushMaybe(only?: Connection) {
+    if (!this.feat("n_laptop")) return;
+    const targets: Connection[] = [];
+    for (const c of only ? [only] : this.getConnections()) if (!this.isRep(c) && (c.state as { local?: string } | null)?.local) targets.push(c);
+    if (!targets.length) return;
+    if (!only && this.lcCache && Date.now() - this.lcCache.at < LOCAL_EVERY_MS) return;
+    const ctx = this.localCtx();
+    for (const c of targets) {
+      if ((c.state as { lv?: string } | null)?.lv === ctx.v) continue;
+      c.setState({ ...((c.state as Record<string, unknown> | null) || {}), lv: ctx.v });
+      this.send(c, { t: "local_ctx", v: ctx.v, system: ctx.system });
+    }
+  }
+
+  // ---------- v66: Gemini ke liye CHHOTA SAAR (poora data nahi) ----------
+  // Pehle har data wale sawal ke saath har khuli trade, aaj ki 40 trades, 7 din ke poore saar, 60 alert, 40 error line jaati thi.
+  // Ab har account ki ek line, aaj ka jod, EA-wise munafa, 7 din ka roz ka jod, aakhri 5 alert. Baaki byora tool se.
+  // Reporter ka naya data aate hi (ya 10 sec baad) naya banta hai — sawal ke waqt hisaab nahi lagta.
+  private psCache: { key: string; v: string } | null = null;
+  private promptSaar(light = false): string {
+    const rows = this.accountRows();
+    const key = (light ? "L|" : "D|") + rows.map((r) => `${r.id}:${r.last_seen}`).join("|") + "|" + Math.floor(Date.now() / 10000);
+    if (this.psCache && this.psCache.key === key) return this.psCache.v;
+    const s = this.settings(), f = (k: string) => this.feat(k);
+    const nowSec = Math.floor(Date.now() / 1000), today = this.dayOf(nowSec, s);
+    const r2 = (n: unknown) => Math.round((Number(n) || 0) * 100) / 100;
+    const out: string[] = [];
+    if (f("live")) {
+      const g = this.dataAgeSec();
+      const lines = rows.map((r) => {
+        const a = this.accountView(r);
+        const pos = (a.positions || []) as InPosition[];
+        const grp = new Map<string, { n: number; lot: number; pnl: number }>();
+        for (const p of pos) {
+          const k = `${this.magicName(p.magic, s) || "manual"} ${p.symbol} ${p.type === 0 ? "Buy" : "Sell"}`;
+          const x = grp.get(k) || { n: 0, lot: 0, pnl: 0 }; x.n++; x.lot += Number(p.volume) || 0; x.pnl += Number(p.profit) || 0; grp.set(k, x);
+        }
+        const bits = [`balance ${r2(a.balance)}`, `equity ${r2(a.equity)} ${a.currency || ""}`.trim(), `floating ${r2(a.floating)} (had ${r2(a.floatLimit)})`];
+        if (pos.length && Number(a.marginLevel)) bits.push(`margin ${Math.round(Number(a.marginLevel))}%`);
+        bits.push(pos.length ? `${pos.length} trade khuli: ` + [...grp].slice(0, 6).map(([k, x]) => `${k} ${x.n} (${r2(x.lot)} lot, ${r2(x.pnl)})`).join("; ") : "koi trade khuli nahi");
+        if (Number(a.ordersCount)) bits.push(`${a.ordersCount} pending`);
+        if (!a.running) bits.push("MT5 BAND"); else { if (!a.connected) bits.push("broker se juda NAHI"); if (!a.tradeAllowed) bits.push("AutoTrading BAND"); }
+        return `- ${a.name} (${String(a.id).split("@")[0]}): ${bits.join(", ")}`;
+      });
+      out.push(`\n## Accounts abhi${g === null ? "" : ` (data ${g < 120 ? g + " second" : Math.round(g / 60) + " minute"} pehle ka)`}\n` + (lines.join("\n") || "Koi account juda nahi."));
+    }
+    if (f("report")) {
+      const rep = this.report(today) as Array<{ name?: string; realized?: number; opens?: number; closes?: number; byStrategy?: Record<string, { realized: number; closes: number }> }>;
+      const tot = rep.reduce((x, a) => x + (Number(a.realized) || 0), 0), cl = rep.reduce((x, a) => x + (Number(a.closes) || 0), 0), op = rep.reduce((x, a) => x + (Number(a.opens) || 0), 0);
+      const ea = new Map<string, number>();
+      for (const a of rep) for (const [k, v] of Object.entries(a.byStrategy || {})) ea.set(k, (ea.get(k) || 0) + (Number(v.realized) || 0));
+      out.push("\n## Aaj ab tak ka hisaab (band hui trades)\n" + `Kul ${r2(tot)} (${cl} band, ${op} khuli hui aaj)` + (rep.length > 1 ? ". Account-wise: " + rep.slice(0, 8).map((a) => `${a.name} ${r2(a.realized)}`).join(", ") : "")
+        + (ea.size ? ". EA-wise: " + [...ea].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([k, v]) => `${k} ${r2(v)}`).join(", ") : ""));
+    }
+    if (!light) {
+      if (f("report")) {
+        const weekAgo = this.dayOf(nowSec - 6 * 86400, s);
+        const byDay = new Map<string, number>();
+        for (const x of this.sql<Row>`SELECT day, data FROM summaries WHERE day >= ${weekAgo} AND day < ${today}`) { try { byDay.set(String(x.day), (byDay.get(String(x.day)) || 0) + (Number(JSON.parse(String(x.data)).realized) || 0)); } catch { /* */ } }
+        if (byDay.size) out.push("\n## Pichhle din (roz ka kul band munafa; byora din_saar se)\n" + [...byDay].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([d, v]) => `${d}: ${r2(v)}`).join(", "));
+      }
+      if (f("trades") || f("report")) {
+        try { const c = this.dataQuery("cycle_data", {}) as { saar?: unknown; groups?: unknown }; if (c && c.saar) out.push("\n## Aaj ki cycles (saar + har account/pair/EA ka jod; har cycle ka byora data tool se)\n" + JSON.stringify({ saar: c.saar, groups: c.groups }).slice(0, 1600)); } catch { /* */ }
+      }
+      const al = this.sql<Row>`SELECT ts, text FROM alerts ORDER BY id DESC LIMIT 5`.reverse().map((a) => `${new Date((Number(a.ts) + s.tzOffsetMin * 60) * 1000).toISOString().slice(5, 16).replace("T", " ")} ${a.text}`);
+      if (al.length) out.push("\n## Haal ke 5 alerts\n" + al.join("\n"));
+      const errN = this.sql<Row>`SELECT line FROM logs WHERE day = ${today} ORDER BY id DESC LIMIT 400`.filter((l) => detectError(String(l.line)));
+      if (errN.length) out.push(`\n## Aaj ki error lines: ${errN.length}; aakhri: ` + errN.slice(0, 2).map((l) => String(l.line).slice(0, 160)).join(" | "));
+      const ins = this.insightPrompt();
+      if (ins) out.push(ins.length > 2500 ? ins.slice(0, 2500) + " …" : ins);
+      if (Object.keys(s.magicNames).length) out.push("\n## Strategy (magic) ke naam\n" + JSON.stringify(s.magicNames));
+    }
+    const v = out.join("\n");
+    this.psCache = { key, v };
+    return v;
+  }
+
   /** Naina ke prompt ke liye: v30 ki jaankari (sirf jinka tick ho) */
   private insightPrompt(): string {
     const s = this.settings(), f = (k: string) => this.feat(k), out: string[] = [];
@@ -3938,6 +4165,17 @@ export class MonitorHub extends Agent<Env> {
     return out.length ? "\n" + out.join("\n\n") : "";
   }
 
+  // v66: is hafte ki badi news (max = kitni lines; Live mein sab)
+  private calPrompt(max = 999): string {
+    const s = this.settings(), f = (k: string) => this.feat(k);
+    return !f("k_calendar") ? "" : (() => { try {
+        const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null;
+        const t = Math.floor(Date.now() / 1000), tz = s.tzOffsetMin * 60, today2 = new Date((t + tz) * 1000).toISOString().slice(0, 10);
+        const l = (c?.ev || []).filter((e) => this.calRelevant(e) && e.ts > t - 1800 && e.ts < t + 7 * 86400).sort((a, b) => a.ts - b.ts).slice(0, max)
+          .map((e) => { const d = new Date((e.ts + tz) * 1000).toISOString().slice(0, 10); return (d === today2 ? "Aaj" : d) + " " + this.calLine(e); });
+        return l.length ? "\n## Is hafte ki badi (high impact) news — client ke pairs ki (store se; 'aaj / is hafte kaun si news' poochhe to yahi se batao, apne se mat banao)\n" + l.join("\n") : "";
+      } catch { return ""; } })();
+  }
   // v65: q = user ka sawal (null = poori hidayat, jaise Live / .set wala raasta); light = halki baat-cheet (sirf abhi ka haal)
   private buildSystemPrompt(langCode: string, q: string | null = null, light = false): string { return skinPrompt(this.skin(), this.buildSystemPromptRaw(langCode, q, light)); } // v61: roop
   private buildSystemPromptRaw(langCode: string, q: string | null = null, light = false): string {
@@ -3945,7 +4183,9 @@ export class MonitorHub extends Agent<Env> {
     const s = this.settings();
     const nowSec = Math.floor(Date.now() / 1000);
     const today = this.dayOf(nowSec, s);
-    const accounts = this.accountRows().map((r) => {
+    // v66: likh kar sawal (q != null) mein poora data nahi — sirf promptSaar(); Live / poori hidayat (q null) pehle jaisi
+    const lean = q !== null;
+    const accounts = lean ? [] : this.accountRows().map((r) => {
       const v = this.accountView(r);
       return {
         account: v.name, id: v.id, balance: v.balance, equity: v.equity, floating: v.floating, floatLimit: v.floatLimit,
@@ -3953,16 +4193,16 @@ export class MonitorHub extends Agent<Env> {
         openPositions: (v.positions as InPosition[]).map((p) => ({ side: p.type === 0 ? "Buy" : "Sell", lot: p.volume, open: p.price_open, profit: p.profit, comment: p.comment, strategy: this.magicName(p.magic, s) })),
       };
     });
-    const todayReport = this.report(today);
+    const todayReport = lean ? [] : this.report(today);
     // v63: pehle 60 din ka saar har sawal ke saath jaata tha (poore prompt ka ~65%) — ab sirf 7 din; usse purana din_saar tool se (likhit + Live dono)
     const weekAgo = this.dayOf(nowSec - 6 * 86400, s);
-    const sums = light ? [] : this.sql<Row>`SELECT day, account, data FROM summaries WHERE day >= ${weekAgo} ORDER BY day DESC LIMIT 60`.map((x) => JSON.parse(String(x.data)));
-    const alerts = (light ? [] : this.sql<Row>`SELECT ts, account, kind, text FROM alerts ORDER BY id DESC LIMIT 60`).reverse()
+    const sums = light || lean ? [] : this.sql<Row>`SELECT day, account, data FROM summaries WHERE day >= ${weekAgo} ORDER BY day DESC LIMIT 60`.map((x) => JSON.parse(String(x.data)));
+    const alerts = (light || lean ? [] : this.sql<Row>`SELECT ts, account, kind, text FROM alerts ORDER BY id DESC LIMIT 60`).reverse()
       .map((a) => `${new Date((Number(a.ts) + s.tzOffsetMin * 60) * 1000).toISOString().slice(5, 16).replace("T", " ")} ${a.text}`);
     // v65: likh kar sawal mein aaj ki sirf 40 nayi trades (pehle 150) — baaki trade_data tool se; Live / poori hidayat mein pehle jaisa 150
     const tradeCap = q === null ? 150 : 40;
-    const trades = light ? [] : this.sql<Row>`SELECT ts, account, side, entry, volume, price, profit, comment, magic FROM trades WHERE day = ${today} ORDER BY ts DESC LIMIT ${tradeCap}`;
-    const errLogs = (light ? [] : this.sql<Row>`SELECT ts, line FROM logs WHERE day = ${today} ORDER BY id DESC LIMIT 400`)
+    const trades = light || lean ? [] : this.sql<Row>`SELECT ts, account, side, entry, volume, price, profit, comment, magic FROM trades WHERE day = ${today} ORDER BY ts DESC LIMIT ${tradeCap}`;
+    const errLogs = (light || lean ? [] : this.sql<Row>`SELECT ts, line FROM logs WHERE day = ${today} ORDER BY id DESC LIMIT 400`)
       .filter((l) => detectError(String(l.line))).slice(0, 40).map((l) => String(l.line).slice(0, 240));
     const f = (k: string) => this.feat(k);
     // v65: EA ki files (presets / docs, 36k–60k akshar tak) sirf jab sawal unka ho (ya poori hidayat) — warna ea_files tool se
@@ -4017,9 +4257,22 @@ export class MonitorHub extends Agent<Env> {
         "Jawab ek samajhdar analyst ki tarah: pehle seedha jawab (aankde, currency ke saath), phir zaroorat ho to chhota sa matlab — kya hua, kyun dhyan dene layak hai (misal: 'is cycle mein 9 step lage aur drawdown −340 tak gaya — aam se gehra'). Tulna maangi ho to dono taraf ke aankde. Awaaz mein chhota rakho; likh kar ho to chhoti list chalegi. partial=true ho to batao ki shuru ka data nahi tha.",
       ].join("\n"),
     ];
+    const dateLine = `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`;
+    if (lean) {
+      const saar = [whoLine, dateLine, this.promptSaar(light)];
+      if (light) return [...rules, ...saar, "\n## Is baar ka data\nUpar sirf accounts ka abhi ka haal aur aaj ka hisaab hai. Trade, cycle, munafa, khabar, alert ya purane din ka sawal ho to sahi tool bulao — andaza kabhi mat lagao."].join("\n");
+      const extra = [
+        this.calPrompt(6),
+        !(f("k_brief") || f("k_breaking")) ? "" : (() => { const n = this.newsForPrompt(); return n ? "\n## Aaj ki khabrein (user ko headlines sunayi ja chuki hain; detail poochhe to Search se aur dhoondho)\n" + n.slice(0, 1500) : ""; })(),
+        presets.length ? "\n## Haal ki .set files (EA ke inputs)\n" + presets.map((p) => `--- ${p.account} / ${p.name}\n${String(p.content).slice(0, 12000)}`).join("\n") : "",
+        docText ? "\n## Strategy ki jaankari (user ne di — EA ke qaide, SSD waghera)" + docText : "",
+        "\n## Is baar ka data\nUpar sirf chhota saar hai. Kisi trade, cycle, purane din, alert ya EA ka byora chahiye to tool bulao — andaza kabhi mat lagao.",
+      ];
+      return [...rules, ...saar, ...extra].join("\n");
+    }
     const data = [
       whoLine,
-      `Aaj ki taareekh (${s.tzOffsetMin === 330 ? "IST" : "local"}): ${today} (${["Ravivaar", "Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shanivaar"][new Date(today + "T00:00:00Z").getUTCDay()]}). Paisa account currency mein. "Is hafte" = Somvaar se aaj tak, "pichhle hafte" = usse pehle ke Somvaar–Ravivaar.`,
+      dateLine,
       f("live") ? `\n## Accounts abhi${(() => { const g = this.dataAgeSec(); return g === null ? "" : ` (data ${g < 120 ? g + " second" : Math.round(g / 60) + " minute"} pehle ka)`; })()}\n` + JSON.stringify(accounts) : "",
       f("report") ? "\n## Aaj ab tak ka hisaab\n" + JSON.stringify(todayReport) : "",
     ];
@@ -4033,13 +4286,7 @@ export class MonitorHub extends Agent<Env> {
       this.insightPrompt(), // v30: stop-out doori, sehat, EA ka aam, settings farq, broker, badi news
       "\n## Aaj ki error wali log lines\n" + errLogs.join("\n"),
       "\n## Strategy (magic) ke naam\n" + JSON.stringify(s.magicNames),
-      !f("k_calendar") ? "" : (() => { try {
-        const c = JSON.parse(this.kvGet("mfx_cal") || "null") as { ev: CalEvent[] } | null;
-        const t = Math.floor(Date.now() / 1000), tz = s.tzOffsetMin * 60, today2 = new Date((t + tz) * 1000).toISOString().slice(0, 10);
-        const l = (c?.ev || []).filter((e) => this.calRelevant(e) && e.ts > t - 1800 && e.ts < t + 7 * 86400).sort((a, b) => a.ts - b.ts)
-          .map((e) => { const d = new Date((e.ts + tz) * 1000).toISOString().slice(0, 10); return (d === today2 ? "Aaj" : d) + " " + this.calLine(e); });
-        return l.length ? "\n## Is hafte ki badi (high impact) news — client ke pairs ki (store se; 'aaj / is hafte kaun si news' poochhe to yahi se batao, apne se mat banao)\n" + l.join("\n") : "";
-      } catch { return ""; } })(),
+      this.calPrompt(),
       !(f("k_brief") || f("k_breaking")) ? "" : (() => { const n = this.newsForPrompt(); return n ? "\n## Aaj ki khabrein (user ko headlines sunayi ja chuki hain; detail poochhe to Search se aur dhoondho)\n" + n : ""; })(),
       presets.length ? "\n## Haal ki .set files (EA ke inputs)\n" + presets.map((p) => `--- ${p.account} / ${p.name}\n${String(p.content).slice(0, 12000)}`).join("\n") : "",
       docText ? "\n## Strategy ki jaankari (user ne di — EA ke qaide, SSD waghera)" + docText : "",

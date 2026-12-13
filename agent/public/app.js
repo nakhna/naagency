@@ -3,7 +3,7 @@
 // Android app mein awaaz aur notification Android khud deta hai (screen band ho tab bhi);
 // browser/Windows mein yahi page bolta hai (page khula hona chahiye).
 {
-const APP_VERSION = 41;
+const APP_VERSION = 42;
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const store = {
@@ -210,9 +210,11 @@ function onMsg(m) {
       }
       S.accounts = new Map(m.accounts.map((a) => [a.id, a]));
       safe(() => S.ws.send(JSON.stringify({ t: "dev", av: isAndroid ? 0 : $("voiceSel").options.length }))); // v54
+      if (!isAndroid && window.LocalAI) LocalAI.detect((o) => safe(() => S.ws.send(JSON.stringify(o)))); // v66: laptop par Ollama hai?
       S.settings = m.settings; S.alerts = m.alerts; S.days = m.days; S.docs = m.docs; S.chat = m.chat; S.ai = m.ai || {}; S.chatLang = m.chatLang || "hi";
       if (isAndroid) safe(() => bridge.setRate && bridge.setRate(voiceRate())); // v52: phone ki awaaz ki raftaar
       { const prevF = JSON.stringify(S.features); S.features = m.features || {}; S.client = m.client || ""; applyFeatures(prevF !== JSON.stringify(S.features)); }
+      piperInit(); // v66: laptop ki apni ladki wali awaaz (Piper) — Hindi + English apne aap taiyar
       // Aaj beech mein aayi khabrein alerts ke saath (kind "news")
       S.alerts = S.alerts.concat((m.news || []).map(newsAsAlert)).sort((a, b) => b.ts - a.ts);
       if (NEWS.brief) S.chat.push(NEWS.brief.msg); // reconnect par aaj ki headlines log mein bani rahein
@@ -261,7 +263,11 @@ function onMsg(m) {
     case "days": if (Array.isArray(m.days)) { S.days = m.days; renderDays(); } break; // v56: purana hisaab aaya
     case "report": if (m.hud) renderHudToday(m.items); else renderReport(m.day, m.items); break;
     case "trades": renderTrades(m.day, m.rows); break;
+    case "piper_get": piperDownload(m.lang, true); break; // v66: "Tamil awaaz download karo" — Naina khud download kare
+    case "local_ctx": if (window.LocalAI) LocalAI.ctx(m); break; // v66: laptop ke Ollama ke liye taaza saar (pehle se garam)
+    case "chat_local": localAsk(m); break; // v66: is sawal ka jawab laptop par banao
     case "chat_part": // v65: jawab bante bante dikhao; pehla vakya poora hote hi bolna shuru (baaki poora jawab aane par)
+      ttPath(String(m.sid || "")[0] === "l" ? "ollama" : "gemini");
       if (m.reset) { if (STREAM.sid === m.sid) { STREAM.text = ""; renderChat(); } break; }
       if (STREAM.sid !== m.sid) {
         STREAM.sid = m.sid; STREAM.spoken = ""; STREAM.at = Date.now();
@@ -276,8 +282,10 @@ function onMsg(m) {
           if (vpSpeakOk(first, "reply")) { STREAM.spoken = first; speak(first, LANG_BCP[STREAM.lang] || "hi-IN"); }
         }
       }
+      if (S.mode !== "voice") ttHit("likha");
       break;
     case "chat":
+      if (m.role === "assistant" && !m.live) { ttPath(m.model === "Naina" && !m.sid ? "code" : String(m.sid || "")[0] === "l" ? "ollama" : "gemini"); if (S.mode !== "voice" || !m.speak) ttHit("likha"); }
       if (m.role === "assistant" && !m.live && STREAM.sid) { // v65: bante-bante wala bulbula ab poora jawab ban gaya
         const spoken = m.sid && m.sid === STREAM.sid ? STREAM.spoken : "";
         STREAM.sid = null; STREAM.text = ""; STREAM.spoken = "";
@@ -389,8 +397,9 @@ function voicesFor(bcp47) {
   const lang = bcp47.slice(0, 2).toLowerCase();
   return S.voices.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang));
 }
+const isFemaleVoice = (v) => FEMALE.test(v.name) && !(MALE.test(v.name) && !/female/i.test(v.name)); // v66: sirf ladki
 function pickVoice(bcp47) {
-  const list = voicesFor(bcp47);
+  const list = voicesFor(bcp47).filter(isFemaleVoice); // v66: mard ki awaaz kabhi nahi — na mile to null (tab Gemini Kore)
   if (!list.length) return null;
   const score = (v) => (FEMALE.test(v.name) && !/\bmale\b/i.test(v.name) ? 3 : 0) + (MALE.test(v.name) && !/female/i.test(v.name) ? -10 : 0)
     + (v.lang.replace("_", "-").toLowerCase() === bcp47.toLowerCase() ? 1 : 0) + (/natural|online|neural/i.test(v.name) ? 1 : 0);
@@ -399,13 +408,13 @@ function pickVoice(bcp47) {
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
   S.voices = speechSynthesis.getVoices();
-  const list = voicesFor("en-IN").concat(voicesFor("hi-IN"));
+  const list = voicesFor("en-IN").concat(voicesFor("hi-IN")).filter(isFemaleVoice); // v66: list mein sirf ladki ki awaazein
   const auto = pickVoice("en-IN") || pickVoice("en-GB");
   const saved = store.get("alertVoice", "");
   $("voiceSel").innerHTML = '<option value="">Apne aap (ladki ki awaaz)' + (auto ? " — " + esc(auto.name) : "") + "</option>"
     + list.map((v) => `<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join("");
   if (saved && list.some((v) => v.name === saved)) $("voiceSel").value = saved;
-  const femaleHindi = voicesFor("hi-IN").some((v) => !MALE.test(v.name));
+  const femaleHindi = voicesFor("hi-IN").some(isFemaleVoice);
   $("noHindi").hidden = femaleHindi || S.voices.length === 0;
   if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "dev", av: isAndroid ? 0 : $("voiceSel").options.length })); // v54: server jaane yahan awaaz chun sakte hain ya nahi
 }
@@ -431,7 +440,30 @@ function vfShow() {
 /** Awaaz sach mein kab bajegi (ms baad) — tab likha dikhao */
 /** Jawab beech mein toota (galti / bekaar awaaz): adhoora bulbula hatao, chhupa likha dikhao */
 function streamDrop() { if (!STREAM.sid) return; const was = STREAM.spoken; STREAM.sid = null; STREAM.text = ""; STREAM.spoken = ""; vfShow(); renderChat(); if (was && isAndroid) androidSpeaking(HUD.speaking); }
-function vfAudioAt(ms) { if (ms > 30) setTimeout(vfShow, ms); else vfShow(); }
+function vfAudioAt(ms, v = "") { if (ms > 30) setTimeout(() => { vfShow(); ttHit(v); }, ms); else { vfShow(); ttHit(v); } }
+// v66: pehle shabd ka samay — sawal bhejne se awaaz shuru hone tak (ya likha mode mein jawab dikhne tak), har raaste ka alag
+// (code / ollama / gemini). Server par jama hota hai; lakshya 1.5 sec.
+const TT = { t0: 0, q: "", path: "", done: true };
+function ttStart(q) { TT.t0 = performance.now(); TT.q = String(q || "").slice(0, 60); TT.path = ""; TT.done = false; }
+function ttPath(p) { if (!TT.done && !TT.path) TT.path = p; }
+function ttHit(how) {
+  if (TT.done || !TT.t0 || !TT.path) return;
+  TT.done = true;
+  const ms = Math.round(performance.now() - TT.t0);
+  if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "ttfw", ms, path: TT.path + (how ? ":" + how : ""), q: TT.q }));
+}
+/** v66: server ne kaha "ye sawal laptop ka Ollama banaye" — bante-bante dikhao/bolo; na chale to wahi sawal Gemini ko */
+function localAsk(m) {
+  ttPath("ollama");
+  const back = () => { if (STREAM.sid === m.sid) streamDrop(); sendWs({ t: "chat", text: m.q, noLocal: true }); };
+  if (!window.LocalAI) { back(); return; }
+  const pre = String(m.confirm || "");
+  LocalAI.ask(m, {
+    part: (text) => onMsg({ t: "chat_part", sid: m.sid, text: pre + text, lang: m.lang }),
+    done: (text, ms, first) => sendWs({ t: "chat_local_done", sid: m.sid, text: pre + text, ms, first }),
+    fallback: () => { TT.path = "gemini"; back(); },
+  });
+}
 const LANG_NAME = { "hi-IN": "Hindi", "pa-IN": "Punjabi", "kn-IN": "Kannada", "ta-IN": "Tamil", "te-IN": "Telugu", "mr-IN": "Marathi", "gu-IN": "Gujarati", "bn-IN": "Bengali", "ml-IN": "Malayalam", "or-IN": "Odia", "en-IN": "Indian English" };
 function gemAudioCtx() {
   if (!GEM.ctx) { try { GEM.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch { return null; } }
@@ -509,7 +541,7 @@ function geminiSay(text, langName) {
       const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination);
       const at = Math.max(ctx.currentTime + 0.03, next); next = at + buf.duration;
       hudAudio(buf.getChannelData(0), at);
-      if (!played) vfAudioAt((at - ctx.currentTime) * 1000); // v65: awaaz shuru — ab likha bhi
+      if (!played) vfAudioAt((at - ctx.currentTime) * 1000, "kore"); // v65: awaaz shuru — ab likha bhi
       sources.add(src); gotAudio = true; played = true;
       src.onended = () => { sources.delete(src); maybeEnd(); };
       src.start(at);
@@ -565,6 +597,7 @@ function setSpeaking(on) {
 }
 function stopSpeaking() {
   if (GEM.current) GEM.current.stop();
+  if (window.Piper) Piper.stop();
   if ("speechSynthesis" in window) speechSynthesis.cancel();
   if (isAndroid) safe(() => bridge.stopSpeaking());
   // Seedhi baat mein Naina bol rahi ho to chup (is jawab ka baaki hissa nahi bajega; baat chalti rahegi)
@@ -1069,6 +1102,7 @@ async function autoVoiceWho(b64, wake) {
 function sendVoice(b64, wake, onDeny) {
   if (window.VoicePath) window.VoicePath.touch(); // v61: saadhe raaste ki baat chal rahi
   newQuestion(); // v62: naya sawal — purana jawab chhodo
+  ttStart("(awaaz)"); // v66: pehle shabd ka samay
   if (!Fon("n_autovoice") && S.ai && S.ai.gemini) return sendWs({ t: "voice", audio: b64, wake: !!wake }); // v49: Gemini band ho tab bhi pehchaan + awaaz-lock
   autoVoiceWho(b64, wake).then((r) => {
     if (!r.allow) { if (onDeny) onDeny(); return; } // awaaz-lock: anjaan / bina ijazat -> chup
@@ -1609,6 +1643,29 @@ function speak(text, bcp47 = "en-IN", force = false) {
   text = skinT(text); // v61: roop ka naam
   const clean = String(text).replace(/```[\s\S]*?```/g, " ").replace(/[*#|_`>]/g, " ").trim();
   if (!clean || (S.mode !== "voice" && !force)) { vfShow(); return; }
+  // v66: pehle is laptop ki apni ladki wali awaaz (Piper) — Gemini sirf likhta hai, bolna yahin. Na chale to neeche wala raasta.
+  if (piperOn() && S.voiceUnlocked) {
+    const pl = Piper.voiceLang(clean, bcp47.slice(0, 2));
+    if (Piper.state(pl) === "ready") {
+      GEM.busy++;
+      const gen = GEM.gen;
+      GEM.queue = GEM.queue.then(async () => {
+        if (gen !== GEM.gen) return;
+        await liveQuiet();
+        setSpeaking(true);
+        let ok = false;
+        try { ok = await piperSay(clean, pl); } catch { ok = false; }
+        setSpeaking(false);
+        if (!ok) { PIPER.fails++; if (gen === GEM.gen) speakOnline(clean, bcp47); } // awaaz nahi bani — online awaaz se
+      }).catch(() => {}).finally(() => { GEM.busy--; });
+      return;
+    }
+    if (Piper.voices[pl]) piperNeed(pl); // is bhasha ki laptop awaaz abhi nahi — cache mein ho to taiyar karo, warna ek baar batao
+  }
+  speakOnline(clean, bcp47);
+}
+/** Gemini (Kore) ya device ki awaaz — Piper na ho / na chale tab */
+function speakOnline(clean, bcp47) {
   if (!Fon("n_autovoice") && S.ai && S.ai.gemini && Date.now() > GEM.failUntil && (isAndroid || S.voiceUnlocked)) { // Auto voice: bolna bhi phone ki apni awaaz se (Gemini TTS nahi)
     GEM.busy++;
     const gen = GEM.gen; // v62: beech mein naya sawal aaya to ye purani baat nahi bolni
@@ -1630,21 +1687,102 @@ function speak(text, bcp47 = "en-IN", force = false) {
 }
 /** Device ki apni awaaz (Gemini na ho tab) */
 function deviceSpeak(clean, bcp47) {
-  if (isAndroid) { safe(() => bridge.speak(clean, bcp47)); vfShow(); return; } // phone ki awaaz turant shuru
+  if (isAndroid) { safe(() => bridge.speak(clean, bcp47)); vfShow(); ttHit("phone"); return; } // phone ki awaaz turant shuru
   if (!("speechSynthesis" in window) || !S.voiceUnlocked) { vfShow(); return; } // bol hi nahi sakte — likha turant
-  const manual = bcp47 === "en-IN" ? S.voices.find((x) => x.name === $("voiceSel").value) : null;
-  const v = manual || pickVoice(bcp47);
+  const manual = bcp47 === "en-IN" ? S.voices.find((x) => x.name === $("voiceSel").value && isFemaleVoice(x)) : null;
+  const v = manual || pickVoice(bcp47) || (bcp47.startsWith("en") ? pickVoice("en-GB") || pickVoice("en-US") : null);
+  if (!v) { koreOnly(clean, bcp47); return; } // v66: is bhasha mein device par ladki ki awaaz nahi — mard ki awaaz se kabhi nahi
   // Lamba jawab chhote tukdon mein bolo — Chrome/Edge lambi line ko beech mein kaat dete hain
   const parts = splitForSpeech(clean);
   parts.forEach((part, i) => {
     const u = new SpeechSynthesisUtterance(part);
-    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = bcp47;
+    u.voice = v; u.lang = v.lang;
     u.rate = voiceRate(); // v52: server ki setting (har device par ek jaisi)
-    u.onstart = () => { LS.speaking = true; HUD.speaking = true; hudUpdate(); vfShow(); };
+    u.onstart = () => { LS.speaking = true; HUD.speaking = true; hudUpdate(); vfShow(); ttHit("device"); };
     const last = i === parts.length - 1;
     u.onend = u.onerror = () => { if (last || !speechSynthesis.speaking) { LS.speaking = false; HUD.speaking = false; hudUpdate(); LS.speakTail = Date.now() + 400; listenReplyDone(); } };
     try { speechSynthesis.speak(u); } catch { /* */ }
   });
+}
+// ---------- v66: laptop ki apni ladki wali awaaz (Piper) ----------
+// Misal: Gemini ne likha "Gold mein 3 trade khuli hain" — yeh line isi laptop par awaaz banti hai (internet ki awaaz ka intezaar nahi).
+const PIPER = { inited: false, offered: {}, fails: 0 };
+const PIPER_FIRST_MS = 4000; // itni der mein awaaz shuru na ho to online awaaz
+function piperOn() { return !isAndroid && !!window.Piper && Piper.supported() && F("n_piper"); }
+function piperSync() { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "piper", ok: piperOn(), have: piperOn() ? Piper.haveList() : [] })); }
+function piperInit() {
+  piperSync();
+  renderPiper();
+  if (!piperOn() || PIPER.inited) return;
+  PIPER.inited = true;
+  // Pehli baar: Hindi + English chupchaap taiyar (client ko kuch nahi karna); pehle download ki hui bhashayein bhi load
+  setTimeout(() => {
+    const langs = [...new Set(["hi", "en", ...Piper.haveList()])];
+    langs.reduce((p, l) => p.then(() => Piper.get(l, () => renderPiperSoon()).then(() => { piperSync(); renderPiper(); }).catch(() => renderPiper())), Promise.resolve());
+  }, 3000);
+}
+function piperSay(clean, lang) {
+  const ctx = gemAudioCtx();
+  if (!ctx) return Promise.resolve(false);
+  return new Promise((res) => {
+    let first = false, userStop = false, over = false;
+    const end = (v) => { if (over) return; over = true; clearTimeout(t); if (GEM.current === cur) GEM.current = null; res(v); };
+    const t = setTimeout(() => { if (!first) { Piper.stop(); end(false); } }, PIPER_FIRST_MS);
+    const cur = { stop: () => { userStop = true; Piper.stop(); end(true); } };
+    GEM.current = cur;
+    Piper.say(clean, lang, {
+      ctx, rate: voiceRate(),
+      onBuf: (buf, at) => { hudAudio(buf.getChannelData(0), at); if (!first) { first = true; clearTimeout(t); vfAudioAt((at - ctx.currentTime) * 1000, "piper"); } },
+    }).then(() => end(first || userStop), () => end(first || userStop));
+  });
+}
+/** Is bhasha ki laptop awaaz abhi taiyar nahi: cache mein hai to load karo; nahi hai to (hi/en apne aap, baaki) ek baar batao */
+function piperNeed(lang) {
+  const st = Piper.state(lang);
+  if (st === "loading") return;
+  if (st === "cached" || lang === "hi" || lang === "en") { Piper.get(lang).then(() => { piperSync(); renderPiper(); }).catch(() => {}); return; }
+  if (PIPER.offered[lang]) return;
+  PIPER.offered[lang] = 1;
+  if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify({ t: "piper_offer", lang }));
+}
+/** Download: settings ke button se, ya Naina se kehne par (fromCmd = Naina ko batana hai) */
+function piperDownload(lang, fromCmd) {
+  const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); };
+  if (!piperOn() || !Piper.voices[lang]) { if (fromCmd) send({ t: "piper_fail", lang }); return; }
+  if (!fromCmd) toast((LANG_NATIVE[lang] || lang) + " awaaz download ho rahi hai…");
+  Piper.get(lang, () => renderPiperSoon())
+    .then(() => { piperSync(); renderPiper(); if (fromCmd) send({ t: "piper_done", lang, have: Piper.haveList() }); else toast((LANG_NATIVE[lang] || lang) + " awaaz taiyar — ab bina internet isi laptop se"); })
+    .catch((e) => { renderPiper(); if (fromCmd) send({ t: "piper_fail", lang }); else toast("Download nahi ho paaya: " + ((e && e.message) || "")); });
+}
+/** Device par is bhasha mein ladki ki awaaz nahi: sirf Gemini (Kore). Woh bhi na chale to likha hi — mard ki awaaz kabhi nahi */
+function koreOnly(clean, bcp47) {
+  if (!(S.ai && S.ai.gemini) || !S.voiceUnlocked) { vfShow(); listenReplyDone(); return; }
+  GEM.busy++;
+  const gen = GEM.gen;
+  GEM.queue = GEM.queue.then(async () => {
+    if (gen !== GEM.gen) return;
+    await liveQuiet();
+    setSpeaking(true);
+    try { await geminiSay(clean, LANG_NAME[bcp47]); } catch { vfShow(); }
+    setSpeaking(false);
+  }).catch(() => {}).finally(() => { GEM.busy--; });
+}
+let piperRT = 0;
+function renderPiperSoon() { if (!piperRT) piperRT = setTimeout(() => { piperRT = 0; renderPiper(); }, 400); }
+function renderPiper() {
+  const box = $("piperBox"); if (!box) return;
+  box.hidden = !piperOn();
+  if (box.hidden) return;
+  const order = ["hi", "en", "ta", "te", "ml", "kn", "gu", "pa", "mr", "bn", "or"];
+  $("piperList").innerHTML = order.map((l) => {
+    const v = Piper.voices[l], name = esc(LANG_NATIVE[l] || l);
+    if (!v) return `<li><b>${name}</b> — online Gemini ki ladki wali awaaz (Kore). Is bhasha ki laptop par ladki ki awaaz abhi uplabdh nahi.</li>`;
+    const st = Piper.state(l);
+    const what = st === "ready" ? "✓ taiyar (bina internet)" : st === "cached" ? "✓ download ho chuki" : st === "loading" ? "⏳ download ho rahi hai…"
+      : `<button data-piper="${l}">Download (${v.mb} MB)</button>` + (st === "error" ? ' <span class="warn">pichhli baar nahi hui</span>' : "");
+    return `<li><b>${name}</b> — ${esc(v.name)} · ${what}</li>`;
+  }).join("");
+  $("piperList").querySelectorAll("button[data-piper]").forEach((b) => { b.onclick = () => { b.disabled = true; piperDownload(b.dataset.piper, false); renderPiperSoon(); }; });
 }
 /** Vakya ke ant (। . ! ? \n) par todo; har tukda ~180 akshar tak, lamba vakya comma/space par */
 function splitForSpeech(text) {
@@ -1972,6 +2110,7 @@ $("chatForm").onsubmit = (e) => {
   e.preventDefault();
   const t = $("chatIn").value.trim(); if (!t) return;
   newQuestion(); // v62: purana jawab chhodo, naye ka jawab
+  ttStart(t);
   if (sendWs({ t: "chat", text: t })) $("chatIn").value = "";
 };
 $("chatIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); $("chatForm").requestSubmit(); } });

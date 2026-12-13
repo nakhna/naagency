@@ -75,6 +75,7 @@ export function partsOfEvents(chunk: string): GemPart[] {
   }
   return out;
 }
+export const MAX_ROUNDS = 2; // v66: pehle 4 the
 async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools: ToolSpec[] = [], thinking: Thinking = "low", opts: AskOpts = {}): Promise<AiAnswer> {
   const model = opts.model || env.GEMINI_MODEL || "gemini-3.6-flash";
   const stream = !!opts.onText;
@@ -84,7 +85,8 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
   const used: string[] = [];
   const decls = tools.length ? [{ functionDeclarations: tools.map((t) => t.decl) }] : null;
   const deadline = Date.now() + GEMINI_MAX_MS; // v62: poore jawab ki had (tool ke chakkar mila kar)
-  for (let round = 0; round < 4; round++) {
+  // v66: zyada se zyada 2 chakkar — pehle mein tool bula sakti hai, doosre mein sirf jawab (tool band)
+  for (let round = 0; round < MAX_ROUNDS; round++) {
     const left = deadline - Date.now();
     if (left < 1500) { const e = new Error(`gemini: ${GEMINI_MAX_MS / 1000} sec mein jawab nahi`) as Error & { fallback?: boolean }; e.fallback = true; throw e; }
     let res: Response;
@@ -102,7 +104,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: system }] },
         contents,
-        ...(decls && round < 3 ? { tools: decls } : {}),
+        ...(decls ? { tools: decls, ...(round >= MAX_ROUNDS - 1 ? { toolConfig: { functionCallingConfig: { mode: "NONE" } } } : {}) } : {}),
         generationConfig: { temperature: 0.4, maxOutputTokens: 4096, ...(useThinking ? { thinkingConfig: { thinkingLevel: "low" } } : {}) },
       }),
     });
@@ -146,7 +148,7 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
     } finally { clearTimeout(tm); clearTimeout(hardTm); }
     const parts = content?.parts || [];
     const calls = parts.filter((p) => p.functionCall);
-    if (calls.length && tools.length) {
+    if (calls.length && tools.length && round < MAX_ROUNDS - 1) {
       // Gemini ne koi tool bulaya: chala kar result wapas do (model ka hissa jaisa ka taisa)
       contents.push(content);
       const responses = [];
@@ -154,8 +156,9 @@ async function askGemini(env: AiEnv, system: string, history: ChatTurn[], tools:
         const t = tools.find((x) => x.decl.name === p.functionCall?.name);
         let result: unknown;
         try { result = t ? await t.run(p.functionCall?.args || {}) : { error: "unknown tool" }; } catch (e) { result = { error: String(e).slice(0, 100) }; }
-        if (p.functionCall?.name === "khabar_dhundo") searched = true;
-        used.push(String(p.functionCall?.name));
+        const kaam = (p.functionCall?.args as { kaam?: unknown } | undefined)?.kaam;
+        if (p.functionCall?.name === "khabar_dhundo" || (p.functionCall?.name === "khabar" && kaam === "dhundo")) searched = true;
+        used.push(String(p.functionCall?.name) + (kaam ? ":" + String(kaam) : ""));
         responses.push({ functionResponse: { name: p.functionCall!.name, response: { result } } });
       }
       contents.push({ role: "user", parts: responses });

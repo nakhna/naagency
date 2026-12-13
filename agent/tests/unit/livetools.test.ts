@@ -23,6 +23,6 @@ for (const n of names) ok(blk.includes(`"${n}"`), `server jaanta hai: ${n}`);
 // App tool-call ko DATA_TOOLS ki suchi se bhejta hai (haath ki alag suchi nahi)
 ok(/DATA_TOOLS\.some\(\(d\) => d\.name === fc\.name\)\)\s*\{\s*dataQueryReq\(/.test(app), "app har DATA_TOOLS tool ko server tak bhejta hai");
 ok(names.includes("din_saar"), "Live ke paas din_saar (purane din ka hisaab)");
-ok(/name: "din_saar"/.test(srv) && /this\.dinSaar\(a\)/.test(srv) && /this\.dinSaar\(args\)/.test(srv), "likhit aur Live dono ek hi dinSaar se");
+ok(/"purane_din" \? this\.dinSaar\(a\)/.test(srv) && /this\.dinSaar\(args\)/.test(srv), "likhit aur Live dono ek hi dinSaar se");
 
 if (fails) { console.log(`\n${fails} FAIL`); process.exit(1); }

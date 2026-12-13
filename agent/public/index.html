@@ -238,6 +238,11 @@
           <select id="convoSec"><option value="20" selected>20 second</option><option value="30">30 second</option><option value="60">1 minute</option><option value="120">2 minute</option></select>
           <p class="muted small">Itni der chup rahe to phir "Naina" bolna hoga. Zyada rakhne par aas-paas ki baat bhi sun sakti hai.</p>
           <button id="testVoice">▶ Awaaz suno</button>
+          <div id="piperBox" hidden>
+            <h3>Is laptop ki apni awaaz (sirf ladki ki)</h3>
+            <p class="muted small">Naina ka jawab internet se likha aata hai, par bolti woh isi laptop par bani awaaz mein — isliye jaldi bolti hai. Hindi aur English apne aap aa jaati hain. Misal: Tamil ke saamne Download dabao (ek baar ~76 MB), phir Naina Tamil mein isi laptop ki awaaz se bolegi. Naina se bhi keh sakte ho: "Tamil awaaz download kar lo".</p>
+            <ul id="piperList" class="docs"></ul>
+          </div>
           <p id="noHindi" class="warn" hidden>Is computer par Hindi mein ladki ki awaaz nahi mili. Edge browser mein kholo (usme "Swara" awaaz hoti hai), ya Windows Settings → Time &amp; Language → Speech → Hindi add karo.</p>
         </div>
       </div>
@@ -340,6 +345,8 @@
 </div>
 <div id="toast" class="toast" hidden></div>
 <script src="/voicepath.js?v=2"></script>
-<script src="/app.js?v=64"></script>
+<script src="/localai.js?v=1"></script>
+<script src="/piper.js?v=1"></script>
+<script src="/app.js?v=66"></script>
 </body>
 </html>

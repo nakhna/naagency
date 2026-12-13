@@ -59,9 +59,10 @@ ok((await get("/app.js?v=63")).text === "v2", "internet na ho to bhi code comput
 online = true;
 ok(!(await get("/privacy.html", "navigate")).handled && (await get("/", "navigate")).text === "index-2", "doosra page kholne se \"/\" wali copy nahi badalti");
 // purana version ka dabba hatna, models ka dabba rehna
-store.set("naina-code-64", new Map());
+store.set("naina-code-65", new Map());
+store.set("naina-piper-1", new Map());
 await new Promise<void>((res) => handlers.activate({ waitUntil: (w: Promise<unknown>) => w.then(() => res()) }));
-ok(!store.has("naina-code-64") && store.has("naina-models-1") && store.has("naina-code-65"), "naye version par purana code hata, models bache");
+ok(!store.has("naina-code-65") && store.has("naina-models-1") && store.has("naina-piper-1") && store.has("naina-code-66"), "naye version par purana code hata, models aur Piper ki awaazein bachi");
 ok(/navigator\.serviceWorker\.register\("\/sw\.js"\)/.test(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../public/app.js"), "utf8")), "app sw.js lagati hai");
 console.log(fails ? `${fails} FAIL` : "SAB PASS");
 process.exit(fails ? 1 : 0);

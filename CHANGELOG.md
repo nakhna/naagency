@@ -1,5 +1,26 @@
 # Naina — Changelog
 
+## Version 66 — 2026-12-13 (Jawab ke 3 raaste, chhota saar, kam tool; laptop ki apni ladki wali awaaz (Piper); har raaste par sirf ladki ki awaaz)
+- **3 raaste (router, `src/route.ts` `localKind`):** sawal aate hi tay hota hai jawab kaun dega
+  - **Code (turant):** 15–20 aam sawal (aaj ka munafa/floating, khuli trades, kis EA ki kitni trade, account balance, gold ki trade…) ka jawab Naina ka apna code deta hai, Gemini nahi. Naap: **2–5 ms**. Misal: "gold mein kitni trade khuli hain" → "Gold mein 3 trade khuli hain." turant
+  - **Laptop ka Ollama (data wale sawal):** jo sawal pehle se aaye data se ho, laptop ka model jawab de. **Pehle se band** (setting `n_laptop`) — naap mein ye 1.5 sec se dheema nikla (neeche), user ki haan par chalu
+  - **Gemini (naye/gehre sawal):** "kyun", "samjhao", "kya karna chahiye", khabar wagairah
+  - Code jawab ki kamiyan theek: EA ki salah wale sawal (".set badal doon?") ab setting ka hukm nahi samjhe jaate; "dobara batao" par laptop ko chhod kar seedha Gemini
+- **Chhota saar (raw data ki jagah):** Reporter ka data seedha hidayat mein nahi, ek chhota taiyaar saar (P&L, khuli trades, har EA) — data wale sawal ki hidayat 24,231 → **19,250 akshar**, halki baat 17,934 → **17,318**
+- **Kam tool, kam chakkar:** Gemini ke tool **17 → 5**, ek jawab mein tool ke chakkar **4 → 2** (har chakkar = ek aur intezaar)
+- **Pehla shabd kitni der mein (ttfw):** har jawab ka "sawal se pehli awaaz tak" samay raaste ke naam ke saath (code / ollama / gemini / piper / kore / device / phone) log hota hai, lakshya 1.5 sec
+- **Laptop ki apni awaaz (Piper, setting `n_piper`, pehle se chalu):** Gemini sirf likha jawab deta hai, awaaz laptop par banti hai — internet ki awaaz ka intezaar nahi. Misal: jawab ka pehla chhota tukda ("Abhi 1065 ka floating,") laptop par ~0.5–0.65 sec mein bolne lagta hai, baaki peechhe-peechhe
+  - Hindi (priyamvada) aur English (amy) pehli baar khulne par apne aap download (~160 MB ek baar, phir computer se). Telugu, Malayalam, Gujarati, Kannada, Tamil settings se ek baar download
+  - Settings mein saari bhashayein, **sirf ladki ki awaaz** — koi mard ki awaaz ka vikalp nahi. Jin bhashaon mein Piper ki ladki ki awaaz nahi (Punjabi, Odia, Marathi, Bangla) unke liye online Gemini ki ladki wali awaaz "Kore"
+  - Client aisi bhasha mein bole jo download nahi: Naina usi bhasha mein batati hai ki settings se download ho sakti hai (10 min mein ek baar). Client kahe "tum khud kar do" ya "Tamil download karo" to Naina khud download karti hai aur usi bhasha mein batati hai ab kaun-kaun si bhasha bol sakti hai
+  - Piper atke ya 4 sec mein shuru na ho to Gemini Kore / computer ki ladki wali awaaz, warna sirf likha — mard ki awaaz kabhi nahi
+  - Phone (APK) par phone ki apni awaaz pehle jaisi
+- **Sirf ladki ki awaaz — har raaste par:** computer ki awaaz chunne ki list aur apne aap chunna sirf ladki wali awaaz; kisi bhasha mein sirf mard ki awaaz ho to Gemini Kore ya sirf likha. **APK v30:** `VoicePick` ab mard wali awaaz ko "awaaz nahi" maanta hai (naya APK banana padega)
+- **`sw.js` v66:** Piper ke bhashaon ke model alag dabbe (`naina-piper-1`) mein, naye version par mitte nahi; `/piper/*.wasm|.data` ek baar download
+- Naye/badle file: `src/piper.ts`, `public/piper.js`, `public/piper/` (phonemizer + onnxruntime-web), `public/localai.js`, `tests/bench/tez_baat_laptop.mjs`
+- Nayi jaanch: unit piper (35), unit v66, e2e 18_tez_baat section 6–7. Saari purani jaanch pass
+- App asset v66 (APP_VERSION 42), piper.js v1, localai.js v1, APK v30 (yahan banaya nahi). Reporter / MQL5 mein koi badlaav nahi. Jarvis skin ki Gemini awaaz pehle jaisi
+
 ## Version 65 — 2026-12-12 (Baat tez — Jarvis jaisi: chhoti hidayat, halki baat ka tez model, jawab likhte-likhte dikhe aur bole; app ka code computer par; bolte bolte standby nahi; pehle awaaz, phir likha)
 - **Naap (nakli Gemini, wahi data: 150 trades, 12k preset, 30k jaankari):** har sawal ke saath Gemini ko jaane wali hidayat
   - Halki baat ("namaste, ek sher sunao"): **84,016 → 17,934 akshar (79% kam)**, model gemini-3.5-flash-lite (tez), database ki trades/alerts/logs nahi padhi jaati (Cloudflare ki rows bhi kam)

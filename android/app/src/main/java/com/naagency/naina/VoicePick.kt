@@ -1,4 +1,4 @@
-// Naina Android — Version 6
+// Naina Android — Version 7
 package com.naagency.naina
 
 import android.content.Context
@@ -46,7 +46,9 @@ object VoicePick {
             return s
         }
         val best = voices.maxByOrNull { score(it) }
-        if (best != null && score(best) > -10) tts.voice = best
+        // v66: sirf ladki ki awaaz — is bhasha mein sirf mard ki awaaz ho to mat bolo (false = "awaaz nahi")
+        if (best == null || score(best) <= -10) return false
+        tts.voice = best
         return true
     }
 

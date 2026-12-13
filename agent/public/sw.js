@@ -1,13 +1,14 @@
-// Naina — Version 65. App ka code computer par rakhta hai (har baar internet se dobara nahi); data hamesha live aata hai.
+// Naina — Version 66. App ka code computer par rakhta hai (har baar internet se dobara nahi); data hamesha live aata hai.
 // - index.html: pehle internet (naya version turant), internet na ho to computer wali copy
 // - app.js / app.css / voicepath.js… (?v= wale): computer se; naya version = naya ?v= = ek baar naya download
 // - awaaz / chehra pehchaan ke models (35 MB): ek baar download, phir hamesha computer se (alag dabba — naye version par dobara nahi)
+// - v66: laptop ki awaaz (Piper) ke wasm/data bhi isi dabbe mein; bhasha ki awaazein page khud "naina-piper-1" dabbe mein rakhta hai
 // - /api, /ws, /agents, /rws, /admin aur bahar ki koi cheez: kabhi cache nahi (data hamesha live)
-const CODE = "naina-code-65";
+const CODE = "naina-code-66";
 const MODELS = "naina-models-1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {
-  for (const k of await caches.keys()) if (k !== CODE && k !== MODELS) await caches.delete(k); // purane version ka code hatao
+  for (const k of await caches.keys()) if (k !== CODE && k !== MODELS && !k.startsWith("naina-piper")) await caches.delete(k); // purane version ka code hatao (v66: laptop ki awaaz ke model rehne do)
   await self.clients.claim();
 })()));
 
@@ -16,6 +17,7 @@ function kind(url) {
   const p = url.pathname;
   if (/^\/(api|ws|rws|agents|admin)(\/|$)/.test(p) || p === "/sw.js") return "";
   if (p.startsWith("/models/")) return "model";
+  if (p.startsWith("/piper/") && /\.(wasm|data)$/.test(p)) return "model"; // v66: awaaz banane ke bade hisse — ek baar
   if (p === "/" || p === "/index.html") return "page";
   if (url.search && /\.(js|css)$/.test(p)) return "code"; // ?v= wala — badle to naya URL
   if (/\.(js|css|png|webmanifest|html)$/.test(p)) return "fresh"; // bina ?v= — computer se turant, peeche se taaza

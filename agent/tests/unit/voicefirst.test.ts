@@ -91,7 +91,7 @@ w.advance(1000);
 ok(w.STREAM.sid === null && w.bridgeCalls.includes("setSpeaking:false"), "galti par adhoora jawab hata, mic phir khula");
 
 // ---- awaaz shuru hone ke asli jagah (source) ----
-ok(/if \(!played\) vfAudioAt\(\(at - ctx\.currentTime\) \* 1000\)/.test(app), "Gemini ki awaaz: pehla tukda bajte hi likha");
+ok(/if \(!played\) vfAudioAt\(\(at - ctx\.currentTime\) \* 1000, "kore"\)/.test(app), "Gemini ki awaaz: pehla tukda bajte hi likha");
 ok(/u\.onstart = \(\) => \{[^}]*vfShow\(\)/.test(app), "PC ki apni awaaz: shuru par likha");
 ok(/bridge\.speak\(clean, bcp47\)\); vfShow\(\)/.test(app), "phone ki apni awaaz: turant likha");
 ok(/!s\.audioOn; \/\/ awaaz-lock/.test(app) && /if \(!s\.audioOn\) \{ s\.audioOn = true;/.test(app), "Live: Naina ka likha uski awaaz ke saath");

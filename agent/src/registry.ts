@@ -41,6 +41,8 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
   { key: "n_auto", group: "Naina", label: "Auto mode — Naina ka apna dimaag (aam sawal bina Gemini; default chalu)" },
   { key: "n_gemini", group: "Naina", label: "Gemini istemaal — band karo to is client ka koi kaam Gemini tak nahi jaata (sirf Naina ka apna dimaag + phone ki awaaz; default chalu)" },
   { key: "n_autovoice", group: "Naina", label: "Auto voice — awaaz bhi Naina ke apne dimaag se (phone ki awaaz; Gemini Live nahi; default band)" },
+  { key: "n_piper", group: "Naina", label: "Laptop ki apni awaaz (Piper) — Naina ka jawab isi laptop par ladki ki awaaz mein bole (Hindi/English apne aap, baaki bhashayein settings se); band = Gemini/device ki awaaz" },
+  { key: "n_laptop", group: "Naina", label: "Laptop ka dimaag (Ollama) — data ke seedhe sawal client ke laptop par (default band: chhote model kabhi aankda galat bolte hain, jaanch ke baad chalu karo)" },
   { key: "n_morning", group: "Naina", label: "Subah ki baat (din mein pehli baar app khulne par)" },
   { key: "k_brief", group: "Khabrein", label: "Subah ki headlines" },
   { key: "k_breaking", group: "Khabrein", label: "Din ki badi khabar" },
@@ -57,7 +59,7 @@ export const FEATURES: Array<{ key: string; group: string; label: string }> = [
 ];
 export const FEATURE_KEYS = FEATURES.map((f) => f.key);
 /** Ye features apne aap chalu NAHI hote — admin tick lagaye tabhi (jinse kisi ki abhi wali aadat achanak badle) */
-export const DEFAULT_OFF = new Set<string>(["n_autovoice"]);
+export const DEFAULT_OFF = new Set<string>(["n_autovoice", "n_laptop"]);
 /** v51: band kiye gaye features — hamesha band (admin mein dikhte bhi nahi) */
 export const RETIRED = ["r_broker"]; // broker ki nigrani (spread/slippage) — MT5 khud dikhata hai
 

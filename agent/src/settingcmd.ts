@@ -59,7 +59,8 @@ export function parseSettingCmd(q: string, accNames: Array<{ id: string; name: s
   const order = has(/\b(karo|kar do|kardo|kar dijiye|kijiye|rakho|rakh do|badlo|badal do|set|lagao|hatao|bolo|boliye|bol sakti|sakti ho|sakti hain|do)\b/);
   // v54: settings poochhi — sirf batao, badlo kuch nahi
   if (ask && !order) {
-    if (has(/\b(setting|settings|seting|settin)\b/)) return { key: "show", value: has(/\balert\b/) ? "alert" : has(/\b(had|limit)\b/) ? "had" : "all" };
+    // v66: "GoldGrid ki setting behtar kaise karun" = EA ki setting par salah (Gemini), Naina ki apni settings nahi
+    if (has(/\b(setting|settings|seting|settin)\b/) && !has(/\b(behtar|better|sudhar\w*|improve|salah|ea|expert|bot|set ?file|preset|input|inputs|lot|grid|optimi\w*)\b/)) return { key: "show", value: has(/\balert\b/) ? "alert" : has(/\b(had|limit)\b/) ? "had" : "all" };
     if (has(/\balert\w*\b/) && has(/\b(chalu|band|on|off|kaun|kaunse|kaun se)\b/)) return { key: "show", value: "alert" };
     if (has(/\b(floating|float)\b/) && has(/\b(had|limit|seema)\b/)) return { key: "show", value: "had" };
     if (has(/\b(raftaar|speed)\b/)) return { key: "show", value: "raftaar" };

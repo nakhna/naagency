@@ -58,13 +58,25 @@ ok(!/summaries ORDER BY day DESC LIMIT 60`/.test(P), "60 din wala purana saar wa
 
 // v65: tez baat-cheet — sthir qaide pehle (Gemini cache), halki baat mein data padha hi nahi jaata, EA files zaroorat par
 ok(P.indexOf("const rules = [") > 0 && P.indexOf("const rules = [") < P.indexOf("const data = [") && P.indexOf("GOPNIYATA") < P.indexOf("const data = ["), "sthir qaide data se pehle");
-ok(P.indexOf("whoLine,") > P.indexOf("const data = ["), "kaun bol raha hai (badalta) qaidon ke baad");
-ok(/const sums = light \? \[\]/.test(P) && /light \? \[\] : this\.sql<Row>`SELECT ts, account, kind, text FROM alerts/.test(P) && /const trades = light \? \[\]/.test(P), "halki baat: saar/alerts/trades padhe hi nahi (Cloudflare rows bhi bache)");
+ok(P.lastIndexOf("whoLine,") > P.indexOf("const data = [") && P.indexOf("[whoLine, dateLine, this.promptSaar") > P.indexOf("LAMBAI:"), "kaun bol raha hai (badalta) qaidon ke baad");
+ok(/const sums = light \|\| lean \? \[\]/.test(P) && /light \|\| lean \? \[\] : this\.sql<Row>`SELECT ts, account, kind, text FROM alerts/.test(P) && /const trades = light \|\| lean \? \[\]/.test(P), "halki baat / likh kar sawal: kachche saar/alerts/trades padhe hi nahi (Cloudflare rows bhi bache)");
 ok(/eaFiles = !light && \(q === null \|\| wantsEaFiles\(q\)\)/.test(P), "EA files sirf jab sawal unka ho (ya poori hidayat)");
 ok(P.includes("ea_files tool bulao"), "Naina ko bataya: EA files ea_files tool se");
 ok(P.includes("LAMBAI: aam jawab 2–4 chhote vakya"), "chhota jawab ka qaida (detail maange to lamba)");
 ok(/const tradeCap = q === null \? 150 : 40/.test(P), "likh kar sawal mein aaj ki 40 trades (poori hidayat mein 150)");
 ok(/buildSystemPrompt\(L\.code, ""\)/.test(src), "Live ki hidayat bhi halki (EA files tool se)");
 ok(/tool === "ea_files"/.test(src), "Live ka ea_files server jaanta hai");
+
+// v66: chhota saar + 5 tools + 2 chakkar
+ok(/const lean = q !== null;/.test(P) && /this\.promptSaar\(light\)/.test(P), "likh kar sawal: Gemini ko chhota saar (poora kachcha data nahi)");
+const ps = src.slice(src.indexOf("private promptSaar("), src.indexOf("private calPrompt("));
+ok(ps.length > 500 && ps.includes("## Accounts abhi") && ps.includes("## Aaj ab tak ka hisaab") && ps.includes("psCache"), "saar mein 'Accounts abhi' + 'Aaj ab tak ka hisaab' (AAJ KA HISAAB qaide wale naam), aur cache");
+ok(/LIMIT 5`/.test(ps) && !/LIMIT 60`/.test(ps) && !/FROM trades/.test(ps), "saar: 5 alert, ek-ek trade nahi");
+const ct = src.slice(src.indexOf("private chatTools(): ToolSpec[]"), src.indexOf("/** v65: ea_files tool"));
+const nDecl = (ct.match(/decl: /g) || []).length;
+ok(nDecl >= 4 && nDecl <= 6, `likh kar baat ke tools: ${nDecl} (pehle 17)`);
+ok(/naayeToolNaam\(this\.buildSystemPrompt\(d\.lang, d\.question, light\)\)/.test(src), "qaidon mein purane tool naam naye naam se badle (sirf likh kar)");
+const ai = readFileSync(join(here, "../../src/ai.ts"), "utf8");
+ok(/MAX_ROUNDS = 2/.test(ai) && /round < MAX_ROUNDS/.test(ai) && /mode: "NONE"/.test(ai), "zyada se zyada 2 chakkar, doosre mein tool band");
 
 if (fails) { console.log(`\n${fails} FAIL`); process.exit(1); }
