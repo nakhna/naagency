@@ -1,5 +1,15 @@
 # Naina — Changelog
 
+## Version 73 — 2026-12-13 (Do mic wali galti theek, har build par browser mein asli awaaz jaanch, alert insaan jaise)
+- **User ki maang (13 Dec):** "1 2 3 kar do" — v72 live + Playwright jaanch; Naina ke alert/jawab insaan jaise (Humanizer); OmniRoute (us par faisla abhi baaki, is version mein nahi)
+- **Asli galti mili aur theek ki (laptop par sunne ki galti ki ek wajah):** page par pehla click aur 🎤 dabana — dono ek saath "sunna shuru" chala dete the. Do mic khulte, dono ki recording mil jaati, Gemini/Whisper ko do baar mili-juli awaaz jaati. Misal: aap "abhi kitni trade khuli hain" bole, Naina ko jaise "abhi abhi kitni trade trade..." pahuncha. Ab ek waqt mein ek hi baar sunna shuru hota hai (`LS.starting`). Ye galti v72 aur usse pehle ke live mein thi
+- **Playwright browser jaanch (naya, `tests/browser`):** har build par asli Chromium mein Naina khulti hai, nakli mic mein ladki jaisi awaaz ki recording bajti hai (9 "shabd"), aur jaancha jaata hai:
+  - Recording raasta: poori baat pahunchi (pehla/aakhri shabd nahi kata), 16 kHz awaaz, Gemini ne suna, sahi jawab aaya, koi JS galti nahi
+  - Jarvis raasta: browser ka likha sawal 1.2 sec ke andar gaya, recording nahi gayi, "Naina" naam hata
+  - Ye jaanch pass na ho to build naina-ready tak nahi jaata. Purana (bina theek kiye) code is jaanch mein FAIL hua (11 shabd pahunche, 9 ki jagah) — yaani jaanch ye galti pakadti hai
+- **Alert insaan jaise (Humanizer):** wahi baat, wahi number, bas bolne layak vaakya. Misal: pehle "Gold: Sell (S3) opened, lot 0.04, XAUUSD at 2650", ab "Gold: new Sell trade (S3) on XAUUSD at 2650, lot 0.04."; pehle "cycle closed — 2 steps, 2h 5m, biggest lot 0.02, plus 18 dollars", ab "cycle finished, plus 18 dollars. 2 steps in 2 hours 5 minutes, biggest lot 0.02". MT5 band, broker connection, AutoTrading, floating limit, trade khuli/band, stop-out, health, news, data na aana — sab badle. Awaaz ladki wali hi (koi badlaav nahi)
+- App asset v73 (APP_VERSION 46), sw v73. APK v31, Reporter, Setup, MQL5 mein badlaav nahi
+
 ## Version 72 — 2026-12-13 (Naina sahi sune: laptop par Jarvis wala tareeqa, recording par Gemini sunta hai)
 - **User ki maang (13 Dec):** "Naina sunne mein galti kar rahi hai, isko sahi karo"; "jo client bole wo Gemini sune aur text mein jawab de"; "time kam rakho, Jarvis itna fast kaise hai"
 - **Asli dikkat:** saadhe raaste (bina Gemini Live) mein client ki recording Whisper likhta tha. Whisper sirf awaaz se andaza lagata hai — baat ka sandarbh, client ke naam (Raju, GBPUSD, EA) nahi jaanta — isliye jaldi-jaldi wali Hinglish mein galat shabd. Upar se recording upload + Whisper ka intezaar
