@@ -1,0 +1,70 @@
+# Naina Setup ki asli Windows par jaanch (v69). Sirf branch "naina-setup-jaanch" par chalta hai.
+# Kuch publish NAHI karta (naina-apps / live ko nahi chhoota) — sirf banata, chalata aur jaanchta hai.
+# Chhota model (qwen2.5:0.5b) taaki jaanch jaldi ho; asli client par laptop ke hisaab se 7b ya 3b.
+name: Naina Setup jaanch
+on:
+  workflow_dispatch:
+  push:
+    branches: [naina-setup-jaanch]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Naina Setup banao
+        working-directory: installer
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "pyinstaller>=6.0"
+          python -m PyInstaller --noconfirm --onefile --noconsole --name Naina_Setup --icon naina.ico --version-file version.txt --add-data "naina.ico;." naina_setup.py
+      - name: Pehle Ollama nahi hona chahiye
+        run: |
+          if (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") { throw "Ollama pehle se hai — jaanch bekaar" } else { "theek: Ollama nahi hai" }
+      - name: Naina Setup chalao (jaise client chalata, bas bina khidki)
+        run: |
+          $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -Wait -PassThru
+          "exit: $($p.ExitCode)"
+          Get-Content "$env:LOCALAPPDATA\Naina\setup.log"
+          if ($p.ExitCode -ne 0) { throw "Naina Setup fail" }
+      - name: Jaancho — Ollama, ijazat, model, icon, jawab
+        run: |
+          $bad = 0
+          function chk($c, $m) { if ($c) { "PASS $m" } else { "FAIL $m"; $script:bad++ } }
+          chk (Test-Path "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe") "Ollama install hua (admin ke bina, user folder mein)"
+          $orig = [Environment]::GetEnvironmentVariable('OLLAMA_ORIGINS','User')
+          chk ($orig -like '*https://naina-trade.nakhan1523.workers.dev*') "OLLAMA_ORIGINS mein live Naina: $orig"
+          $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/tags -Headers @{ Origin = 'https://naina-trade.nakhan1523.workers.dev' }
+          chk ($r.StatusCode -eq 200 -and $r.Headers['Access-Control-Allow-Origin'] -eq 'https://naina-trade.nakhan1523.workers.dev') "Naina ka page Ollama se baat kar sakta hai (CORS)"
+          chk ($r.Content -like '*qwen2.5:0.5b*') "model aa gaya"
+          $bad2 = $false
+          try { Invoke-WebRequest -UseBasicParsing http://127.0.0.1:11434/api/tags -Headers @{ Origin = 'https://koi-aur-site.example' } | Out-Null } catch { $bad2 = $true }
+          chk $bad2 "anjaan site ko Ollama mana karta hai"
+          $body = '{"model":"qwen2.5:0.5b","stream":false,"messages":[{"role":"user","content":"Say OK"}],"options":{"num_predict":8}}'
+          $t = Measure-Command { $c = Invoke-RestMethod -Method Post http://127.0.0.1:11434/api/chat -Body $body -ContentType 'application/json' -Headers @{ Origin = 'https://naina-trade.nakhan1523.workers.dev' } }
+          chk ($c.message.content.Length -gt 0) "Ollama ne jawab diya ($([int]$t.TotalMilliseconds) ms): $($c.message.content)"
+          chk (Test-Path ([Environment]::GetFolderPath('Desktop') + '\Naina.lnk')) "Desktop par Naina ka icon"
+          chk (Test-Path ([Environment]::GetFolderPath('Programs') + '\Naina.lnk')) "Start Menu mein Naina"
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop') + '\Naina.lnk')
+          chk ($lnk.Arguments -eq '--app=https://naina-trade.nakhan1523.workers.dev') "icon Naina kholta hai: $($lnk.TargetPath) $($lnk.Arguments)"
+          $run = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name Naina_Setup_Baaki -ErrorAction SilentlyContinue
+          chk ($null -eq $run) "kaam poora -> 'agli baar aage' wali line hat gayi"
+          $st = Get-Content "$env:LOCALAPPDATA\Naina\setup.json" | ConvertFrom-Json
+          chk ($st.done -eq $true) "haal: poora"
+          if ($bad -gt 0) { throw "$bad FAIL" } else { "SAB PASS" }
+      - name: Dobara chalao — kuch dobara download na ho
+        run: |
+          $t = Measure-Command { $p = Start-Process -FilePath installer\dist\Naina_Setup.exe -ArgumentList '--silent','--model','qwen2.5:0.5b' -Wait -PassThru }
+          "exit $($p.ExitCode), $([int]$t.TotalSeconds) sec"
+          if ($p.ExitCode -ne 0 -or $t.TotalSeconds -gt 90) { throw "dobara chalana dheema/fail" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Naina_Setup_jaanch
+          path: |
+            installer/dist/Naina_Setup.exe
+            ~/AppData/Local/Naina/setup.log

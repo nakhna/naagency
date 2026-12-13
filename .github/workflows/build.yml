@@ -45,6 +45,15 @@ jobs:
         with:
           name: Naina_Reporter_EXE
           path: reporter/dist/Naina_Reporter.zip
+      # v69: client laptop ke liye ek hi install — Naina ka icon + Ollama + model (installer/naina_setup.py)
+      - name: Naina Setup banao
+        working-directory: installer
+        run: |
+          python -m PyInstaller --noconfirm --onefile --noconsole --name Naina_Setup --icon naina.ico --version-file version.txt --add-data "naina.ico;." naina_setup.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Naina_Setup_EXE
+          path: installer/dist/Naina_Setup.exe
 
   publish:
     needs: [android, windows]
@@ -57,7 +66,7 @@ jobs:
           path: out
       - name: Apps branch mein daalo
         run: |
-          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v29.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.zip pub/Naina_Reporter_v34.zip
+          mkdir pub && cp out/Naina_APK/*.apk pub/Naina_v29.apk && cp out/Naina_Reporter_EXE/Naina_Reporter.zip pub/Naina_Reporter_v34.zip && cp out/Naina_Setup_EXE/Naina_Setup.exe pub/Naina_Setup.exe
           cd pub && git init -q && git checkout -q -b naina-apps
           git config user.name "github-actions" && git config user.email "actions@github.com"
           git add -A && git commit -qm "Naina v6 apps (${GITHUB_SHA::7})"

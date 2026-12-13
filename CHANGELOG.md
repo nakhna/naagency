@@ -1,5 +1,18 @@
 # Naina — Changelog
 
+## Version 69 — 2026-12-13 (Naina Setup: laptop par ek hi install — Naina + Ollama + model)
+- **User ki maang (13 Dec):** "Naina ke sath hi Ollama install ho, sab ek hi install mein, client ko alag se kuchh na karna pade"
+- **Naya `Naina_Setup.exe` (installer/naina_setup.py, Setup v1):** client sirf ise chalata hai. Admin/password nahi maangta. Apne aap:
+  1. Desktop + Start Menu par **Naina ka icon** (Edge app ki tarah khulta hai) — Naina pehle minute se chalti hai (Gemini se)
+  2. **Ollama ko Naina ke page se baat karne ki ijazat** (`OLLAMA_ORIGINS` = live + test Naina). Misal: bina iske laptop par Ollama ho tab bhi browser ka sawal Ollama mana kar deta tha (403), aur v68 ka laptop raasta hamesha Gemini par chala jaata
+  3. Ollama na ho to **Ollama ki apni site se download**, Ollama ka digital sign jaanch kar chupchaap install. Pehle se ho to wahi; purani ijazat ke saath chal raha ho to nayi ijazat ke saath dobara chalu
+  4. **Model laptop ke hisaab se:** 12 GB+ RAM aur 10 GB+ khaali jagah = `qwen2.5:7b` (~4.7 GB, zyada sahi), warna `qwen2.5:3b` (~1.9 GB). 5 GB se kam jagah = model nahi (Naina Gemini se). Pehle se 7b/3b pada ho to wahi
+  5. Download ki progress khidki mein. Net gaya to 3 koshish; phir bhi na hua ya khidki band ki to **agli baar computer chalu hone par chupchaap wahin se aage** (Windows Run mein ek line, kaam poora hote hi hat jaati hai)
+- GitHub "Build Naina" ab `Naina_Setup.exe` bhi banata hai (naina-apps mein `Naina_Setup.exe`). Asli Windows par jaanch ke liye alag "Naina Setup jaanch" workflow (sirf branch `naina-setup-jaanch`, kuch publish nahi)
+- Nayi jaanch: tests/installer/test_setup.py (nakli Ollama: purani ijazat par restart, model chunna, net jaane par dobara, jagah kam, dobara chalane par kuch dobara nahi)
+- Server/app v68 hi (koi badlaav nahi). APK v31, Reporter v34 — koi badlaav nahi
+- Dhyan: Edge/Chrome ka naya niyam — https page jab laptop ke andar (127.0.0.1) se baat kare to browser **pehli baar ek "Allow" pooch sakta hai**
+
 ## Version 68 — 2026-12-13 (Laptop ka Ollama pehle se chalu)
 - **User ka faisla (13 Dec):** laptop ka Ollama (`n_laptop`) ab har client ke liye **pehle se chalu**. Data ke seedhe sawal ("Raju ka floating kitna hai") us laptop ke Ollama se, naye/gehre sawal Gemini se
   - Jis laptop par Ollama nahi, ya Ollama 2.5 sec mein pehla shabd na de, ya aankda data se mel na khaye — wahan apne aap Gemini (jawab hamesha milta hai)

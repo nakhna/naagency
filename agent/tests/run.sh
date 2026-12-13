@@ -21,6 +21,7 @@ done
 
 echo "== 4. Reporter"
 if python3 tests/reporter/test_reporter.py; then note "OK   reporter"; else note "FAIL reporter"; FAIL=1; fi
+if python3 tests/installer/test_setup.py; then note "OK   naina setup (installer)"; else note "FAIL naina setup (installer)"; FAIL=1; fi  # v69
 
 echo "== 5. Bade test (har ek ke liye taaza local server)"
 PORT=${NAINA_PORT:-8799}
